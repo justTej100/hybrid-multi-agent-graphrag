@@ -62,30 +62,29 @@ class KnowledgeGraphAdapter:
         )
 
         for entity in entities:
-
+            name = str(entity.get("name") or "").strip()
+            if not name:
+                continue
             self.neo4j.create_node(
-                name=entity["name"],
-                entity_type=entity["type"],
-                description=entity["description"],
+                name=name,
+                entity_type=str(entity.get("type") or "concept"),
+                description=str(entity.get("description") or ""),
                 book_id=book_id,
                 page_number=page_number,
             )
 
         for relationship in relationships:
-
-            relationship_type = (
-                relationship["type"]
-                .upper()
-            )
-
-            if relationship_type not in ALLOWED_RELATIONSHIPS:
+            source = str(relationship.get("source") or "").strip()
+            target = str(relationship.get("target") or "").strip()
+            relationship_type = str(relationship.get("type") or "").upper()
+            if not source or not target or relationship_type not in ALLOWED_RELATIONSHIPS:
                 continue
 
             self.neo4j.create_relationship(
-                source=relationship["source"],
-                target=relationship["target"],
+                source=source,
+                target=target,
                 relationship_type=relationship_type,
-                evidence=relationship["evidence"],
+                evidence=str(relationship.get("evidence") or ""),
             )
 
         return {

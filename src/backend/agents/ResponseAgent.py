@@ -10,13 +10,28 @@ from typing import Callable, List
 
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class QuizQuestion(BaseModel):
     question: str = Field(description='The quiz question text')
     choices: List[str] = Field(description='Multiple choice options, 3-5 items')
-    correct_choice: str = Field(description='The correct choice, must match one item in choices')
+    correct_choice: int = Field(description='Zero-based index of the correct item in choices')
+
+    @field_validator('correct_choice', mode='before')
+    @classmethod
+    def _choice_index(cls, value, info):
+        if isinstance(value, bool):
+            return 0
+        if isinstance(value, int):
+            return value
+        text = str(value).strip()
+        if text.isdigit():
+            return int(text)
+        choices = list((info.data or {}).get('choices') or [])
+        if text in choices:
+            return choices.index(text)
+        return 0
 
 
 class QuizSet(BaseModel):
@@ -76,9 +91,10 @@ QUIZ_PROMPT = ChatPromptTemplate.from_messages(
         (
             'system',
             'Using ONLY the context below, write 3 multiple-choice quiz questions '
-            'testing understanding of the material.\n\nContext:\n{context}',
+            'about the student topic. correct_choice is the index of the right option, starting at 0.\n\n'
+            'Context:\n{context}',
         ),
-        ('human', 'Generate the quiz.'),
+        ('human', 'Topic: {user_input}\n\nGenerate the quiz.'),
     ]
 )
 
@@ -86,10 +102,11 @@ FLASHCARD_PROMPT = ChatPromptTemplate.from_messages(
     [
         (
             'system',
-            'Using ONLY the context below, write 4 flashcards. Each card needs a front question, '
-            'a back answer, and citations like [pN] taken from the context.\n\nContext:\n{context}',
+            'Using ONLY the context below, write 4 flashcards about the student topic. '
+            'Each card needs a front question, a back answer, and citations like [pN] taken from the context.\n\n'
+            'Context:\n{context}',
         ),
-        ('human', 'Create the flashcards.'),
+        ('human', 'Topic: {user_input}\n\nCreate the flashcards.'),
     ]
 )
 
@@ -101,6 +118,25 @@ def _format_context(chunks: list[dict] | None, graph_facts: list[str] | None) ->
         lines.append(f"[p{chunk['page_number']}] {text}")
     lines.extend(graph_facts or [])
     return '\n\n'.join(lines)
+
+
+def _normalize_quiz(structured: dict) -> dict:
+    """Store the correct answer as an index even if the model echoed the choice text."""
+    questions = []
+    for item in structured.get('questions') or []:
+        choices = list(item.get('choices') or [])
+        correct = item.get('correct_choice')
+        if isinstance(correct, str):
+            try:
+                correct = choices.index(correct)
+            except ValueError:
+                correct = 0
+        elif not isinstance(correct, int):
+            correct = 0
+        if choices:
+            correct = max(0, min(correct, len(choices) - 1))
+        questions.append({**item, 'choices': choices, 'correct_choice': correct})
+    return {'questions': questions}
 
 
 def make_response_node(llm) -> Callable[[dict], dict]:
@@ -117,11 +153,11 @@ def make_response_node(llm) -> Callable[[dict], dict]:
 
         structured = None
         if mode == 'quiz':
-            quiz_set: QuizSet = await quiz_chain.ainvoke({'context': context})
+            quiz_set: QuizSet = await quiz_chain.ainvoke(payload)
             draft = quiz_set.model_dump_json(indent=2)
-            structured = quiz_set.model_dump()
+            structured = _normalize_quiz(quiz_set.model_dump())
         elif mode == 'flashcards':
-            deck: FlashcardSet = await flash_chain.ainvoke({'context': context})
+            deck: FlashcardSet = await flash_chain.ainvoke(payload)
             draft = deck.model_dump_json(indent=2)
             structured = deck.model_dump()
         elif mode == 'summary':

@@ -88,7 +88,7 @@ class FakeChatModel(Runnable):
                     QuizQuestion(
                         question=f'Question {index} about variance?',
                         choices=['spread', 'location', 'color'],
-                        correct_choice='spread',
+                        correct_choice=0,
                     )
                     for index in range(1, 4)
                 ]
