@@ -45,16 +45,26 @@ async def _ingest(document_id: str, storage_path: str) -> None:
 
         kg = get_kg_adapter()
         if kg is not None:
+            failed_pages = 0
             for page in pages:
                 text = (page.get('text') or '').strip()
                 if not text:
                     continue
-                await asyncio.to_thread(
-                    kg.extract_and_store,
-                    text,
-                    document_id,
-                    int(page['page_number']),
-                )
+                try:
+                    await asyncio.to_thread(
+                        kg.extract_and_store,
+                        text,
+                        document_id,
+                        int(page['page_number']),
+                    )
+                except Exception:
+                    # One bad page must not fail a whole book. Vectors are already stored.
+                    failed_pages += 1
+                    logger.warning(
+                        'Graph extraction failed for %s page %s', document_id, page.get('page_number'), exc_info=True
+                    )
+            if failed_pages:
+                logger.warning('Graph extraction skipped %d page(s) of %s', failed_pages, document_id)
 
         await update_document_status(
             document_id,

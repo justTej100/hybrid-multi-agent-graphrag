@@ -4,6 +4,8 @@ from google import genai
 from google.genai import types
 
 VECTOR_SIZE = 3072
+# Gemini limits how many texts one embed request may carry; stay under it.
+BATCH_SIZE = 100
 
 
 class GeminiEmbedder:
@@ -29,9 +31,12 @@ class GeminiEmbedder:
     def embed_texts(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
-        response = self.client.models.embed_content(
-            model=self.model,
-            contents=texts,
-            config=self._config,
-        )
-        return [list(embedding.values) for embedding in response.embeddings]
+        vectors: list[list[float]] = []
+        for start in range(0, len(texts), BATCH_SIZE):
+            response = self.client.models.embed_content(
+                model=self.model,
+                contents=texts[start : start + BATCH_SIZE],
+                config=self._config,
+            )
+            vectors.extend(list(embedding.values) for embedding in response.embeddings)
+        return vectors
