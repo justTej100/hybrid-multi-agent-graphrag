@@ -25,8 +25,9 @@ MAX_AGE_SECONDS = 60 * 60 * 24 * 30
 # ---------------------------------------------------------------------------
 def _signer() -> TimestampSigner:
     """Return the signer used for the session cookie."""
-    secret = os.environ.get('SECRET_KEY') or 'dev-argus-secret'
-    return TimestampSigner(secret)
+    from config import secret_key
+
+    return TimestampSigner(secret_key())
 
 
 def _secure_cookie() -> bool:

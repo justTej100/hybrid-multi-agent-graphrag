@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-import config  # noqa: F401  loads the repo-root .env
+import config  # loads the repo-root .env
 from api.routers import admin, auth, chat, documents, flashcards, graph
 from db.client import init_schema, shutdown
 
@@ -35,7 +35,7 @@ app.add_middleware(
     allow_headers=['*'],
     allow_credentials=True,
 )
-app.add_middleware(SessionMiddleware, secret_key=os.environ.get('SECRET_KEY', 'dev-argus-secret'))
+app.add_middleware(SessionMiddleware, secret_key=config.secret_key())
 
 app.include_router(auth.router)
 app.include_router(documents.router)

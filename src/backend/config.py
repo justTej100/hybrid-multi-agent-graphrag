@@ -25,6 +25,34 @@ VECTOR_SIZE = 3072
 DEFAULT_CHAT_MODEL = 'gemini-2.5-flash'
 
 _embedder = None
+_generated_secret: str | None = None
+
+# Values that were once the built-in fallback. Anyone can read them in the repo,
+# so a deployment that uses one is no safer than having no secret at all.
+_KNOWN_WEAK_SECRETS = {'dev-argus-secret', 'changeme', 'change-me', 'secret'}
+
+
+def secret_key() -> str:
+    """The key that signs session cookies.
+
+    A missing or publicly known key is replaced by a random one for this process.
+    Sessions then end on restart, which is annoying but safe. The old behaviour,
+    a fixed default, let anyone forge an admin cookie.
+    """
+    global _generated_secret
+    value = os.environ.get('SECRET_KEY', '').strip()
+    if value and value.lower() not in _KNOWN_WEAK_SECRETS:
+        return value
+    if _generated_secret is None:
+        import logging
+        import secrets
+
+        _generated_secret = secrets.token_urlsafe(48)
+        logging.getLogger(__name__).warning(
+            'SECRET_KEY is missing or a well-known value. Using a random key for this process; '
+            'everyone will be signed out on restart. Set SECRET_KEY to a long random string.'
+        )
+    return _generated_secret
 
 
 def database_url() -> str:

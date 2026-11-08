@@ -179,7 +179,7 @@ Copy `.env.example` to `.env`. Full key setup is below.
 
 | Variable | Required | Purpose |
 |----------|----------|---------|
-| `SECRET_KEY` | Yes | Signs session cookies |
+| `SECRET_KEY` | Yes | Signs session cookies. If missing (or a well-known value) the app uses a random key and signs everyone out on restart |
 | `ADMIN_EMAIL` | Yes | Admin Google account(s) — unlimited chat, upload/delete, `/admin` |
 | `GUEST_CHAT_COOLDOWN_SECONDS` | Optional | Guest min seconds between chats (default `300`) |
 | `GUEST_CHAT_DAILY_LIMIT` | Optional | Guest max chats per UTC day (default `10`) |
