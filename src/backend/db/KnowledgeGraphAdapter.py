@@ -2,156 +2,199 @@
 
 from __future__ import annotations
 
-from .knowledge_graph.neo4j import Neo4jClient
-from .knowledge_graph.extractor import GraphExtractor
-from .knowledge_graph.resolver import EntityResolver
+import logging
 
+from .knowledge_graph.extractor import GraphExtractor
+from .knowledge_graph.neo4j import Neo4jClient
+from .knowledge_graph.resolver import EntityResolver
+from .knowledge_graph.retrieval import (
+    DEFAULT_DECAY,
+    query_ngrams,
+    rank_pages,
+    seed_weights,
+    spread,
+)
+
+logger = logging.getLogger(__name__)
 
 ALLOWED_RELATIONSHIPS = {
-    "IS_A",
-    "USED_FOR",
-    "EXTENDS",
-    "REQUIRES",
-    "RELATED_TO",
-    "ESTIMATES",
-    "ASSUMES",
-    "COMPARED_WITH",
-    "APPLIED_TO",
+    'IS_A',
+    'USED_FOR',
+    'EXTENDS',
+    'REQUIRES',
+    'RELATED_TO',
+    'ESTIMATES',
+    'ASSUMES',
+    'COMPARED_WITH',
+    'APPLIED_TO',
 }
+
+# Hub entities such as "data" touch hundreds of others. Cap how many
+# neighbours each hop may add so one hub cannot swamp the ranking.
+MAX_NEIGHBOURS_PER_HOP = 40
 
 
 class KnowledgeGraphAdapter:
-
     def __init__(
         self,
-        neo4j_uri: str,
-        neo4j_username: str,
-        neo4j_password: str,
+        neo4j_uri: str = '',
+        neo4j_username: str = 'neo4j',
+        neo4j_password: str = '',
         deepseek_api_key: str | None = None,
         extractor=None,
+        client=None,
+        hops: int = 2,
+        decay: float = DEFAULT_DECAY,
     ):
-
-        self.neo4j = Neo4jClient(
-            uri=neo4j_uri,
-            username=neo4j_username,
-            password=neo4j_password,
-        )
-
-        self.extractor = extractor or GraphExtractor(
-            api_key=deepseek_api_key or '',
-        )
-
+        # `client` lets tests and the offline demo swap in MemoryGraph.
+        self.neo4j = client or Neo4jClient(uri=neo4j_uri, username=neo4j_username, password=neo4j_password)
+        self.extractor = extractor or GraphExtractor(api_key=deepseek_api_key or '')
         self.resolver = EntityResolver()
+        self.hops = hops
+        self.decay = decay
 
-    def extract_and_store(
-        self,
-        text: str,
-        book_id: str,
-        page_number: int,
-    ) -> dict:
+    # ------------------------------------------------------------------ ingest
 
-        graph = self.extractor.extract(text)
-
-        entities = self.resolver.resolve_entities(
-            graph.get("entities", [])
-        )
-
-        relationships = graph.get(
-            "relationships",
-            [],
-        )
+    def extract_and_store(self, text: str, book_id: str, page_number: int) -> dict:
+        graph = self.extractor.extract(text) or {}
+        entities = self.resolver.resolve_entities(graph.get('entities') or [])
+        known = {entity['key'] for entity in entities}
 
         for entity in entities:
-            name = str(entity.get("name") or "").strip()
-            if not name:
+            self._store_entity(entity['key'], entity['name'], entity['type'], entity['description'], book_id, page_number)
+
+        stored: list[dict] = []
+        for relationship in graph.get('relationships') or []:
+            if not isinstance(relationship, dict):
                 continue
-            self.neo4j.create_node(
-                name=name,
-                entity_type=str(entity.get("type") or "concept"),
-                description=str(entity.get("description") or ""),
-                book_id=book_id,
-                page_number=page_number,
+            relationship_type = str(relationship.get('type') or '').strip().upper().replace(' ', '_')
+            if relationship_type not in ALLOWED_RELATIONSHIPS:
+                continue
+            source_name = str(relationship.get('source') or '').strip()
+            target_name = str(relationship.get('target') or '').strip()
+            source_key = self.resolver.key(source_name)
+            target_key = self.resolver.key(target_name)
+            if len(source_key) < 2 or len(target_key) < 2 or source_key == target_key:
+                continue
+            # The model sometimes names an endpoint it did not list as an entity.
+            for key, name in ((source_key, source_name), (target_key, target_name)):
+                if key not in known:
+                    self._store_entity(key, name, 'concept', '', book_id, page_number)
+                    known.add(key)
+            evidence = str(relationship.get('evidence') or '').strip()
+            self.neo4j.upsert_relationship(
+                source_key, target_key, relationship_type, evidence, str(book_id), int(page_number)
+            )
+            stored.append(
+                {'source': source_name, 'target': target_name, 'type': relationship_type, 'evidence': evidence}
             )
 
-        for relationship in relationships:
-            source = str(relationship.get("source") or "").strip()
-            target = str(relationship.get("target") or "").strip()
-            relationship_type = str(relationship.get("type") or "").upper()
-            if not source or not target or relationship_type not in ALLOWED_RELATIONSHIPS:
-                continue
+        return {'entities': entities, 'relationships': stored}
 
-            self.neo4j.create_relationship(
-                source=source,
-                target=target,
-                relationship_type=relationship_type,
-                evidence=str(relationship.get("evidence") or ""),
-            )
+    def _store_entity(self, key, name, entity_type, description, book_id, page_number) -> None:
+        self.neo4j.upsert_entity(key, name, entity_type, description)
+        self.neo4j.add_mention(key, str(book_id), int(page_number))
 
-        return {
-            "entities": entities,
-            "relationships": relationships,
-        }
+    def delete_book(self, book_id: str) -> None:
+        self.neo4j.delete_book(str(book_id))
 
-    def search_related_concepts(
+    # --------------------------------------------------------------- retrieval
+
+    def retrieve_pages(
         self,
-        concept: str,
+        query: str,
+        book_ids: list[str] | None = None,
         limit: int = 10,
-        book_id: str | None = None,
-    ):
-        """Find relationships whose entity names appear in the query, or vice versa."""
-        return self.neo4j.query(
-            """
-            MATCH (a:Entity)-[r]->(b:Entity)
-            WHERE (
-                toLower($concept) CONTAINS toLower(a.name)
-                OR toLower(a.name) CONTAINS toLower($concept)
-                OR toLower($concept) CONTAINS toLower(b.name)
+    ) -> dict:
+        """Rank pages for a question.
+
+        Returns {'pages': [{document_id, page_number, score, entities}],
+                 'facts': [str], 'edges': [{source, relationship, target, evidence}],
+                 'seeds': [entity key]}.
+        """
+        empty = {'pages': [], 'facts': [], 'edges': [], 'seeds': []}
+        grams = query_ngrams(query)
+        matched_keys = [row['key'] for row in self.neo4j.find_entities(grams)]
+        if not matched_keys:
+            return empty
+
+        seed_mentions = self.neo4j.mentions(matched_keys, book_ids)
+        counts: dict[str, int] = {}
+        for row in seed_mentions:
+            counts[row['key']] = counts.get(row['key'], 0) + 1
+        in_scope = [key for key in matched_keys if counts.get(key)]
+        if not in_scope:
+            return empty
+        seeds = seed_weights({key: len(key.split()) for key in in_scope}, counts)
+
+        hops: list[dict[str, set[str]]] = []
+        edges_seen: list[dict] = []
+        frontier = sorted(seeds)
+        visited = set(seeds)
+        for _ in range(self.hops):
+            rows = self.neo4j.neighbours(frontier)
+            edges_seen.extend(rows)
+            neighbours: dict[str, set[str]] = {}
+            for row in rows:
+                neighbours.setdefault(row['source'], set()).add(row['target'])
+                neighbours.setdefault(row['target'], set()).add(row['source'])
+            hops.append(neighbours)
+            new_keys = sorted({other for key in frontier for other in neighbours.get(key, ()) if other not in visited})
+            frontier = new_keys[:MAX_NEIGHBOURS_PER_HOP]
+            visited.update(frontier)
+            if not frontier:
+                break
+
+        scores = spread(seeds, hops, self.decay)
+        mentions = self.neo4j.mentions(sorted(scores), book_ids)
+        tuples = [(row['key'], str(row['book_id']), int(row['page_number'])) for row in mentions]
+        pages = rank_pages(scores, tuples)[:limit]
+
+        names = {row['key']: row['name'] for row in self.neo4j.find_entities(sorted(visited))}
+        edge_rows = self._seed_edges(edges_seen, set(seeds), names, book_ids)
+        facts = [
+            f"{edge['source']} {edge['relationship']} {edge['target']}: {edge['evidence']}".strip()
+            for edge in edge_rows
+        ]
+        return {'pages': pages, 'facts': facts, 'edges': edge_rows, 'seeds': sorted(seeds)}
+
+    @staticmethod
+    def _seed_edges(
+        edges: list[dict], seeds: set[str], names: dict[str, str], book_ids: list[str] | None
+    ) -> list[dict]:
+        """Edges that touch a seed entity, de-duplicated and limited to the searched books."""
+        allowed = {str(b) for b in book_ids} if book_ids is not None else None
+        rows: list[dict] = []
+        seen: set[tuple] = set()
+        for edge in edges:
+            if edge['source'] not in seeds and edge['target'] not in seeds:
+                continue
+            if allowed is not None and edge.get('book_id') is not None and str(edge['book_id']) not in allowed:
+                continue
+            marker = (edge['source'], edge['relationship'], edge['target'])
+            if marker in seen:
+                continue
+            seen.add(marker)
+            rows.append(
+                {
+                    'source': names.get(edge['source'], edge['source']),
+                    'relationship': edge['relationship'],
+                    'target': names.get(edge['target'], edge['target']),
+                    'evidence': (edge.get('evidence') or '').strip(),
+                }
             )
-            AND ($book_id IS NULL OR a.book_id = $book_id)
-            RETURN
-                a.name AS source,
-                type(r) AS relationship,
-                b.name AS target,
-                r.evidence AS evidence
-            LIMIT $limit
-            """,
-            {
-                "concept": concept,
-                "limit": limit,
-                "book_id": book_id,
-            },
-        )
+        return rows
+
+    def search_related_concepts(self, concept: str, limit: int = 10, book_id: str | None = None):
+        """Relationship rows for entities named in the query (used by the LLM's graph tool)."""
+        book_ids = [book_id] if book_id else None
+        return self.retrieve_pages(concept, book_ids=book_ids, limit=1)['edges'][:limit]
 
     def list_graph(self, node_limit: int = 200, edge_limit: int = 400) -> dict:
-        """Return a JSON-ready slice of entities and relationships."""
-        nodes = self.neo4j.query(
-            """
-            MATCH (a:Entity)
-            RETURN
-                a.name AS name,
-                a.type AS type,
-                a.description AS description,
-                a.book_id AS book_id,
-                a.page_number AS page_number
-            LIMIT $limit
-            """,
-            {'limit': node_limit},
-        )
-        edges = self.neo4j.query(
-            """
-            MATCH (a:Entity)-[r]->(b:Entity)
-            RETURN
-                a.name AS source,
-                type(r) AS relationship,
-                b.name AS target,
-                r.evidence AS evidence,
-                a.book_id AS book_id,
-                a.page_number AS page_number
-            LIMIT $limit
-            """,
-            {'limit': edge_limit},
-        )
-        return {'nodes': nodes, 'edges': edges}
+        return {
+            'nodes': self.neo4j.list_entities(node_limit),
+            'edges': self.neo4j.list_edges(edge_limit),
+        }
 
     def close(self):
         self.neo4j.close()

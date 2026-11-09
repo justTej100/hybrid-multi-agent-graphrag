@@ -131,6 +131,15 @@ class PostgresAdapter:
                 cur.execute(sql, params)
                 return [dict(row) for row in cur.fetchall()]
 
+    def get_page_chunks(self, document_id: str, page_number: int) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    'SELECT * FROM chunks WHERE document_id = %s AND page_number = %s ORDER BY chunk_id',
+                    (document_id, page_number),
+                )
+                return [dict(row) for row in cur.fetchall()]
+
     def count_vectors(self, document_id: str | None = None) -> int:
         with self._connect() as conn:
             with conn.cursor() as cur:

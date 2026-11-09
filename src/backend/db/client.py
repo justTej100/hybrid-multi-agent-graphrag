@@ -27,6 +27,7 @@ _pg = None
 _vector = None
 _kg = None
 _kg_extractor = None
+_kg_override = None
 
 
 def using_postgres() -> bool:
@@ -61,6 +62,12 @@ def set_kg_extractor(extractor) -> None:
         _kg = None
 
 
+def set_kg_adapter(adapter) -> None:
+    """Install a ready-made graph adapter (tests and the offline demo). None restores the default."""
+    global _kg_override
+    _kg_override = adapter
+
+
 def _postgres():
     global _pg
     url = database_url()
@@ -91,6 +98,8 @@ def get_kg_adapter():
     global _kg
     from config import deepseek_api_key, kg_enabled, neo4j_settings
 
+    if _kg_override is not None:
+        return _kg_override
     if not kg_enabled():
         return None
     if _kg is None:
@@ -250,6 +259,12 @@ async def delete_document(document_id: str) -> None:
     from db.subscriptions import delete_subscriptions_for_document
 
     await delete_subscriptions_for_document(document_id)
+    kg = get_kg_adapter()
+    if kg is not None:
+        try:
+            await asyncio.to_thread(kg.delete_book, str(document_id))
+        except Exception:
+            logger.exception('Could not remove %s from the knowledge graph', document_id)
     if not using_postgres():
         _memory_documents.pop(str(document_id), None)
         _memory_chunks[:] = [chunk for chunk in _memory_chunks if str(chunk['document_id']) != str(document_id)]
@@ -324,6 +339,46 @@ async def search_chunks(query: str, document_ids: list[str], limit: int = 12) ->
     if not using_postgres():
         return _memory_search(query, document_ids, limit)
     return await asyncio.to_thread(get_vector_adapter().similarity_search, query, limit, document_ids)
+
+
+async def get_page_chunks(document_id: str, page_number: int) -> list[dict[str, Any]]:
+    """Every chunk stored for one page, in order. Used to give graph hits readable context."""
+    if not using_postgres():
+        rows = [
+            chunk
+            for chunk in _memory_chunks
+            if str(chunk['document_id']) == str(document_id) and int(chunk['page_number']) == int(page_number)
+        ]
+    else:
+        rows = await asyncio.to_thread(_postgres().get_page_chunks, document_id, page_number)
+    return [
+        {
+            'chunk_id': chunk['chunk_id'],
+            'document_id': str(chunk['document_id']),
+            'page_number': int(chunk['page_number']),
+            'text': chunk.get('text') or chunk.get('content') or '',
+            'content': chunk.get('text') or chunk.get('content') or '',
+            'similarity': None,
+        }
+        for chunk in rows
+    ]
+
+
+async def list_chunks(document_id: str) -> list[dict[str, Any]]:
+    """All chunks of a document (used to draft evaluation questions)."""
+    if not using_postgres():
+        rows = [chunk for chunk in _memory_chunks if str(chunk['document_id']) == str(document_id)]
+    else:
+        rows = await asyncio.to_thread(_postgres().get_chunks, document_id, None)
+    return [
+        {
+            'chunk_id': chunk['chunk_id'],
+            'document_id': str(chunk['document_id']),
+            'page_number': int(chunk['page_number']),
+            'text': chunk.get('text') or chunk.get('content') or '',
+        }
+        for chunk in rows
+    ]
 
 
 async def count_vectors() -> int:
