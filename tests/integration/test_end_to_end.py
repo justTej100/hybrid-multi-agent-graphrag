@@ -157,3 +157,36 @@ def test_knowledge_graph_ingestion_and_search(integration_client, monkeypatch) -
     import db.client as client_mod
 
     client_mod._kg = None
+
+
+def test_graph_and_hybrid_retrieval_return_pages_and_clean_up_on_delete(integration_client, monkeypatch) -> None:
+    neo4j_or_skip()
+    monkeypatch.setenv('NEO4J_URI', NEO4J_URI)
+    monkeypatch.setenv('NEO4J_USERNAME', 'neo4j')
+    monkeypatch.setenv('NEO4J_PASSWORD', NEO4J_PASSWORD)
+    monkeypatch.setenv('DEEPSEEK_API_KEY', 'fake-key')
+
+    import asyncio
+
+    from db.client import delete_document, get_kg_adapter, set_kg_extractor
+    from fakes import FakeGraphExtractor
+    from retrieval import retrieve
+
+    set_kg_extractor(FakeGraphExtractor())
+    adapter = get_kg_adapter()
+    assert adapter is not None
+    adapter.neo4j.query('MATCH (n) DETACH DELETE n')
+
+    document_id = _upload(integration_client, 'Statistics', VARIANCE)
+    for mode in ('graph', 'hybrid'):
+        result = asyncio.run(retrieve('what is variance', {'type': 'library'}, mode, k=3, strict=True))
+        assert any(hit.document_id == document_id for hit in result.pages), mode
+        assert result.chunks, mode
+
+    asyncio.run(delete_document(document_id))
+    assert adapter.retrieve_pages('variance', [document_id])['pages'] == []
+    assert adapter.neo4j.query('MATCH (n:Entity) RETURN count(n) AS n')[0]['n'] == 0
+    adapter.close()
+    import db.client as client_mod
+
+    client_mod._kg = None

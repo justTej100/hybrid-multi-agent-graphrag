@@ -1,8 +1,14 @@
 """
 QueryAgent
 ----------
-The LLM decides which tool(s) to call (vector_search, graph_search). Execution
-is dispatched to the async retrieval helpers, because those need `await`.
+Two ways to retrieve, chosen by `state["retrieval_mode"]`:
+
+  "auto" (default)  The LLM decides which tool(s) to call (vector_search,
+                    graph_search). Execution is dispatched to the async
+                    retrieval helpers, because those need `await`.
+  "vector" | "graph" | "hybrid"
+                    No LLM decision. The named strategy from `retrieval.py`
+                    runs, the same code the benchmark scores.
 
 `state["scope"]` is the same scope dict the API uses
 ({"type": "library"} or {"type": "document", "document_id": "..."}).
@@ -16,6 +22,8 @@ logger = logging.getLogger(__name__)
 
 from langchain_core.messages import HumanMessage
 from langchain_core.tools import tool
+
+from retrieval import MODES, retrieve
 
 Retriever = Callable[[str, dict | None], Awaitable[list[dict]]]
 
@@ -86,6 +94,16 @@ def make_query_node(llm, retriever: Retriever | None = None) -> Callable[[dict],
         query = state['refined_query']
         scope = state.get('scope')
 
+        mode = state.get('retrieval_mode') or 'auto'
+        if mode in MODES:
+            result = await retrieve(query, scope, mode, k=12, vector_search=retriever)
+            return {
+                **state,
+                'retrieved_chunks': result.chunks,
+                'retrieved_graph_facts': ['\n'.join(result.graph_facts)] if result.graph_facts else [],
+                'retrieval_meta': result.meta,
+            }
+
         instruction = (
             'Given this query, decide which tool(s) would best retrieve relevant '
             'information. Call both if the query needs both specific facts and '
@@ -111,10 +129,15 @@ def make_query_node(llm, retriever: Retriever | None = None) -> Callable[[dict],
                 if result:
                     graph_facts.append(result)
 
+        if not chunks:
+            # The model chose only the graph, or the graph found nothing. Never answer from no text.
+            chunks = await search(query, scope)
+
         return {
             **state,
             'retrieved_chunks': chunks,
             'retrieved_graph_facts': graph_facts,
+            'retrieval_meta': {'mode': 'auto', 'tools': [call.get('name') for call in tool_calls]},
         }
 
     return query_agent

@@ -56,6 +56,8 @@ class PipelineState(TypedDict, total=False):
     user_input: str
     mode: StudyMode
     scope: Optional[dict]
+    retrieval_mode: Optional[str]
+    retrieval_meta: Optional[dict]
 
     refined_query: Optional[str]
     retrieved_chunks: Optional[list[dict]]
