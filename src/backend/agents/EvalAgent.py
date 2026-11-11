@@ -3,10 +3,14 @@ EvalAgent
 ---------
 Checks ResponseAgent's draft:
   1. Citation-only check (no LLM) for chat and summary answers.
-  2. Citation accuracy: every [pN] must be a page that was actually retrieved.
+  2. Citation accuracy: every [pN] / [bN pM] must be a page that was actually retrieved,
+     in the book it names.
   3. Groundedness check (LLM, structured output).
 
-Quiz and flashcard drafts skip the free-text citation checks.
+Quiz and flashcard drafts skip the free-text citation checks. Quiz drafts are checked
+for well-formed questions (the right answer must be one of the choices).
+Tutor drafts get a leak check: a reply that gives away the answer is rewritten, and if
+it still does once retries run out, it is replaced by the plan's safe question.
 """
 
 from typing import Callable
@@ -14,7 +18,8 @@ from typing import Callable
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
-from citations import extract_page_citations, is_citation_only
+from agents.TutorAgent import REVEALING_MOVES, make_leak_checker
+from citations import assign_book_labels, extract_citation_refs, is_citation_only
 
 MAX_RETRIES = 2
 _PROSE_MODES = {'chat', 'summary', 'answer'}
@@ -30,14 +35,60 @@ class EvalResult(BaseModel):
 
 
 def _verify_citations(answer_text: str, chunks: list[dict]) -> list[str]:
-    """Flag [pN] tags whose page was never retrieved."""
-    pages_in_chunks = {int(chunk['page_number']) for chunk in chunks if chunk.get('page_number') is not None}
-    cited_pages = extract_page_citations(answer_text)
+    """Flag citations whose page (in the named book) was never retrieved."""
+    labels = assign_book_labels(chunks)
+    pairs = {
+        (str(chunk.get('document_id') or ''), int(chunk['page_number']))
+        for chunk in chunks
+        if chunk.get('page_number') is not None
+    }
     errors: list[str] = []
-    for page in cited_pages:
-        if page not in pages_in_chunks:
+    for label, page in extract_citation_refs(answer_text):
+        if label:
+            document_id = labels.get(label)
+            if document_id is None:
+                errors.append(f'Citation [{label} p{page}] names a book that was not retrieved.')
+            elif (document_id, page) not in pairs:
+                errors.append(f'Citation [{label} p{page}] was not in the retrieved excerpts.')
+            continue
+        books_with_page = {document_id for document_id, number in pairs if number == page}
+        if not books_with_page:
             errors.append(f'Page reference [p{page}] was not in the retrieved excerpts.')
+        elif len(labels) > 1 and len(books_with_page) > 1:
+            errors.append(f'Page reference [p{page}] is ambiguous: use a book tag such as [b1 p{page}].')
     return errors
+
+
+def _quiz_problems(structured: dict | None) -> list[str]:
+    """Problems that would make a multiple-choice question unfair or unanswerable."""
+    problems: list[str] = []
+    for number, item in enumerate((structured or {}).get('questions') or [], start=1):
+        choices = [str(choice).strip() for choice in item.get('choices') or []]
+        if not 3 <= len(choices) <= 5:
+            problems.append(f'Question {number} needs 3 to 5 choices.')
+        if len({choice.lower() for choice in choices}) != len(choices):
+            problems.append(f'Question {number} repeats a choice.')
+        if str(item.get('correct_choice') or '').strip() not in choices:
+            problems.append(f'Question {number} has a correct_choice that is not one of its choices.')
+    return problems
+
+
+def _failure(state: dict, explanation: str, citation_errors: list[str] | None = None) -> dict:
+    return {
+        **state,
+        'eval_passed': False,
+        'eval_feedback': explanation,
+        'eval_detail': _detail(
+            passed=False,
+            score=0.0,
+            claims_checked=0,
+            claims_grounded=0,
+            ungrounded_claims=[],
+            explanation=explanation,
+            citation_errors=citation_errors or [],
+        ),
+        'retry_count': state['retry_count'] + 1,
+    }
 
 
 def _detail(
@@ -77,6 +128,7 @@ EVAL_PROMPT = ChatPromptTemplate.from_messages(
 def make_eval_node(llm) -> Callable[[dict], dict]:
     """Return an async LangGraph node bound to the given LLM client."""
     eval_chain = EVAL_PROMPT | llm.with_structured_output(EvalResult)
+    leak_check = make_leak_checker(llm)
 
     async def eval_agent(state: dict) -> dict:
         draft = state.get('draft_response') or ''
@@ -124,6 +176,42 @@ def make_eval_node(llm) -> Callable[[dict], dict]:
                     ),
                     'retry_count': state['retry_count'] + 1,
                 }
+
+        if mode == 'quiz':
+            problems = _quiz_problems(state.get('structured'))
+            if problems:
+                return _failure(state, 'Quiz problems: ' + ' '.join(problems) + ' Fix them.')
+
+        if mode == 'tutor':
+            plan = state.get('tutor_plan') or {}
+            if plan.get('move') not in REVEALING_MOVES:
+                leak = await leak_check(draft, plan)
+                if leak.reveals_target:
+                    if state['retry_count'] + 1 > MAX_RETRIES and plan.get('fallback_question'):
+                        safe = plan['fallback_question']
+                        return {
+                            **state,
+                            'draft_response': safe,
+                            'eval_passed': True,
+                            'eval_feedback': None,
+                            'eval_detail': _detail(
+                                passed=True,
+                                score=1.0,
+                                claims_checked=0,
+                                claims_grounded=0,
+                                ungrounded_claims=[],
+                                explanation='The reply kept giving the answer away, so it was replaced with a guiding question.',
+                                citation_errors=[],
+                            ),
+                        }
+                    return _failure(
+                        state,
+                        'The tutor reply gave away the answer. Rewrite it so it only asks a question or gives a hint. '
+                        + leak.explanation,
+                    )
+            citation_errors = _verify_citations(draft, chunks)
+            if citation_errors:
+                return _failure(state, 'Citation errors: ' + ' '.join(citation_errors), citation_errors)
 
         context_lines = [chunk.get('text') or chunk.get('content') or '' for chunk in chunks]
         context = '\n'.join(context_lines + list(facts))

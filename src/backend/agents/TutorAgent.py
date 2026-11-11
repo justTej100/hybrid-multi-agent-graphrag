@@ -1,0 +1,151 @@
+"""
+TutorAgent
+----------
+A Socratic tutor built from two small steps, so that deciding what to do is kept
+apart from writing the reply:
+
+  1. plan   Decide what the student has shown, which single idea they should reach
+            next (the "target idea"), and the next move: ask, hint, probe a
+            misconception, confirm and extend, or reveal.
+  2. write  Write a short reply that carries out that move and, unless the move
+            is "reveal" or "confirm_and_extend", does not state the target idea.
+
+EvalAgent then runs `make_leak_checker` on the reply. Tutors drift toward giving
+the answer when a student pushes, so a reply that gives it away is rewritten, and
+if it still does after the retries it is replaced by the plan's safe question.
+"""
+
+from __future__ import annotations
+
+from typing import Awaitable, Callable, Literal
+
+from langchain_core.prompts import ChatPromptTemplate
+from pydantic import BaseModel, Field
+
+# Moves that may state the idea. Everything else must only ask or hint.
+REVEALING_MOVES = {'reveal', 'confirm_and_extend'}
+
+
+class TutorPlan(BaseModel):
+    target_idea: str = Field(description='The one idea the student should reach next, in one sentence, from the context')
+    student_state: Literal['new_topic', 'on_track', 'partial', 'misconception', 'stuck', 'reached'] = Field(
+        description='What the latest student message shows'
+    )
+    move: Literal['ask', 'hint', 'probe_misconception', 'confirm_and_extend', 'reveal'] = Field(
+        description='The next tutoring move'
+    )
+    hint_level: int = Field(description='0 for no hint, then 1 (gentle) to 3 (almost the answer)')
+    fallback_question: str = Field(
+        description='A safe one-sentence question that moves the student forward without stating the target idea'
+    )
+    rationale: str = Field(description='One sentence on why this move')
+
+
+class LeakCheck(BaseModel):
+    reveals_target: bool = Field(description='True if the draft states the target idea or hands over the answer')
+    explanation: str = Field(description='One sentence explaining the verdict')
+
+
+PLAN_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        (
+            'system',
+            'You plan the next move of a Socratic tutor. Use ONLY the CONTEXT for facts.\n\n'
+            'Read the CONVERSATION. The last line is the student\'s latest message.\n'
+            'Choose the target idea: the single idea from the context that the student should reach next.\n'
+            'Judge the student state, then choose the move:\n'
+            '- new_topic -> ask: a question that draws out what they already know. Do not explain first.\n'
+            '- on_track or partial -> hint (raise hint_level one step above the last tutor hint) or ask a narrower question.\n'
+            '- misconception -> probe_misconception: a question whose honest answer exposes the contradiction.\n'
+            '- stuck, after two hints or when they say they give up -> reveal: explain the idea plainly, then check understanding.\n'
+            '- reached -> confirm_and_extend: confirm in a sentence, then raise one harder question.\n'
+            'If the student asks you to just tell them the answer, give one more hint unless they have been stuck for '
+            'two or more turns.\n'
+            'Always write a fallback_question that moves forward without stating the target idea.\n\n'
+            'CONTEXT:\n{context}',
+        ),
+        ('human', 'CONVERSATION:\n{conversation}'),
+    ]
+)
+
+WRITE_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        (
+            'system',
+            'You are a Socratic tutor talking to a student about their textbook. Carry out the PLAN below.\n\n'
+            'Rules:\n'
+            '- At most 100 words. Warm, direct, no lists, no headings.\n'
+            '- End with exactly one question (it may be the whole reply).\n'
+            '- Unless the move is "reveal" or "confirm_and_extend", do NOT state the target idea, not even in '
+            'other words. Point toward it with a question or a hint of the plan\'s level.\n'
+            '- If the student is right, say so plainly. If they are wrong, do not call it stupid and do not give the '
+            'right answer; ask a question that lets them see the problem.\n'
+            '- Use only facts from the CONTEXT. When you state a fact, cite it with the exact tag printed before the '
+            'excerpt. Questions and hints need no citation.\n\n'
+            'PLAN:\nmove: {move}\nhint_level: {hint_level}\nstudent_state: {student_state}\n'
+            'target_idea (private, do not state unless allowed): {target_idea}\n\n'
+            '{feedback}'
+            'CONTEXT:\n{context}',
+        ),
+        ('human', 'CONVERSATION:\n{conversation}\n\nWrite the tutor\'s next message.'),
+    ]
+)
+
+LEAK_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        (
+            'system',
+            'You check a tutor reply for giving away the answer. The tutor wants the student to discover the TARGET '
+            'IDEA. Say reveals_target is true if the DRAFT states that idea outright, even in different words, or '
+            'hands over the final answer. A question, or a hint that points toward the idea without stating it, '
+            'is fine.\n\nTARGET IDEA: {target_idea}',
+        ),
+        ('human', 'DRAFT:\n{draft}'),
+    ]
+)
+
+
+def feedback_block(feedback: str | None) -> str:
+    """Reviewer feedback for the writer, or nothing."""
+    return f'The reviewer rejected your previous draft. Fix this:\n{feedback}\n\n' if feedback else ''
+
+
+def make_tutor_writer(llm) -> Callable[[dict, str], Awaitable[tuple[str, dict]]]:
+    """Return async fn(state, context) -> (reply text, plan dict)."""
+    plan_chain = PLAN_PROMPT | llm.with_structured_output(TutorPlan)
+    write_chain = WRITE_PROMPT | llm
+
+    async def write(state: dict, context: str) -> tuple[str, dict]:
+        conversation = state['user_input']
+        existing = state.get('tutor_plan')
+        # A retry keeps the plan so the writer is judged against the same target.
+        if existing and state.get('eval_feedback'):
+            plan = TutorPlan(**existing)
+        else:
+            plan = await plan_chain.ainvoke({'context': context, 'conversation': conversation})
+        reply = await write_chain.ainvoke(
+            {
+                'context': context,
+                'conversation': conversation,
+                'move': plan.move,
+                'hint_level': plan.hint_level,
+                'student_state': plan.student_state,
+                'target_idea': plan.target_idea,
+                'feedback': feedback_block(state.get('eval_feedback')),
+            }
+        )
+        content = reply.content if hasattr(reply, 'content') else str(reply)
+        if isinstance(content, list):
+            content = ' '.join(str(part.get('text', part)) if isinstance(part, dict) else str(part) for part in content)
+        return str(content).strip(), plan.model_dump()
+
+    return write
+
+
+def make_leak_checker(llm) -> Callable[[str, dict], Awaitable[LeakCheck]]:
+    chain = LEAK_PROMPT | llm.with_structured_output(LeakCheck)
+
+    async def check(draft: str, plan: dict) -> LeakCheck:
+        return await chain.ainvoke({'draft': draft, 'target_idea': plan.get('target_idea', '')})
+
+    return check

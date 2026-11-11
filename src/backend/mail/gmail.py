@@ -8,9 +8,8 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from html import escape
 
-from citations import LEGACY_CITATION_PATTERN, PAGE_CITATION_PATTERN, pdf_href, resolve_document_id
+from citations import parse_citation_tag, pdf_href, resolve_document_id
 
-_PAGE_TAG = PAGE_CITATION_PATTERN
 
 
 class EmailNotConfiguredError(RuntimeError):
@@ -37,12 +36,12 @@ def _format_citation_links(citations: list[str], sources: list[dict]) -> str:
         return ''
     parts: list[str] = []
     for tag in citations:
-        page_match = _PAGE_TAG.search(tag) or LEGACY_CITATION_PATTERN.search(tag)
-        if not page_match:
+        parsed = parse_citation_tag(tag)
+        if not parsed:
             parts.append(escape(tag))
             continue
-        page = int(page_match.group(1))
-        document_id = resolve_document_id(page, sources)
+        label, page = parsed
+        document_id = resolve_document_id(page, sources, label=label)
         if not document_id:
             parts.append(escape(tag))
             continue

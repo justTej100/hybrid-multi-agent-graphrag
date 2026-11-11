@@ -52,7 +52,10 @@ def _history_text(query: str, history: list[dict] | None) -> str:
 
 
 async def _sources(chunks: list[dict]) -> list[dict]:
+    from citations import assign_book_labels
     from db.client import get_document
+
+    label_of = {document_id: label for label, document_id in assign_book_labels(chunks).items()}
 
     titles: dict[str, str | None] = {}
     sources: list[dict] = []
@@ -73,6 +76,7 @@ async def _sources(chunks: list[dict]) -> list[dict]:
                 'document_id': document_id,
                 'document_title': titles.get(document_id),
                 'description': None,
+                'book_label': label_of.get(document_id),
                 'page_number': int(chunk.get('page_number') or 0),
                 'text': chunk.get('text') or chunk.get('content') or '',
                 'similarity': chunk.get('similarity'),

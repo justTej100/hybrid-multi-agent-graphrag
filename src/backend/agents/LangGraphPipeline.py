@@ -26,7 +26,7 @@ from agents.RefinerAgent import make_refiner_node
 from agents.ResponseAgent import make_response_node
 
 DEFAULT_PROVIDER = 'gemini'
-StudyMode = Literal['chat', 'quiz', 'flashcards', 'summary']
+StudyMode = Literal['chat', 'quiz', 'flashcards', 'summary', 'tutor']
 
 
 def get_llm(provider: Optional[str] = None):
@@ -58,6 +58,7 @@ class PipelineState(TypedDict, total=False):
     scope: Optional[dict]
     retrieval_mode: Optional[str]
     retrieval_meta: Optional[dict]
+    tutor_plan: Optional[dict]
 
     refined_query: Optional[str]
     retrieved_chunks: Optional[list[dict]]

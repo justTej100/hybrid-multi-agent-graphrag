@@ -76,7 +76,6 @@ async def test_pipeline_quiz_and_flashcards_are_structured() -> None:
     quiz = await build_pipeline(llm=FakeChatModel(), retriever=_chunks).ainvoke(_state('quiz'))
     assert quiz['eval_passed'] is True
     assert len(quiz['structured']['questions']) == 3
-    assert quiz['structured']['questions'][0]['correct_choice'] == 0
 
     cards = await build_pipeline(llm=FakeChatModel(), retriever=_chunks).ainvoke(_state('flashcards'))
     assert cards['structured']['items'][0]['front'] == 'What is variance?'

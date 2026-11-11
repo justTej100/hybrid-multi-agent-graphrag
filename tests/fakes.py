@@ -12,6 +12,7 @@ from langchain_core.runnables import Runnable
 
 from agents.EvalAgent import EvalResult
 from agents.ResponseAgent import Flashcard, FlashcardSet, QuizQuestion, QuizSet
+from agents.TutorAgent import LeakCheck, TutorPlan
 
 ANSWER = (
     'Variance measures how far a set of numbers is spread out from their average value. '
@@ -50,11 +51,18 @@ class _Structured(Runnable):
 class FakeChatModel(Runnable):
     """Scripted chat model that satisfies the pipeline's LCEL and tool calls."""
 
-    def __init__(self, *, bad_answers: int = 0, fail_grounding: int = 0):
+    def __init__(self, *, bad_answers: int = 0, fail_grounding: int = 0, leaky_tutor_replies: int = 0, tutor_move: str = 'ask', bad_quiz: int = 0):
         self.bad_answers = bad_answers
         self.fail_grounding = fail_grounding
+        self.leaky_tutor_replies = leaky_tutor_replies
+        self.tutor_move = tutor_move
+        self.bad_quiz = bad_quiz
         self.answer_calls = 0
         self.grounding_calls = 0
+        self.quiz_calls = 0
+        self.tutor_writes = 0
+        self.leak_checks = 0
+        self.seen_prompts: list[str] = []
 
     def bind_tools(self, tools, **kwargs):
         return self
@@ -82,13 +90,29 @@ class FakeChatModel(Runnable):
                 ungrounded_claims=[] if passed else ['unsupported claim'],
                 explanation=explanation,
             )
+        if name == 'TutorPlan':
+            return TutorPlan(
+                target_idea='Variance is the average squared distance from the mean.',
+                student_state='new_topic',
+                move=self.tutor_move,
+                hint_level=0,
+                fallback_question='What do you think it would mean for data to be spread out?',
+                rationale='Start by drawing out what the student knows.',
+            )
+        if name == 'LeakCheck':
+            self.leak_checks += 1
+            leaked = self.tutor_writes <= self.leaky_tutor_replies
+            return LeakCheck(reveals_target=leaked, explanation='Gave the answer away.' if leaked else 'Only asks.')
         if name == 'QuizSet':
+            self.quiz_calls += 1
+            if self.quiz_calls <= self.bad_quiz:
+                return QuizSet(questions=[QuizQuestion(question='Bad?', choices=['a', 'b', 'c'], correct_choice='z')])
             return QuizSet(
                 questions=[
                     QuizQuestion(
                         question=f'Question {index} about variance?',
                         choices=['spread', 'location', 'color'],
-                        correct_choice=0,
+                        correct_choice='spread',
                     )
                     for index in range(1, 4)
                 ]
@@ -108,6 +132,12 @@ class FakeChatModel(Runnable):
     def _respond(self, value):
         blob = _blob(value)
         lowered = blob.lower()
+        self.seen_prompts.append(blob)
+        if 'socratic tutor' in lowered:
+            self.tutor_writes += 1
+            if self.tutor_writes <= self.leaky_tutor_replies:
+                return AIMessage(content='Variance is the average squared distance from the mean.')
+            return AIMessage(content='What do you already know about how far values sit from their average?')
         if 'which tool' in lowered:
             query = blob.split('Query:', 1)[-1].strip()
             return AIMessage(
