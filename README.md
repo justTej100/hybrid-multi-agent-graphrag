@@ -43,16 +43,36 @@ A question like "how does bootstrap resampling substitute for asymptotic inferen
 
 ---
 
+## Retrieval modes and the benchmark
+
+Search can run three ways, chosen per question from the Study page (or `retrieval_mode` on `POST /chat`):
+
+| Mode | What it does |
+|---|---|
+| `vector` | Embedding similarity over chunks |
+| `graph` | Matches concepts named in the question to the knowledge graph, spreads weight along relationships (two hops), and ranks the pages that mention them |
+| `hybrid` | Reciprocal-rank fusion of the two page rankings |
+| `auto` (default) | The language model picks which tools to call |
+
+The graph is one shared graph across books: a concept found in two books is one node, tied to each book's pages. The retrieval code in `src/backend/retrieval.py` is the same code the benchmark scores, so benchmark results describe what the tutor actually sees.
+
+## Models, tutor mode and citations
+
+- **Who gets which model.** Guests use free models (Gemini, or Ollama if you set `OLLAMA_BASE_URL`). The admin can also use DeepSeek, which is the admin default when its key is set. The Study page shows a model picker to anyone with more than one choice. `POST /chat` takes an optional `provider`, and a guest asking for `deepseek` gets a 403.
+- **Socratic tutor.** Tick *Socratic tutor* on the Study page (`mode: "tutor"` in the API). A planner decides what the student has shown and the next move (ask, hint, probe a misconception, confirm, or reveal). A writer then replies in under about 100 words ending in one question. A leak check rejects replies that state the answer, and if one keeps leaking after the retries it is replaced by the planner's safe question. The tutor reveals only when the student has been stuck for a couple of turns or asks outright after hints. Quizzes still cover multiple choice, and are now checked so the right answer is always one of the choices.
+- **Book-aware citations.** With one book in play a tag is `[p42]`. When excerpts come from several books it is `[b2 p42]`, and the checker confirms that page exists in that book. Before, `[p42]` passed if any retrieved book had a page 42.
+- **Sharing PDFs.** Every book has a *shared* flag, off by default. Guests can study from any book (the tutor and answers use all of them, and cite pages) but can only open the PDF of books you have shared. Tick the box at upload or use *Share PDF* in the Library. Existing books become private when the column is added, so share the ones you are allowed to. Guests also no longer see where files live in storage. Answers still show short cited excerpts from unshared books, so only share, or keep private, according to what you are allowed to do.
+- **Reviewer feedback now reaches the writer.** When the checker rejects a draft, the writer sees why on the retry.
+
+To compare the modes on your own books, see [`src/backend/evaluation/README.md`](src/backend/evaluation/README.md). `make eval-demo` runs a small offline example with no keys.
+
+Graphs built before this change used a different shape. Wipe Neo4j (`MATCH (n) DETACH DELETE n`) and re-upload the books to rebuild them.
+
 ## Roadmap
 
-The current pipeline answers questions per document. The direction this project is moving in:
+Still ahead:
 
-- **Per-book knowledge graphs**, extracting entities and relationships (models, estimators, assumptions, R implementations) so retrieval can follow a concept across chapters, not just match nearby text.
-- **Cross-book synthesis**, answering questions that span multiple texts by querying each relevant book's graph in parallel and merging the results with attribution.
-- **A lightweight classifier** to route a query to the right book(s) before retrieval runs, so cost scales with relevance, not with library size.
-
-None of this is implemented yet. It's listed here so the gap between the name and the code is a stated plan, not a surprise.
-
+- A lightweight classifier to route a query to the right book(s) before retrieval runs, so cost scales with relevance, not with library size.
 
 ## old Repo layout
 
@@ -335,6 +355,8 @@ SUPABASE_BUCKET=argus-pdfs
 | `make app` | Build frontend + run FastAPI on :8000 |
 | `make test` | Fast pytest suite (no Docker, no API keys) |
 | `make test-integration` | Docker Postgres + Neo4j, then the integration tests |
+| `make eval-demo` | Offline retrieval-benchmark demo (no keys) |
+| `make eval-generate` / `eval-review` / `eval` | Draft, approve, then score benchmark questions on your books |
 | `make stop` | Kill process on port 8000 |
 
 The same suites run on every push and pull request from `.github/workflows/tests.yml`. One job is `make test`. The other starts the Docker Postgres and Neo4j services and runs `make test-integration`.

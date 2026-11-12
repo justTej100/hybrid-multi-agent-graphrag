@@ -1,0 +1,73 @@
+{
+  "questions": [
+    {
+      "id": "demo-01",
+      "question": "Why is the standard deviation easier to interpret than the variance?",
+      "type": "single-fact",
+      "gold": [{"book": "Intro Statistics", "pages": [1]}],
+      "reviewed": true
+    },
+    {
+      "id": "demo-02",
+      "question": "What does a small p-value actually tell us?",
+      "type": "single-fact",
+      "gold": [{"book": "Intro Statistics", "pages": [5]}],
+      "reviewed": true
+    },
+    {
+      "id": "demo-03",
+      "question": "What does it mean to say an interval is 95 percent confident?",
+      "type": "single-fact",
+      "gold": [{"book": "Intro Statistics", "pages": [4]}],
+      "reviewed": true
+    },
+    {
+      "id": "demo-04",
+      "question": "How does the lasso differ from ridge regression when it comes to dropping predictors?",
+      "type": "single-fact",
+      "gold": [{"book": "Regression Notes", "pages": [4]}],
+      "reviewed": true
+    },
+    {
+      "id": "demo-05",
+      "question": "What problem arises in least squares when predictors are highly correlated?",
+      "type": "single-fact",
+      "gold": [{"book": "Regression Notes", "pages": [2]}],
+      "reviewed": true
+    },
+    {
+      "id": "demo-06",
+      "question": "How does regularization help when predictors are strongly correlated, and how do we decide how much to apply?",
+      "type": "cross-chapter",
+      "gold": [{"book": "Regression Notes", "pages": [3, 5]}],
+      "reviewed": true
+    },
+    {
+      "id": "demo-07",
+      "question": "Why does a roughly normal sampling distribution let us build intervals for a mean?",
+      "type": "cross-chapter",
+      "gold": [{"book": "Intro Statistics", "pages": [3, 4]}],
+      "reviewed": true
+    },
+    {
+      "id": "demo-08",
+      "question": "How can a model look great on the data it was fitted to yet predict poorly, and how is that detected?",
+      "type": "cross-book",
+      "gold": [
+        {"book": "Intro Statistics", "pages": [6]},
+        {"book": "Regression Notes", "pages": [5]}
+      ],
+      "reviewed": true
+    },
+    {
+      "id": "demo-09",
+      "question": "How are the uncertainty measures for a sample mean and for a regression coefficient related?",
+      "type": "cross-book",
+      "gold": [
+        {"book": "Intro Statistics", "pages": [2]},
+        {"book": "Regression Notes", "pages": [6]}
+      ],
+      "reviewed": true
+    }
+  ]
+}

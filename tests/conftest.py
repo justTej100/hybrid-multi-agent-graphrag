@@ -70,3 +70,24 @@ def authenticated_client(client: TestClient) -> TestClient:
 @pytest.fixture
 def guest_client(client: TestClient) -> TestClient:
     return _session(client, 'guest@example.com')
+
+
+@pytest.fixture
+def admin_and_guest(client: TestClient) -> tuple[TestClient, TestClient]:
+    """Two independent browsers on one app: `authenticated_client` and `guest_client`
+    share a single cookie jar, so a test that needs both at once cannot use them together."""
+    from api.main import app
+
+    return _session(TestClient(app), 'admin@test.com'), _session(TestClient(app), 'guest@example.com')
+
+
+@pytest.fixture
+async def demo_library():
+    """The offline demo books, loaded into the in-memory store with an in-memory graph."""
+    from db.client import reset_memory, set_kg_adapter
+    from evaluation.demo import build_demo_library
+
+    adapter = await build_demo_library()
+    yield adapter
+    set_kg_adapter(None)
+    reset_memory()

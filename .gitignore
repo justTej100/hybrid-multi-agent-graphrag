@@ -78,3 +78,5 @@ logs/
 .vercel
 *.tgz
 .cache/
+# benchmark output
+eval/results/
