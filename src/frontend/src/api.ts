@@ -249,17 +249,41 @@ export function pdfUrl(documentId: string): string {
   return `/documents/${encodeURIComponent(documentId)}/file`;
 }
 
-export function extractPages(text: string): number[] {
-  const pages: number[] = [];
-  const seen = new Set<number>();
-  const re = /\[p(\d+)\]/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text)) !== null) {
-    const p = parseInt(m[1], 10);
-    if (!seen.has(p)) {
-      seen.add(p);
-      pages.push(p);
+export type Citation = { label: string | null; page: number };
+
+/** Every citation tag in a text: [p12] or [b2 p12], in order, without repeats. */
+export function extractCitations(text: string): Citation[] {
+  const found: Array<Citation & { at: number }> = [];
+  for (const m of text.matchAll(/\[(b\d+)\s*p(\d+)\]/gi)) {
+    found.push({ label: m[1].toLowerCase(), page: parseInt(m[2], 10), at: m.index ?? 0 });
+  }
+  for (const m of text.matchAll(/\[p(\d+)\]/g)) {
+    found.push({ label: null, page: parseInt(m[1], 10), at: m.index ?? 0 });
+  }
+  found.sort((a, b) => a.at - b.at);
+  const seen = new Set<string>();
+  const out: Citation[] = [];
+  for (const { label, page } of found) {
+    const key = `${label ?? ''}:${page}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push({ label, page });
     }
   }
-  return pages;
+  return out;
+}
+
+/** The source a citation points to. A book label is exact; a bare page falls back to the first match. */
+export function findSource(sources: Source[], citation: Citation): Source | undefined {
+  if (citation.label) {
+    return (
+      sources.find((s) => s.book_label === citation.label && s.page_number === citation.page) ??
+      sources.find((s) => s.book_label === citation.label)
+    );
+  }
+  return sources.find((s) => s.page_number === citation.page) ?? sources[0];
+}
+
+export function extractPages(text: string): number[] {
+  return [...new Set(extractCitations(text).map((c) => c.page))];
 }

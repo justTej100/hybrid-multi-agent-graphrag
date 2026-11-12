@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { chat, extractPages } from '../api';
+import { chat, extractCitations, findSource, type Citation } from '../api';
 import PdfViewer from '../components/PdfViewer';
 import type { Source } from '../types';
 
@@ -19,11 +19,11 @@ export default function QuizPage() {
   const [pdfDocId, setPdfDocId] = useState<string | null>(null);
   const [pdfPage, setPdfPage] = useState(1);
 
-  function openPage(page: number) {
-    const source = sources.find((item) => item.page_number === page) ?? sources[0];
+  function openPage(citation: Citation) {
+    const source = findSource(sources, citation);
     if (!source) return;
     setPdfDocId(source.document_id);
-    setPdfPage(page);
+    setPdfPage(citation.page);
   }
 
   async function submit(event: FormEvent) {
@@ -71,7 +71,7 @@ export default function QuizPage() {
         {error && <p className="upload-msg" style={{ color: 'var(--danger)' }}>{error}</p>}
         {questions.map((item, index) => {
           const picked = picks[index];
-          const pages = extractPages(`${item.question} ${item.choices.join(' ')}`);
+          const citations = extractCitations(`${item.question} ${item.choices.join(' ')}`);
           return (
             <div key={index} className="panel quiz-card">
               <p className="quiz-question">{item.question}</p>
@@ -99,11 +99,16 @@ export default function QuizPage() {
                   );
                 })}
               </div>
-              {pages.length > 0 && (
+              {citations.length > 0 && (
                 <div>
-                  {pages.map((page) => (
-                    <button key={page} type="button" className="cite-chip" onClick={() => openPage(page)}>
-                      p{page}
+                  {citations.map((citation) => (
+                    <button
+                      key={`${citation.label ?? ''}:${citation.page}`}
+                      type="button"
+                      className="cite-chip"
+                      onClick={() => openPage(citation)}
+                    >
+                      {citation.label ? `${citation.label} · ` : ''}p{citation.page}
                     </button>
                   ))}
                 </div>

@@ -1,5 +1,5 @@
 import ReactMarkdown from 'react-markdown';
-import { extractPages } from '../api';
+import { extractCitations, findSource } from '../api';
 import type { Source } from '../types';
 
 type Props = {
@@ -10,31 +10,28 @@ type Props = {
 };
 
 export default function AnswerBlock({ text, sources, onOpenPage, citationErrors }: Props) {
-  const pages = extractPages(text);
-
-  const resolveDoc = (page: number): string | null => {
-    const match = sources.find((s) => s.page_number === page);
-    return match?.document_id ?? sources[0]?.document_id ?? null;
-  };
+  const citations = extractCitations(text);
 
   return (
     <div>
       <div className="answer-md">
         <ReactMarkdown>{text}</ReactMarkdown>
       </div>
-      {pages.length > 0 && onOpenPage && (
+      {citations.length > 0 && onOpenPage && (
         <div style={{ marginTop: '0.5rem' }}>
-          {pages.map((p) => {
-            const docId = resolveDoc(p);
-            if (!docId) return null;
+          {citations.map((citation) => {
+            const source = findSource(sources, citation);
+            if (!source) return null;
+            const key = `${citation.label ?? ''}:${citation.page}`;
             return (
               <button
-                key={p}
+                key={key}
                 type="button"
                 className="cite-chip"
-                onClick={() => onOpenPage(docId, p)}
+                title={source.document_title}
+                onClick={() => onOpenPage(source.document_id, citation.page)}
               >
-                p{p}
+                {citation.label ? `${citation.label} · ` : ''}p{citation.page}
               </button>
             );
           })}

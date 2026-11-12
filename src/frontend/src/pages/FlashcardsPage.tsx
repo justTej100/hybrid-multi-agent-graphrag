@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { broadcastFlashcards, chat, emailFlashcards, extractPages } from '../api';
+import { broadcastFlashcards, chat, emailFlashcards, extractCitations, findSource, type Citation } from '../api';
 import PdfViewer from '../components/PdfViewer';
 import { useMe } from '../me';
 import type { Source } from '../types';
@@ -22,11 +22,11 @@ export default function FlashcardsPage() {
   const [pdfDocId, setPdfDocId] = useState<string | null>(null);
   const [pdfPage, setPdfPage] = useState(1);
 
-  function openPage(page: number) {
-    const source = sources.find((item) => item.page_number === page) ?? sources[0];
+  function openPage(citation: Citation) {
+    const source = findSource(sources, citation);
     if (!source) return;
     setPdfDocId(source.document_id);
-    setPdfPage(page);
+    setPdfPage(citation.page);
   }
 
   async function submit(event: FormEvent) {
@@ -120,25 +120,25 @@ export default function FlashcardsPage() {
         {error && <p className="upload-msg" style={{ color: 'var(--danger)' }}>{error}</p>}
         {cards.map((card, index) => {
           const text = `${card.front} ${card.back} ${(card.citations ?? []).join(' ')}`;
-          const pages = extractPages(text);
+          const citations = extractCitations(text);
           const showBack = flipped.has(index);
           return (
             <button key={index} type="button" className="flashcard flashcard-flip" onClick={() => toggle(index)}>
               <div className="flashcard-front">{showBack ? card.back : card.front}</div>
               <div className="flashcard-hint">{showBack ? 'Front' : 'Click to flip'}</div>
-              {pages.length > 0 && (
+              {citations.length > 0 && (
                 <div>
-                  {pages.map((page) => (
+                  {citations.map((citation) => (
                     <span
-                      key={page}
+                      key={`${citation.label ?? ''}:${citation.page}`}
                       role="link"
                       className="cite-chip"
                       onClick={(event) => {
                         event.stopPropagation();
-                        openPage(page);
+                        openPage(citation);
                       }}
                     >
-                      p{page}
+                      {citation.label ? `${citation.label} · ` : ''}p{citation.page}
                     </span>
                   ))}
                 </div>

@@ -32,6 +32,7 @@ export type Source = {
   document_id: string;
   document_title?: string;
   description?: string | null;
+  book_label?: string | null;
   page_number: number;
   text: string;
   similarity?: number;
