@@ -14,6 +14,7 @@ _UPDATABLE = {
     'has_scan_warning',
     'description',
     'flashcards_open',
+    'shared',
     'title',
 }
 

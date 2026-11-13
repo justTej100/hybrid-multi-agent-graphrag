@@ -7,6 +7,7 @@ export type Document = {
   has_scan_warning?: boolean;
   error_message?: string | null;
   flashcards_open?: boolean;
+  shared?: boolean;
 };
 
 export type FlashcardOffer = {

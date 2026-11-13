@@ -68,11 +68,17 @@ export function getDocumentStatus(id: string): Promise<Document & { error_messag
   return request(`/documents/${id}/status`);
 }
 
-export async function uploadDocument(file: File, title: string, description?: string): Promise<{ id: string }> {
+export async function uploadDocument(
+  file: File,
+  title: string,
+  description?: string,
+  shared = false,
+): Promise<{ id: string }> {
   const form = new FormData();
   form.append('file', file);
   form.append('title', title);
   if (description) form.append('description', description);
+  if (shared) form.append('shared', 'true');
 
   const res = await fetch('/documents', {
     method: 'POST',
@@ -192,6 +198,13 @@ export function unsubscribeFlashcards(documentId: string): Promise<void> {
   return request('/flashcards/unsubscribe', {
     method: 'POST',
     body: JSON.stringify({ document_id: documentId }),
+  });
+}
+
+export function setDocumentShared(documentId: string, shared: boolean): Promise<{ shared: boolean }> {
+  return request(`/documents/${encodeURIComponent(documentId)}/shared`, {
+    method: 'PATCH',
+    body: JSON.stringify({ shared }),
   });
 }
 

@@ -6,6 +6,7 @@ import {
   getDocumentStatus,
   listDocuments,
   listFlashcardOffers,
+  setDocumentShared,
   setFlashcardsOpen,
   subscribeFlashcards,
   unsubscribeFlashcards,
@@ -36,6 +37,7 @@ export default function LibraryPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [shareOnUpload, setShareOnUpload] = useState(false);
   const [previewFile, setPreviewFile] = useState<File | null>(null);
   const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
   const [previewDocId, setPreviewDocId] = useState<string | null>(null);
@@ -118,7 +120,7 @@ export default function LibraryPage() {
     setUploadMsg('Uploading…');
     try {
       const docTitle = title.trim() || file.name;
-      const { id } = await uploadDocument(file, docTitle, description.trim() || undefined);
+      const { id } = await uploadDocument(file, docTitle, description.trim() || undefined, shareOnUpload);
       setPreviewDocId(id);
       setPreviewFile(null);
       if (previewBlobUrl) {
@@ -132,6 +134,7 @@ export default function LibraryPage() {
         setUploadMsg('Ready to study.');
         setTitle('');
         setDescription('');
+        setShareOnUpload(false);
         if (fileRef.current) fileRef.current.value = '';
       } else {
         setUploadMsg(result?.error_message || 'Processing failed.');
@@ -190,6 +193,18 @@ export default function LibraryPage() {
       setDeleteError(e instanceof Error ? e.message : 'Delete failed');
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const toggleShared = async (doc: Document) => {
+    setSubBusy(doc.id);
+    try {
+      await setDocumentShared(doc.id, !doc.shared);
+      await refresh();
+    } catch (e) {
+      setUploadMsg(e instanceof Error ? e.message : 'Failed to update sharing');
+    } finally {
+      setSubBusy(null);
     }
   };
 
@@ -269,6 +284,10 @@ export default function LibraryPage() {
           placeholder="Description (optional)"
           rows={2}
         />
+        <label className="doc-meta" style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+          <input type="checkbox" checked={shareOnUpload} onChange={(e) => setShareOnUpload(e.target.checked)} />
+          Let guests open this PDF (only tick this if you may share the book)
+        </label>
         {uploadMsg && <p className={uploadMsg.includes('Ready') ? 'doc-meta upload-msg' : 'login-error upload-msg'}>{uploadMsg}</p>}
         <div className="upload-preview">
           <PdfViewer
@@ -330,6 +349,7 @@ export default function LibraryPage() {
                 <div className="doc-meta">
                   {doc.description ? `${doc.description} · ` : ''}
                   <StatusBadge status={doc.status} />
+                  {doc.shared ? ' · PDF shared' : ' · PDF private'}
                   {doc.flashcards_open ? ' · Flashcard signup open' : ''}
                 </div>
               </div>
@@ -340,6 +360,7 @@ export default function LibraryPage() {
                   Study
                 </Link>
               )}
+              {(isAdmin || doc.shared) && (
               <button type="button" className="btn btn-ghost" onClick={() => {
                 setPreviewDocId(doc.id);
                 setPreviewFile(null);
@@ -351,6 +372,17 @@ export default function LibraryPage() {
               }}>
                 Preview
               </button>
+              )}
+              {isAdmin && (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={subBusy === doc.id}
+                  onClick={() => toggleShared(doc)}
+                >
+                  {doc.shared ? 'Stop sharing PDF' : 'Share PDF'}
+                </button>
+              )}
               {isAdmin && doc.status === 'ready' && (
                 <button
                   type="button"

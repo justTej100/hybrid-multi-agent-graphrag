@@ -122,6 +122,7 @@ def _normalize_document(row: dict[str, Any]) -> dict[str, Any]:
     document.setdefault('description', None)
     document.setdefault('has_scan_warning', False)
     document.setdefault('flashcards_open', False)
+    document.setdefault('shared', False)
     document.setdefault('error_message', None)
     return document
 
@@ -198,6 +199,7 @@ async def create_document(
             'has_scan_warning': False,
             'error_message': None,
             'flashcards_open': False,
+            'shared': False,
             'uploaded_at': datetime.now(timezone.utc),
         }
         return document_id
@@ -226,6 +228,18 @@ async def list_documents() -> list[dict[str, Any]]:
         return documents
     rows = await asyncio.to_thread(_postgres().list_documents)
     return [_normalize_document(row) for row in rows]
+
+
+async def set_document_shared(document_id: str, shared: bool) -> dict[str, Any] | None:
+    """Allow or forbid guests from opening this book's PDF."""
+    document = await get_document(document_id)
+    if document is None:
+        return None
+    if not using_postgres():
+        document['shared'] = bool(shared)
+        return document
+    await asyncio.to_thread(_postgres().update_document, document_id, shared=bool(shared))
+    return await get_document(document_id)
 
 
 async def update_document_status(

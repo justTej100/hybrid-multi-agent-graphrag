@@ -39,6 +39,10 @@ class FlashcardOpenRequest(BaseModel):
     enabled: bool
 
 
+class SharedRequest(BaseModel):
+    shared: bool
+
+
 class FlashcardBroadcastRequest(BaseModel):
     document_id: str
     topic: str

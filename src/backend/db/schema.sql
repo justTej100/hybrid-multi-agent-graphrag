@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS documents (
     error_message TEXT,
     has_scan_warning BOOLEAN NOT NULL DEFAULT false,
     flashcards_open BOOLEAN NOT NULL DEFAULT false,
+    shared BOOLEAN NOT NULL DEFAULT false,
     uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -18,6 +19,8 @@ CREATE TABLE IF NOT EXISTS documents (
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS description TEXT;
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS has_scan_warning BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS flashcards_open BOOLEAN NOT NULL DEFAULT false;
+-- Whether guests may open this book's PDF. Off by default: existing books stay private until you share them.
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS shared BOOLEAN NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS chunks (
     chunk_id TEXT PRIMARY KEY,
