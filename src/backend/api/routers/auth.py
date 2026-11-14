@@ -15,6 +15,7 @@ from fastapi.responses import RedirectResponse
 from itsdangerous import BadSignature, SignatureExpired, TimestampSigner
 
 from api.routers.rate_limit import get_chat_usage, usage_status
+from llm_policy import allowed_providers, default_provider
 
 COOKIE_NAME = 'argus_session'
 MAX_AGE_SECONDS = 60 * 60 * 24 * 30
@@ -205,4 +206,5 @@ async def me(request: Request) -> dict:
         'email': email,
         'is_admin': admin,
         'chat': usage_status(usage, is_admin=admin),
+        'llm': {'providers': allowed_providers(admin), 'default': default_provider(admin)},
     }

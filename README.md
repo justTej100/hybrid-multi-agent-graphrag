@@ -214,7 +214,11 @@ Copy `.env.example` to `.env`. Full key setup is below.
 | `SUPABASE_BUCKET` | Optional | Storage bucket name (default `argus-pdfs`) |
 | `ENVIRONMENT` | Optional | `production` → secure cookies + supabase storage default |
 | `GEMINI_MODEL` | Optional | Chat model (default `gemini-2.5-flash`) |
-| `LLM_PROVIDER` | Optional | `gemini` (default) or `deepseek` for answers |
+| `LLM_PROVIDER` | Optional | Fallback answer model: `gemini` (default), `deepseek` or `ollama` |
+| `GUEST_LLM_PROVIDER` | Optional | Model for guests: `gemini` (default) or `ollama`. Guests can never use DeepSeek |
+| `ADMIN_LLM_PROVIDER` | Optional | Model for the admin (default: `deepseek` if its key is set, else `gemini`) |
+| `OLLAMA_BASE_URL` | Optional | e.g. `http://localhost:11434/v1`. Enables `ollama` as a free choice. A deployed server cannot reach Ollama on your laptop |
+| `OLLAMA_MODEL` | Optional | Ollama model name (default `llama3.1`). Needs tool calling for `retrieval_mode=auto` |
 | `DEEPSEEK_API_KEY` | Optional | Page-to-graph extraction. Also the answer model when `LLM_PROVIDER=deepseek` |
 | `NEO4J_URI` | Optional | Bolt URL. Graph ingestion runs only with this, `NEO4J_PASSWORD`, and `DEEPSEEK_API_KEY` |
 | `NEO4J_USERNAME` | Optional | Defaults to `neo4j` |

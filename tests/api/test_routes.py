@@ -381,3 +381,120 @@ def test_graph_is_off_without_neo4j(authenticated_client: TestClient) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body == {'enabled': False, 'nodes': [], 'edges': []}
+
+
+def test_chat_accepts_a_retrieval_mode_and_reports_it(authenticated_client: TestClient) -> None:
+    from fakes import make_pdf
+
+    upload = authenticated_client.post(
+        '/documents',
+        files={'file': ('v.pdf', make_pdf('Variance measures the spread of data around the mean.'), 'application/pdf')},
+        data={'title': 'Variance'},
+    )
+    assert upload.status_code == 200, upload.text
+    response = authenticated_client.post(
+        '/chat',
+        json={'messages': [{'role': 'user', 'content': 'what is variance'}], 'retrieval_mode': 'vector'},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()['meta']['retrieval']['mode'] == 'vector'
+
+
+def test_chat_rejects_an_unknown_retrieval_mode(authenticated_client: TestClient) -> None:
+    response = authenticated_client.post(
+        '/chat',
+        json={'messages': [{'role': 'user', 'content': 'hi'}], 'retrieval_mode': 'telepathy'},
+    )
+    assert response.status_code == 422
+
+
+def test_guests_cannot_request_the_paid_model(guest_client: TestClient) -> None:
+    response = guest_client.post(
+        '/chat',
+        json={'messages': [{'role': 'user', 'content': 'hi'}], 'provider': 'deepseek'},
+    )
+    assert response.status_code == 403
+    assert 'not available' in response.json()['detail']
+
+
+def test_the_admin_can_request_any_model_and_the_reply_says_which(authenticated_client: TestClient) -> None:
+    from fakes import make_pdf
+
+    authenticated_client.post(
+        '/documents',
+        files={'file': ('v.pdf', make_pdf('Variance measures spread.'), 'application/pdf')},
+        data={'title': 'Variance'},
+    )
+    response = authenticated_client.post(
+        '/chat',
+        json={'messages': [{'role': 'user', 'content': 'what is variance'}], 'provider': 'deepseek'},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()['meta']['provider'] == 'deepseek'
+
+
+def test_me_lists_the_models_the_person_may_use(guest_client: TestClient, monkeypatch) -> None:
+    monkeypatch.setenv('GEMINI_API_KEY', 'g')
+    monkeypatch.setenv('DEEPSEEK_API_KEY', 'd')
+    body = guest_client.get('/me').json()
+    assert body['llm']['providers'] == ['gemini']
+    assert body['llm']['default'] == 'gemini'
+
+
+def _upload_book(client: TestClient, title: str = 'Private Book', **data) -> str:
+    from fakes import make_pdf
+
+    response = client.post(
+        '/documents',
+        files={'file': ('b.pdf', make_pdf('Variance measures spread.'), 'application/pdf')},
+        data={'title': title, **data},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()['id']
+
+
+def test_a_guest_cannot_open_the_pdf_of_an_unshared_book(admin_and_guest) -> None:
+    admin, guest = admin_and_guest
+    document_id = _upload_book(admin)
+    blocked = guest.get(f'/documents/{document_id}/file')
+    assert blocked.status_code == 403
+    assert "hasn't shared" in blocked.json()['detail']
+    assert admin.get(f'/documents/{document_id}/file').status_code == 200  # the admin always can
+
+
+def test_sharing_a_book_opens_its_pdf_to_guests_and_unsharing_closes_it(admin_and_guest) -> None:
+    admin, guest = admin_and_guest
+    document_id = _upload_book(admin)
+    shared = admin.patch(f'/documents/{document_id}/shared', json={'shared': True})
+    assert shared.status_code == 200 and shared.json()['shared'] is True
+    assert guest.get(f'/documents/{document_id}/file').status_code == 200
+    admin.patch(f'/documents/{document_id}/shared', json={'shared': False})
+    assert guest.get(f'/documents/{document_id}/file').status_code == 403
+
+
+def test_a_book_can_be_shared_at_upload(admin_and_guest) -> None:
+    admin, guest = admin_and_guest
+    document_id = _upload_book(admin, 'Open Book', shared='true')
+    assert guest.get(f'/documents/{document_id}/file').status_code == 200
+
+
+def test_only_the_admin_can_change_sharing(admin_and_guest) -> None:
+    admin, guest = admin_and_guest
+    document_id = _upload_book(admin)
+    assert guest.patch(f'/documents/{document_id}/shared', json={'shared': True}).status_code == 403
+    assert guest.get(f'/documents/{document_id}/file').status_code == 403
+    assert admin.patch('/documents/does-not-exist/shared', json={'shared': True}).status_code == 404
+
+
+def test_guests_still_list_every_book_and_can_study_from_unshared_ones(admin_and_guest) -> None:
+    admin, guest = admin_and_guest
+    document_id = _upload_book(admin)
+    listed = guest.get('/documents').json()
+    book = next(row for row in listed if row['id'] == document_id)
+    assert book['shared'] is False
+    assert 'storage_path' not in book  # where the file lives in storage is not for guests
+    admin_book = next(row for row in admin.get('/documents').json() if row['id'] == document_id)
+    assert 'storage_path' in admin_book
+    reply = guest.post('/chat', json={'messages': [{'role': 'user', 'content': 'what is variance'}]})
+    assert reply.status_code == 200, reply.text
+    assert reply.json()['sources'], 'guests still get cited excerpts from an unshared book'

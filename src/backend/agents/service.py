@@ -103,14 +103,18 @@ async def run_study(
     history: list[dict] | None,
     scope: dict | None,
     mode: str,
+    retrieval_mode: str = 'auto',
+    provider: str | None = None,
 ) -> StudyResult:
     """Invoke refine -> query -> response -> eval and map the result to StudyResponse fields."""
     llm = _llm_override if _llm_override is not None else None
-    graph = build_pipeline(llm=llm)
+    graph = build_pipeline(provider=provider, llm=llm)
     initial = {
         'user_input': _history_text(query, history),
         'mode': mode,
         'scope': scope or {'type': 'library'},
+        'retrieval_mode': retrieval_mode,
+        'retrieval_meta': None,
         'refined_query': None,
         'retrieved_chunks': None,
         'retrieved_graph_facts': None,
@@ -139,6 +143,8 @@ async def run_study(
             'retry_count': final.get('retry_count') or 0,
             'mode': mode,
             'refined_query': final.get('refined_query'),
+            'retrieval': final.get('retrieval_meta') or {'mode': retrieval_mode},
+            'provider': provider,
         },
         structured=final.get('structured'),
     )

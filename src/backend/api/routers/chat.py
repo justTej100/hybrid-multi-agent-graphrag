@@ -14,6 +14,7 @@ from db.client import (
     get_study_session,
     list_study_sessions,
 )
+from llm_policy import ProviderNotAllowed, choose_provider
 from mail.gmail import EmailNotConfiguredError, send_flashcards_email
 
 router = APIRouter(tags=['Study'])
@@ -26,14 +27,26 @@ async def chat(request: Request, body: ChatRequest) -> StudyResponse:
         raise HTTPException(status_code=400, detail='At least one user message is required.')
 
     email = get_session_email(request) or ''
-    await check_and_record_chat(email, is_admin=is_admin_email(email))
+    admin = is_admin_email(email)
+    try:
+        provider = choose_provider(admin, body.provider)
+    except ProviderNotAllowed as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    await check_and_record_chat(email, is_admin=admin)
 
     query = user_messages[-1].content
     history = [{'role': message.role, 'content': message.content} for message in body.messages[:-1]] or None
     scope = body.scope.model_dump()
 
     try:
-        result = await run_study(query=query, history=history, scope=scope, mode=body.mode)
+        result = await run_study(
+            query=query,
+            history=history,
+            scope=scope,
+            mode=body.mode,
+            retrieval_mode=body.retrieval_mode,
+            provider=provider,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except LLMError as exc:

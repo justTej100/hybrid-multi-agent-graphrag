@@ -19,8 +19,10 @@ class Scope(BaseModel):
 
 class ChatRequest(BaseModel):
     messages: list[ChatMessage]
-    mode: Literal['chat', 'quiz', 'flashcards', 'summary'] = 'chat'
+    mode: Literal['chat', 'quiz', 'flashcards', 'summary', 'tutor'] = 'chat'
     scope: Scope = Scope()
+    retrieval_mode: Literal['auto', 'vector', 'graph', 'hybrid'] = 'auto'
+    provider: Literal['default', 'gemini', 'ollama', 'deepseek'] = 'default'
     email_flashcards: bool = False
     session_id: str | None = None
 

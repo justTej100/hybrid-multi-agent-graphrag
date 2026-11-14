@@ -55,7 +55,11 @@ export type StudyResponse = {
   structured?: Record<string, unknown> | null;
 };
 
-export type StudyMode = 'chat' | 'quiz' | 'flashcards' | 'summary';
+export type StudyMode = 'chat' | 'quiz' | 'flashcards' | 'summary' | 'tutor';
+
+export type RetrievalMode = 'auto' | 'vector' | 'graph' | 'hybrid';
+
+export type Provider = 'default' | 'gemini' | 'ollama' | 'deepseek';
 
 export type MeResponse = {
   email: string;
@@ -66,5 +70,9 @@ export type MeResponse = {
     remaining_today: number | null;
     retry_after_seconds: number;
     unlimited: boolean;
+  };
+  llm?: {
+    providers: string[];
+    default: string;
   };
 };

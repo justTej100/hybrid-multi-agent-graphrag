@@ -3,7 +3,7 @@
  * All requests use credentials: 'include' for session cookies.
  * Dev: Vite proxies /auth, /documents, /chat, /admin, /me to localhost:8000.
  */
-import type { ChatMessage, Document, MeResponse, Scope, Source, StudyMode, StudyResponse } from './types';
+import type { ChatMessage, Document, MeResponse, Provider, RetrievalMode, Scope, Source, StudyMode, StudyResponse } from './types';
 import type { FlashcardOffer } from './types';
 
 export type { MeResponse, FlashcardOffer };
@@ -109,6 +109,8 @@ export function chat(
   scope: Scope,
   emailFlashcards = false,
   sessionId?: string | null,
+  retrievalMode: RetrievalMode = 'auto',
+  provider: Provider = 'default',
 ): Promise<StudyResponse> {
   return request<StudyResponse>('/chat', {
     method: 'POST',
@@ -118,6 +120,8 @@ export function chat(
       scope,
       email_flashcards: emailFlashcards,
       session_id: sessionId || undefined,
+      retrieval_mode: retrievalMode,
+      provider,
     }),
   });
 }

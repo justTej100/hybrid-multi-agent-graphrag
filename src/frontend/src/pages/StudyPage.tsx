@@ -4,7 +4,7 @@ import { chat, getSession, listDocuments, listSessions } from '../api';
 import AnswerBlock from '../components/AnswerBlock';
 import PdfViewer from '../components/PdfViewer';
 import { useMe } from '../me';
-import type { ChatMessage, Document, Scope, Source } from '../types';
+import type { ChatMessage, Document, Provider, RetrievalMode, Scope, Source } from '../types';
 
 type Turn = ChatMessage & { sources?: Source[] };
 
@@ -16,6 +16,9 @@ export default function StudyPage() {
   const [docs, setDocs] = useState<Document[]>([]);
   const [scopeType, setScopeType] = useState<'library' | 'document'>(initialDoc ? 'document' : 'library');
   const [documentId, setDocumentId] = useState(initialDoc ?? '');
+  const [retrievalMode, setRetrievalMode] = useState<RetrievalMode>('auto');
+  const [provider, setProvider] = useState<Provider>('default');
+  const [tutor, setTutor] = useState(false);
   const [messages, setMessages] = useState<Turn[]>([]);
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(false);
@@ -58,10 +61,12 @@ export default function StudyPage() {
     try {
       const response = await chat(
         history.map(({ role, content }) => ({ role, content })),
-        'chat',
+        tutor ? 'tutor' : 'chat',
         scope(),
         false,
         continueSession ? sessionId.current : null,
+        retrievalMode,
+        provider,
       );
       const saved = response.meta.session_id;
       if (typeof saved === 'string') sessionId.current = saved;
@@ -124,6 +129,35 @@ export default function StudyPage() {
               {docs.map((doc) => (
                 <option key={doc.id} value={doc.id}>
                   {doc.title}
+                </option>
+              ))}
+            </select>
+          )}
+          <label className="tutor-toggle" title="The tutor asks questions and gives hints instead of explaining">
+            <input type="checkbox" checked={tutor} onChange={(event) => setTutor(event.target.checked)} /> Socratic tutor
+          </label>
+          <select
+            value={retrievalMode}
+            onChange={(event) => setRetrievalMode(event.target.value as RetrievalMode)}
+            title="How the tutor looks things up"
+            aria-label="Retrieval mode"
+          >
+            <option value="auto">Search: tutor decides</option>
+            <option value="vector">Search: text similarity</option>
+            <option value="graph">Search: concept graph</option>
+            <option value="hybrid">Search: both combined</option>
+          </select>
+          {(me?.llm?.providers.length ?? 0) > 1 && (
+            <select
+              value={provider}
+              onChange={(event) => setProvider(event.target.value as Provider)}
+              aria-label="Answer model"
+              title="Which model writes the answer"
+            >
+              <option value="default">Model: default ({me?.llm?.default})</option>
+              {me?.llm?.providers.map((name) => (
+                <option key={name} value={name}>
+                  Model: {name}
                 </option>
               ))}
             </select>

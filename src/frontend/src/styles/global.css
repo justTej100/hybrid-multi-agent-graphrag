@@ -940,3 +940,11 @@ button {
 .graph-edge .source-excerpt {
   margin: 0.35rem 0 0;
 }
+
+.tutor-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
