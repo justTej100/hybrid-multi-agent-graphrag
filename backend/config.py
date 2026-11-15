@@ -14,7 +14,7 @@ def _load_dotenv() -> None:
         return
     from dotenv import load_dotenv
 
-    root = Path(__file__).resolve().parents[2]
+    root = Path(__file__).resolve().parents[1]
     load_dotenv(root / '.env', override=False)
 
 

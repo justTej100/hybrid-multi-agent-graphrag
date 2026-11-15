@@ -1,4 +1,4 @@
-# src/backend/db/vector/chunking.py
+# backend/db/vector/chunking.py
 
 from __future__ import annotations
 

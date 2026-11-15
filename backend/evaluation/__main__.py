@@ -1,11 +1,11 @@
 """Command line for the retrieval benchmark.
 
-Run from src/backend:
+Run from backend:
 
     python -m evaluation demo                      # offline smoke test, no keys needed
-    python -m evaluation generate --out ../../eval/questions.json --single 20 --cross-chapter 10 --cross-book 10
-    python -m evaluation review   ../../eval/questions.json
-    python -m evaluation run      ../../eval/questions.json --modes vector,graph,hybrid
+    python -m evaluation generate --out ../eval/questions.json --single 20 --cross-chapter 10 --cross-book 10
+    python -m evaluation review   ../eval/questions.json
+    python -m evaluation run      ../eval/questions.json --modes vector,graph,hybrid
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from evaluation.report import render_markdown, score_run, write_outputs
 from evaluation.runner import run_benchmark
 from retrieval import MODES, GraphUnavailable
 
-DEFAULT_OUT = Path(__file__).resolve().parents[3] / 'eval' / 'results'
+DEFAULT_OUT = Path(__file__).resolve().parents[2] / 'eval' / 'results'
 
 
 def _csv_ints(text: str) -> list[int]:

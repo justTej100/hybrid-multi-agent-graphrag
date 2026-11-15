@@ -1,4 +1,4 @@
-# src/backend/db/knowledge_graph/memory.py
+# backend/db/knowledge_graph/memory.py
 """In-memory stand-in for Neo4jClient, with the same method names.
 
 Used by tests and by `python -m evaluation demo` so the graph logic can run

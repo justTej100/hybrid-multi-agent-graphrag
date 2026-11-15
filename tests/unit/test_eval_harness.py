@@ -13,7 +13,7 @@ from evaluation.report import compare, render_markdown, score_run, summarize, wr
 from evaluation.runner import run_benchmark
 from retrieval import GraphUnavailable
 
-SAMPLE = Path(__file__).resolve().parents[2] / 'src' / 'backend' / 'evaluation' / 'sample_questions.json'
+SAMPLE = Path(__file__).resolve().parents[2] / 'backend' / 'evaluation' / 'sample_questions.json'
 
 
 async def test_benchmark_scores_every_question_in_every_mode(demo_library) -> None:

@@ -58,7 +58,7 @@ python -m evaluation run FILE [--modes vector,graph,hybrid] [--ks 1,3,5,10] [--p
 
 ## How the modes work
 
-See `src/backend/retrieval.py`. Hybrid is reciprocal-rank fusion (k=60) of the vector and graph page rankings. The graph ranks pages by seeding the concepts named in the question (rarer and longer names weigh more), spreading weight two hops along relationships (halved per hop), and summing weight over the pages that mention each concept.
+See `backend/retrieval.py`. Hybrid is reciprocal-rank fusion (k=60) of the vector and graph page rankings. The graph ranks pages by seeding the concepts named in the question (rarer and longer names weigh more), spreading weight two hops along relationships (halved per hop), and summing weight over the pages that mention each concept.
 
 ## Files
 

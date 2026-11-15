@@ -10,8 +10,8 @@ When `DATABASE_URL` is unset, document, subscription, usage, and session calls s
 
 `__init__.py` marks this folder as a Python package so `api.main` can be imported.
 
-`main.py` creates the FastAPI app, loads settings by importing `config`, and mounts the routers for auth, documents, chat, flashcards, admin, and graph. `GET /health` returns a status payload for process checks. For a normal browser visit it returns `src/frontend/dist/index.html` on the site paths `/`, `/login`, `/library`, `/study`, `/quiz`, `/flashcards`, and `/admin`. Built JS and CSS are served from `src/frontend/dist/assets`. The graph path is special and is documented in the routers readme, because the same path also returns JSON.
+`main.py` creates the FastAPI app, loads settings by importing `config`, and mounts the routers for auth, documents, chat, flashcards, admin, and graph. `GET /health` returns a status payload for process checks. For a normal browser visit it returns `frontend/dist/index.html` on the site paths `/`, `/login`, `/library`, `/study`, `/quiz`, `/flashcards`, and `/admin`. Built JS and CSS are served from `frontend/dist/assets`. The graph path is special and is documented in the routers readme, because the same path also returns JSON.
 
 `schemas.py` defines the chat message, the library or single-document scope, the chat request, and the study response the frontend already expects. The chat request may include a session id so an admin follow-up stays on the same thread. Quiz and flashcard payloads ride along in the structured field of the study response.
 
-Routers import each other as `api.routers` and shared models as `api.schemas`. Database, agents, jobs, storage, mail, and citations are imported as top-level packages because `src/backend` is the import root.
+Routers import each other as `api.routers` and shared models as `api.schemas`. Database, agents, jobs, storage, mail, and citations are imported as top-level packages because `backend` is the import root.

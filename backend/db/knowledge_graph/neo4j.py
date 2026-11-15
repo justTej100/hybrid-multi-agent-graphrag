@@ -1,4 +1,4 @@
-# src/backend/db/knowledge_graph/neo4j.py
+# backend/db/knowledge_graph/neo4j.py
 """Neo4j access for the knowledge graph.
 
 Graph shape:

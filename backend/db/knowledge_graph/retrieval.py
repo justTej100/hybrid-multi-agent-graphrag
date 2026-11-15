@@ -1,4 +1,4 @@
-# src/backend/db/knowledge_graph/retrieval.py
+# backend/db/knowledge_graph/retrieval.py
 """Pure functions for graph retrieval: no database access, easy to test.
 
 The graph stores entities, entity-to-entity edges, and "mentions" that tie an

@@ -40,7 +40,7 @@ async def graph(request: Request):
         if not index.is_file():
             raise HTTPException(
                 status_code=503,
-                detail='Frontend not built. Run: cd src/frontend && npm install && npm run build',
+                detail='Frontend not built. Run: cd frontend && npm install && npm run build',
             )
         return FileResponse(index)
     if not get_session_email(request):

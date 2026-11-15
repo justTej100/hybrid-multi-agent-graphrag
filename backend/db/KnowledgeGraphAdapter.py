@@ -1,4 +1,4 @@
-# src/backend/db/KnowledgeGraphAdapter.py
+# backend/db/KnowledgeGraphAdapter.py
 
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 # backend
 
-This is the import root for the API. Run uvicorn with the app directory set to `src/backend`, module `api.main`, application object `app`, port 8000. The Makefile target `app` does that.
+This is the import root for the API. Run uvicorn with the app directory set to `backend`, module `api.main`, application object `app`, port 8000. The Makefile target `app` does that.
 
 Nothing in this folder draws a page by itself, except that `api/main.py` returns the built React files for the site routes. Everything else answers JSON, stores files, or prepares textbook data for those answers.
 

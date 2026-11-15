@@ -1,4 +1,4 @@
-# src/backend/db/knowledge_graph/resolver.py
+# backend/db/knowledge_graph/resolver.py
 
 from __future__ import annotations
 

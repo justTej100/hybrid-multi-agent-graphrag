@@ -54,7 +54,7 @@ Search can run three ways, chosen per question from the Study page (or `retrieva
 | `hybrid` | Reciprocal-rank fusion of the two page rankings |
 | `auto` (default) | The language model picks which tools to call |
 
-The graph is one shared graph across books: a concept found in two books is one node, tied to each book's pages. The retrieval code in `src/backend/retrieval.py` is the same code the benchmark scores, so benchmark results describe what the tutor actually sees.
+The graph is one shared graph across books: a concept found in two books is one node, tied to each book's pages. The retrieval code in `backend/retrieval.py` is the same code the benchmark scores, so benchmark results describe what the tutor actually sees.
 
 ## Models, tutor mode and citations
 
@@ -64,7 +64,7 @@ The graph is one shared graph across books: a concept found in two books is one 
 - **Sharing PDFs.** Every book has a *shared* flag, off by default. Guests can study from any book (the tutor and answers use all of them, and cite pages) but can only open the PDF of books you have shared. Tick the box at upload or use *Share PDF* in the Library. Existing books become private when the column is added, so share the ones you are allowed to. Guests also no longer see where files live in storage. Answers still show short cited excerpts from unshared books, so only share, or keep private, according to what you are allowed to do.
 - **Reviewer feedback now reaches the writer.** When the checker rejects a draft, the writer sees why on the retry.
 
-To compare the modes on your own books, see [`src/backend/evaluation/README.md`](src/backend/evaluation/README.md). `make eval-demo` runs a small offline example with no keys.
+To compare the modes on your own books, see [`backend/evaluation/README.md`](backend/evaluation/README.md). `make eval-demo` runs a small offline example with no keys.
 
 Graphs built before this change used a different shape. Wipe Neo4j (`MATCH (n) DETACH DELETE n`) and re-upload the books to rebuild them.
 
@@ -166,12 +166,12 @@ Windows, from the repo root, if you do not have `make`:
 
 ```bat
 py -3 -m venv .venv
-.venv\Scripts\pip install -r src\backend\requirements.txt
-cd src\frontend
+.venv\Scripts\pip install -r backend\requirements.txt
+cd frontend
 npm install
 npm run build
 cd ..\..
-.venv\Scripts\python -m uvicorn api.main:app --app-dir src/backend --reload --port 8000
+.venv\Scripts\python -m uvicorn api.main:app --app-dir backend --reload --port 8000
 ```
 
 ### Development (hot reload UI)
@@ -180,10 +180,10 @@ Terminal 1 — API:
 
 ```bash
 make install
-.venv/bin/uvicorn api.main:app --app-dir src/backend --reload --port 8000
+.venv/bin/uvicorn api.main:app --app-dir backend --reload --port 8000
 ```
 
-On Windows that uvicorn line is `.venv\Scripts\python -m uvicorn api.main:app --app-dir src/backend --reload --port 8000`.
+On Windows that uvicorn line is `.venv\Scripts\python -m uvicorn api.main:app --app-dir backend --reload --port 8000`.
 
 Terminal 2 — Vite (proxies API to :8000):
 
@@ -306,7 +306,7 @@ Create a free project at [supabase.com/dashboard](https://supabase.com/dashboard
 3. Replace `[PASSWORD]` with your database password (URL-encode special chars: `@` → `%40`, `#` → `%23`)
 4. Paste as `DATABASE_URL=...`
 
-On startup Argus runs `src/backend/db/schema.sql`. The vector column is `vector(3072)` with an HNSW index on the halfvec cast. Supabase Postgres includes the `vector` extension.
+On startup Argus runs `backend/db/schema.sql`. The vector column is `vector(3072)` with an HNSW index on the halfvec cast. Supabase Postgres includes the `vector` extension.
 
 #### `SUPABASE_URL`
 
@@ -325,7 +325,7 @@ On startup Argus runs `src/backend/db/schema.sql`. The vector column is `vector(
 
 | Value | When to use |
 |-------|-------------|
-| `local` | Dev without Supabase; PDFs in `src/backend/uploaded_pdfs/` |
+| `local` | Dev without Supabase; PDFs in `backend/uploaded_pdfs/` |
 | `supabase` | Production (Render/Railway); PDFs in cloud bucket |
 
 Production default: if `ENVIRONMENT=production`, storage is `supabase` unless you override.
@@ -354,7 +354,7 @@ SUPABASE_BUCKET=argus-pdfs
 | Command | Description |
 |---------|-------------|
 | `make install` | Create `.venv`, install Python deps |
-| `make frontend` | `npm install` + build React to `src/frontend/dist` |
+| `make frontend` | `npm install` + build React to `frontend/dist` |
 | `make frontend-dev` | Vite dev server on :5173 (proxy to API) |
 | `make app` | Build frontend + run FastAPI on :8000 |
 | `make test` | Fast pytest suite (no Docker, no API keys) |
@@ -404,13 +404,13 @@ One web service:
 
 **Build:**
 ```bash
-cd src/frontend && npm install && npm run build
-pip install -r src/backend/requirements.txt
+cd frontend && npm install && npm run build
+pip install -r backend/requirements.txt
 ```
 
 **Start:**
 ```bash
-uvicorn api.main:app --app-dir src/backend --host 0.0.0.0 --port $PORT
+uvicorn api.main:app --app-dir backend --host 0.0.0.0 --port $PORT
 ```
 
 **Env:** set all production vars; `GOOGLE_REDIRECT_URI` must match your live URL; `ENVIRONMENT=production`; `STORAGE_BACKEND=supabase`; `DATABASE_URL` + `SUPABASE_SERVICE_KEY`.
@@ -429,7 +429,7 @@ After deploy, **re-upload textbooks** if migrating from an older schema so vecto
 | Stuck on `processing` | Check terminal logs; usually `GEMINI_API_KEY` or PDF extract failure |
 | Chat 429 / 503 | Gemini quota or outage; retry or change `GEMINI_MODEL` |
 | DB connection error | URL-encode password in `DATABASE_URL`; wake paused Supabase project; copy a **fresh** URI from Dashboard → Database (error `tenant/user … not found` = wrong/old project ref). App falls back to in-memory if Postgres is unreachable. |
-| Blank UI | Run `make frontend` before `make app`; need `src/frontend/dist` |
+| Blank UI | Run `make frontend` before `make app`; need `frontend/dist` |
 | Old books have no answers | Re-upload after LangChain migration — chunks live in `argus_vectors` |
 
 ---

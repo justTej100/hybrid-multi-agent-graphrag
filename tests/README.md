@@ -1,8 +1,8 @@
 # tests
 
-This folder proves the backend behaves as the product describes. The frontend is checked with `npm run build` in `src/frontend`, which typechecks the screens against `api.ts`.
+This folder proves the backend behaves as the product describes. The frontend is checked with `npm run build` in `frontend`, which typechecks the screens against `api.ts`.
 
-`pytest.ini` at the repo root puts `src/backend` on the import path, runs async tests in auto mode, and skips anything marked integration unless you ask for it. `make test` is the fast suite. `make test-integration` is the Docker suite.
+`pytest.ini` at the repo root puts `backend` on the import path, runs async tests in auto mode, and skips anything marked integration unless you ask for it. `make test` is the fast suite. `make test-integration` is the Docker suite.
 
 `conftest.py` runs before the fast tests. It blocks the developer `.env` from loading, clears the database URL and Neo4j settings, points storage at a temp folder, installs the fake chat model, and resets in-memory documents, subscriptions, and chat usage. `authenticated_client` signs in as the admin. `guest_client` signs in as a guest. They share one cookie jar, so one test should not request both.
 

@@ -40,18 +40,18 @@ venv: $(PYTHON)
 
 install: venv
 	@echo "Installing Python dependencies..."
-	@$(PIP) install -r src/backend/requirements.txt
+	@$(PIP) install -r backend/requirements.txt
 
 frontend:
 	@echo "Building React frontend..."
-	@cd src/frontend && $(NPM) install && $(NPM) run build
+	@cd frontend && $(NPM) install && $(NPM) run build
 
 frontend-dev:
-	@cd src/frontend && $(NPM) install && $(NPM) run dev
+	@cd frontend && $(NPM) install && $(NPM) run dev
 
 app: install frontend
 	@echo "Starting Argus on $(APP_URL)..."
-	@$(UVICORN) api.main:app --app-dir src/backend --reload --port $(APP_PORT)
+	@$(UVICORN) api.main:app --app-dir backend --reload --port $(APP_PORT)
 
 backend: app
 run: app
@@ -63,19 +63,19 @@ test-integration: venv
 	docker compose -f docker-compose.test.yml up -d --wait
 	@$(PYTEST) -m integration -o addopts= -v; status=$$?; docker compose -f docker-compose.test.yml down -v; exit $$status
 
-EVAL_QUESTIONS := ../../eval/questions.json
+EVAL_QUESTIONS := ../eval/questions.json
 
 eval-demo: venv
-	@cd src/backend && ARGUS_SKIP_DOTENV=1 DATABASE_URL= ../../$(PYTHON) -m evaluation demo
+	@cd backend && ARGUS_SKIP_DOTENV=1 DATABASE_URL= ../$(PYTHON) -m evaluation demo
 
 eval-generate: venv
-	@cd src/backend && ../../$(PYTHON) -m evaluation generate --out $(EVAL_QUESTIONS) --single 20 --cross-chapter 10 --cross-book 10
+	@cd backend && ../$(PYTHON) -m evaluation generate --out $(EVAL_QUESTIONS) --single 20 --cross-chapter 10 --cross-book 10
 
 eval-review: venv
-	@cd src/backend && ../../$(PYTHON) -m evaluation review $(EVAL_QUESTIONS)
+	@cd backend && ../$(PYTHON) -m evaluation review $(EVAL_QUESTIONS)
 
 eval: venv
-	@cd src/backend && ../../$(PYTHON) -m evaluation run $(EVAL_QUESTIONS)
+	@cd backend && ../$(PYTHON) -m evaluation run $(EVAL_QUESTIONS)
 
 stop:
 	@-lsof -ti :$(APP_PORT) | xargs kill -9 2>/dev/null || true
