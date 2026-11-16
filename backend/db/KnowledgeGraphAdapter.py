@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 
 from .knowledge_graph.extractor import GraphExtractor
-from .knowledge_graph.neo4j import Neo4jClient
 from .knowledge_graph.resolver import EntityResolver
 from .knowledge_graph.retrieval import (
     DEFAULT_DECAY,
@@ -37,18 +36,19 @@ MAX_NEIGHBOURS_PER_HOP = 40
 class KnowledgeGraphAdapter:
     def __init__(
         self,
-        neo4j_uri: str = '',
-        neo4j_username: str = 'neo4j',
-        neo4j_password: str = '',
+        store,
         deepseek_api_key: str | None = None,
         extractor=None,
-        client=None,
         hops: int = 2,
         decay: float = DEFAULT_DECAY,
     ):
-        # `client` lets tests and the offline demo swap in MemoryGraph.
-        self.neo4j = client or Neo4jClient(uri=neo4j_uri, username=neo4j_username, password=neo4j_password)
-        self.extractor = extractor or GraphExtractor(api_key=deepseek_api_key or '')
+        """`store` is PostgresGraph in the app, MemoryGraph in tests and the offline demo."""
+        self.store = store
+        # Extraction needs DeepSeek (or an injected extractor). Reading the graph does not.
+        if extractor is None and deepseek_api_key:
+            extractor = GraphExtractor(api_key=deepseek_api_key)
+        self.extractor = extractor
+        self.can_extract = extractor is not None
         self.resolver = EntityResolver()
         self.hops = hops
         self.decay = decay
@@ -56,6 +56,8 @@ class KnowledgeGraphAdapter:
     # ------------------------------------------------------------------ ingest
 
     def extract_and_store(self, text: str, book_id: str, page_number: int) -> dict:
+        if self.extractor is None:
+            raise RuntimeError('Graph extraction needs DEEPSEEK_API_KEY.')
         graph = self.extractor.extract(text) or {}
         entities = self.resolver.resolve_entities(graph.get('entities') or [])
         known = {entity['key'] for entity in entities}
@@ -82,7 +84,7 @@ class KnowledgeGraphAdapter:
                     self._store_entity(key, name, 'concept', '', book_id, page_number)
                     known.add(key)
             evidence = str(relationship.get('evidence') or '').strip()
-            self.neo4j.upsert_relationship(
+            self.store.upsert_relationship(
                 source_key, target_key, relationship_type, evidence, str(book_id), int(page_number)
             )
             stored.append(
@@ -92,11 +94,11 @@ class KnowledgeGraphAdapter:
         return {'entities': entities, 'relationships': stored}
 
     def _store_entity(self, key, name, entity_type, description, book_id, page_number) -> None:
-        self.neo4j.upsert_entity(key, name, entity_type, description)
-        self.neo4j.add_mention(key, str(book_id), int(page_number))
+        self.store.upsert_entity(key, name, entity_type, description)
+        self.store.add_mention(key, str(book_id), int(page_number))
 
     def delete_book(self, book_id: str) -> None:
-        self.neo4j.delete_book(str(book_id))
+        self.store.delete_book(str(book_id))
 
     # --------------------------------------------------------------- retrieval
 
@@ -114,11 +116,11 @@ class KnowledgeGraphAdapter:
         """
         empty = {'pages': [], 'facts': [], 'edges': [], 'seeds': []}
         grams = query_ngrams(query)
-        matched_keys = [row['key'] for row in self.neo4j.find_entities(grams)]
+        matched_keys = [row['key'] for row in self.store.find_entities(grams)]
         if not matched_keys:
             return empty
 
-        seed_mentions = self.neo4j.mentions(matched_keys, book_ids)
+        seed_mentions = self.store.mentions(matched_keys, book_ids)
         counts: dict[str, int] = {}
         for row in seed_mentions:
             counts[row['key']] = counts.get(row['key'], 0) + 1
@@ -132,7 +134,7 @@ class KnowledgeGraphAdapter:
         frontier = sorted(seeds)
         visited = set(seeds)
         for _ in range(self.hops):
-            rows = self.neo4j.neighbours(frontier)
+            rows = self.store.neighbours(frontier)
             edges_seen.extend(rows)
             neighbours: dict[str, set[str]] = {}
             for row in rows:
@@ -146,11 +148,11 @@ class KnowledgeGraphAdapter:
                 break
 
         scores = spread(seeds, hops, self.decay)
-        mentions = self.neo4j.mentions(sorted(scores), book_ids)
+        mentions = self.store.mentions(sorted(scores), book_ids)
         tuples = [(row['key'], str(row['book_id']), int(row['page_number'])) for row in mentions]
         pages = rank_pages(scores, tuples)[:limit]
 
-        names = {row['key']: row['name'] for row in self.neo4j.find_entities(sorted(visited))}
+        names = {row['key']: row['name'] for row in self.store.find_entities(sorted(visited))}
         edge_rows = self._seed_edges(edges_seen, set(seeds), names, book_ids)
         facts = [
             f"{edge['source']} {edge['relationship']} {edge['target']}: {edge['evidence']}".strip()
@@ -190,11 +192,41 @@ class KnowledgeGraphAdapter:
         book_ids = [book_id] if book_id else None
         return self.retrieve_pages(concept, book_ids=book_ids, limit=1)['edges'][:limit]
 
-    def list_graph(self, node_limit: int = 200, edge_limit: int = 400) -> dict:
-        return {
-            'nodes': self.neo4j.list_entities(node_limit),
-            'edges': self.neo4j.list_edges(edge_limit),
-        }
+    def list_graph(self, node_limit: int = 150, edge_limit: int = 600) -> dict:
+        """The most-mentioned concepts and the edges between them, for the viewer."""
+        nodes = self.store.list_entities(node_limit)
+        keys = [node['key'] for node in nodes]
+        edges = self.store.list_edges(edge_limit, keys=keys)
+        return {'nodes': nodes, 'edges': edges, 'totals': self.store.counts()}
+
+    def concept(self, key: str) -> dict | None:
+        """One concept: its details, every page that mentions it, and its direct links."""
+        entity = self.store.get_entity(key)
+        if entity is None:
+            return None
+        mentions = [
+            {'book_id': str(row['book_id']), 'page_number': int(row['page_number'])}
+            for row in self.store.mentions([key], None)
+        ]
+        rows = self.store.neighbours([key])
+        others = sorted({row['target'] if row['source'] == key else row['source'] for row in rows})
+        names = {row['key']: row['name'] for row in self.store.find_entities(others)}
+        links = []
+        for row in rows:
+            outgoing = row['source'] == key
+            other = row['target'] if outgoing else row['source']
+            links.append(
+                {
+                    'key': other,
+                    'name': names.get(other, other),
+                    'relationship': row['relationship'],
+                    'direction': 'out' if outgoing else 'in',
+                    'evidence': (row.get('evidence') or '').strip(),
+                    'book_id': row.get('book_id'),
+                    'page_number': row.get('page_number'),
+                }
+            )
+        return {**entity, 'mentions': mentions, 'links': links}
 
     def close(self):
-        self.neo4j.close()
+        self.store.close()

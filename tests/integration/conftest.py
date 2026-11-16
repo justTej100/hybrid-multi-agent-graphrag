@@ -9,15 +9,13 @@ from integration_services import POSTGRES_URL, postgres_or_skip
 
 def truncate() -> None:
     with psycopg.connect(POSTGRES_URL, autocommit=True) as conn:
-        conn.execute('TRUNCATE TABLE documents, chat_usage, study_sessions RESTART IDENTITY CASCADE')
+        conn.execute('TRUNCATE TABLE documents, chat_usage, study_sessions, kg_entities RESTART IDENTITY CASCADE')
 
 
 @pytest.fixture
 def integration_client(monkeypatch: pytest.MonkeyPatch, tmp_path) -> TestClient:
     postgres_or_skip()
     monkeypatch.setenv('DATABASE_URL', POSTGRES_URL)
-    monkeypatch.setenv('NEO4J_URI', '')
-    monkeypatch.setenv('NEO4J_PASSWORD', '')
     monkeypatch.setenv('DEEPSEEK_API_KEY', '')
     monkeypatch.setenv('SECRET_KEY', 'test-secret-key')
     monkeypatch.setenv('ADMIN_EMAIL', 'admin@test.com')

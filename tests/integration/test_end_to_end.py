@@ -5,7 +5,7 @@ import pytest
 from psycopg.rows import dict_row
 
 from fakes import make_pdf
-from integration_services import NEO4J_PASSWORD, NEO4J_URI, POSTGRES_URL, neo4j_or_skip
+from integration_services import POSTGRES_URL
 
 pytestmark = pytest.mark.integration
 
@@ -126,22 +126,24 @@ def test_subscriptions_and_rate_limit_persist(integration_client) -> None:
     assert int(row['day_count']) == 1
 
 
-def test_knowledge_graph_ingestion_and_search(integration_client, monkeypatch) -> None:
-    neo4j_or_skip()
-    monkeypatch.setenv('NEO4J_URI', NEO4J_URI)
-    monkeypatch.setenv('NEO4J_USERNAME', 'neo4j')
-    monkeypatch.setenv('NEO4J_PASSWORD', NEO4J_PASSWORD)
-    monkeypatch.setenv('DEEPSEEK_API_KEY', 'fake-key')
+def _graph_count(table: str) -> int:
+    with psycopg.connect(POSTGRES_URL, row_factory=dict_row) as conn:
+        with conn.cursor() as cur:
+            cur.execute(f'SELECT count(*) AS n FROM {table}')
+            return int(cur.fetchone()['n'])
 
-    from db.client import get_kg_adapter, set_kg_extractor
-    from fakes import FakeGraphExtractor
 
-    set_kg_extractor(FakeGraphExtractor())
+def test_knowledge_graph_ingestion_and_search(integration_client) -> None:
+    from db.client import get_kg_adapter
+
     adapter = get_kg_adapter()
     assert adapter is not None
-    adapter.neo4j.query('MATCH (n) DETACH DELETE n')
+    assert adapter.can_extract
 
     document_id = _upload(integration_client, 'Statistics', VARIANCE)
+    assert _graph_count('kg_entities') > 0
+    assert _graph_count('kg_mentions') > 0
+
     rows = adapter.search_related_concepts('what is variance', limit=10, book_id=document_id)
     assert rows
     assert any(row['source'] == 'variance' and row['target'] == 'data' for row in rows)
@@ -153,30 +155,15 @@ def test_knowledge_graph_ingestion_and_search(integration_client, monkeypatch) -
     facts = asyncio.run(_run_graph_search('what is variance', {'type': 'document', 'document_id': document_id}))
     assert 'variance' in facts.lower()
     assert 'data' in facts.lower()
-    adapter.close()
-    import db.client as client_mod
-
-    client_mod._kg = None
 
 
-def test_graph_and_hybrid_retrieval_return_pages_and_clean_up_on_delete(integration_client, monkeypatch) -> None:
-    neo4j_or_skip()
-    monkeypatch.setenv('NEO4J_URI', NEO4J_URI)
-    monkeypatch.setenv('NEO4J_USERNAME', 'neo4j')
-    monkeypatch.setenv('NEO4J_PASSWORD', NEO4J_PASSWORD)
-    monkeypatch.setenv('DEEPSEEK_API_KEY', 'fake-key')
-
+def test_graph_and_hybrid_retrieval_return_pages_and_clean_up_on_delete(integration_client) -> None:
     import asyncio
 
-    from db.client import delete_document, get_kg_adapter, set_kg_extractor
-    from fakes import FakeGraphExtractor
+    from db.client import delete_document, get_kg_adapter
     from retrieval import retrieve
 
-    set_kg_extractor(FakeGraphExtractor())
     adapter = get_kg_adapter()
-    assert adapter is not None
-    adapter.neo4j.query('MATCH (n) DETACH DELETE n')
-
     document_id = _upload(integration_client, 'Statistics', VARIANCE)
     for mode in ('graph', 'hybrid'):
         result = asyncio.run(retrieve('what is variance', {'type': 'library'}, mode, k=3, strict=True))
@@ -185,8 +172,16 @@ def test_graph_and_hybrid_retrieval_return_pages_and_clean_up_on_delete(integrat
 
     asyncio.run(delete_document(document_id))
     assert adapter.retrieve_pages('variance', [document_id])['pages'] == []
-    assert adapter.neo4j.query('MATCH (n:Entity) RETURN count(n) AS n')[0]['n'] == 0
-    adapter.close()
-    import db.client as client_mod
+    assert _graph_count('kg_entities') == 0
+    assert _graph_count('kg_edges') == 0
 
-    client_mod._kg = None
+
+def test_supabase_rest_roles_cannot_read_tables_without_policies() -> None:
+    """Every app table has row-level security on, so Supabase's REST roles read nothing."""
+    with psycopg.connect(POSTGRES_URL, row_factory=dict_row) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT relname FROM pg_class WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace "
+                'AND NOT relrowsecurity'
+            )
+            assert [row['relname'] for row in cur.fetchall()] == []

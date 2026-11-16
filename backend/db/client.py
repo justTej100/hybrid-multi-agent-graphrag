@@ -94,25 +94,24 @@ def get_vector_adapter():
 
 
 def get_kg_adapter():
-    """Return the Neo4j adapter when the knowledge graph is configured, else None."""
+    """The knowledge graph, stored in Postgres next to the documents. None without a database.
+
+    Reading the graph needs only DATABASE_URL. Building it during ingestion also
+    needs DEEPSEEK_API_KEY (see KnowledgeGraphAdapter.can_extract).
+    """
     global _kg
-    from config import deepseek_api_key, kg_enabled, neo4j_settings
+    from config import deepseek_api_key
 
     if _kg_override is not None:
         return _kg_override
-    if not kg_enabled():
+    url = database_url()
+    if not url:
         return None
-    if _kg is None:
+    if _kg is None or _kg.store.database_url != url:
         from db.KnowledgeGraphAdapter import KnowledgeGraphAdapter
+        from db.knowledge_graph.postgres import PostgresGraph
 
-        settings = neo4j_settings()
-        _kg = KnowledgeGraphAdapter(
-            settings['uri'],
-            settings['username'],
-            settings['password'],
-            deepseek_api_key(),
-            extractor=_kg_extractor,
-        )
+        _kg = KnowledgeGraphAdapter(PostgresGraph(url), deepseek_api_key(), extractor=_kg_extractor)
     return _kg
 
 

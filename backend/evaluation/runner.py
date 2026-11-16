@@ -56,8 +56,8 @@ async def run_benchmark(
         raise DatasetError('scope must be "library" or "document".')
     if any(mode in ('graph', 'hybrid') for mode in modes) and get_kg_adapter() is None:
         raise GraphUnavailable(
-            'Graph and hybrid need the knowledge graph. Set NEO4J_URI, NEO4J_PASSWORD and '
-            'DEEPSEEK_API_KEY and re-upload the books, or run with --modes vector.'
+            'Graph and hybrid need the knowledge graph. Set DATABASE_URL and DEEPSEEK_API_KEY '
+            'and re-upload the books, or run with --modes vector.'
         )
 
     documents = [d for d in await list_documents() if d.get('status') == 'ready']

@@ -1,8 +1,8 @@
 # backend/db/knowledge_graph/memory.py
-"""In-memory stand-in for Neo4jClient, with the same method names.
+"""In-memory graph store with the same method names as PostgresGraph.
 
 Used by tests and by `python -m evaluation demo` so the graph logic can run
-without a Neo4j server.
+without a database.
 """
 
 from __future__ import annotations
@@ -89,35 +89,54 @@ class MemoryGraph:
             self.entities.pop(key, None)
             del self.mentions_by_entity[key]
 
+    def get_entity(self, key: str) -> dict | None:
+        entity = self.entities.get(key)
+        return dict(entity) if entity else None
+
     def list_entities(self, limit: int) -> list[dict]:
+        """The most-mentioned concepts first, each with its first page."""
+        ordered = sorted(
+            self.entities.values(),
+            key=lambda entity: (-len(self.mentions_by_entity.get(entity['key'], ())), entity['key']),
+        )
         rows = []
-        for entity in list(self.entities.values())[:limit]:
-            mention = next(iter(sorted(self.mentions_by_entity.get(entity['key'], ()))), (None, None))
+        for entity in ordered[:limit]:
+            found = sorted(self.mentions_by_entity.get(entity['key'], ()))
+            first = found[0] if found else (None, None)
             rows.append(
                 {
+                    'key': entity['key'],
                     'name': entity['name'],
                     'type': entity['type'],
                     'description': entity['description'],
-                    'book_id': mention[0],
-                    'page_number': mention[1],
+                    'mention_count': len(found),
+                    'book_id': first[0],
+                    'page_number': first[1],
                 }
             )
         return rows
 
-    def list_edges(self, limit: int) -> list[dict]:
+    def list_edges(self, limit: int, keys: list[str] | None = None) -> list[dict]:
+        """Edges with names resolved. With `keys`, only edges between those concepts."""
+        wanted = set(keys) if keys is not None else None
         rows = []
-        for edge in list(self.edges.values())[:limit]:
+        for (source, target, rel) in sorted(self.edges):
+            if wanted is not None and (source not in wanted or target not in wanted):
+                continue
+            edge = self.edges[(source, target, rel)]
             rows.append(
                 {
-                    'source': self.entities.get(edge['source'], {}).get('name', edge['source']),
-                    'relationship': edge['type'],
-                    'target': self.entities.get(edge['target'], {}).get('name', edge['target']),
+                    'source_key': source,
+                    'target_key': target,
+                    'source': self.entities.get(source, {}).get('name', source),
+                    'relationship': rel,
+                    'target': self.entities.get(target, {}).get('name', target),
                     'evidence': edge['evidence'],
                     'book_id': edge['book_id'],
                     'page_number': edge['page_number'],
                 }
             )
-        return rows
+        return rows[:limit]
 
-    def query(self, cypher: str, parameters: dict | None = None):
-        raise NotImplementedError('MemoryGraph does not run Cypher.')
+    def counts(self) -> dict[str, int]:
+        return {'entities': len(self.entities), 'edges': len(self.edges)}

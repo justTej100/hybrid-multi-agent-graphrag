@@ -83,7 +83,7 @@ async def build_demo_library() -> KnowledgeGraphAdapter:
     from db.client import add_chunks, create_document, reset_memory, set_kg_adapter, update_document_status
 
     reset_memory()
-    adapter = KnowledgeGraphAdapter(client=MemoryGraph(), extractor=GlossaryExtractor())
+    adapter = KnowledgeGraphAdapter(MemoryGraph(), extractor=GlossaryExtractor())
     for title, pages in BOOKS.items():
         document_id = await create_document(title=title, status='processing')
         chunks = [

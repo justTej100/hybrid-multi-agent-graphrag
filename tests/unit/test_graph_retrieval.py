@@ -17,7 +17,7 @@ class ScriptedExtractor:
 
 
 def _adapter(*graphs: dict) -> KnowledgeGraphAdapter:
-    return KnowledgeGraphAdapter(client=MemoryGraph(), extractor=ScriptedExtractor(*graphs))
+    return KnowledgeGraphAdapter(MemoryGraph(), extractor=ScriptedExtractor(*graphs))
 
 
 def _entity(name: str) -> dict:
@@ -91,7 +91,7 @@ def test_extract_and_store_tolerates_messy_model_output() -> None:
     stored = adapter.extract_and_store('text', 'book-1', 1)
     assert {e['key'] for e in stored['entities']} == {'variance', 'bias'}
     assert len(stored['relationships']) == 2
-    graph = adapter.neo4j
+    graph = adapter.store
     assert 'mystery term' in graph.entities  # stub entity created so the edge is not dropped
     assert ('variance', 'mystery term', 'RELATED_TO') in graph.edges
 
@@ -103,7 +103,7 @@ def test_same_concept_in_two_books_keeps_both_books_searchable() -> None:
     )
     adapter.extract_and_store('a', 'book-a', 10)
     adapter.extract_and_store('b', 'book-b', 20)
-    assert len(adapter.neo4j.entities) == 1
+    assert len(adapter.store.entities) == 1
 
     both = adapter.retrieve_pages('explain ridge regression', book_ids=['book-a', 'book-b'])
     assert {(p['document_id'], p['page_number']) for p in both['pages']} == {('book-a', 10), ('book-b', 20)}
@@ -140,9 +140,9 @@ def test_delete_book_removes_its_pages_and_orphan_entities() -> None:
     adapter.extract_and_store('a', 'book-a', 1)
     adapter.extract_and_store('b', 'book-b', 1)
     adapter.delete_book('book-a')
-    assert 'only a' not in adapter.neo4j.entities
-    assert 'shared' in adapter.neo4j.entities
-    assert adapter.neo4j.edges == {}
+    assert 'only a' not in adapter.store.entities
+    assert 'shared' in adapter.store.entities
+    assert adapter.store.edges == {}
     pages = adapter.retrieve_pages('shared', book_ids=None)['pages']
     assert [(p['document_id'], p['page_number']) for p in pages] == [('book-b', 1)]
 
@@ -152,3 +152,18 @@ def test_search_related_concepts_keeps_the_old_row_shape() -> None:
     adapter.extract_and_store('p', 'book', 1)
     rows = adapter.search_related_concepts('what is the lasso', 10, 'book')
     assert rows == [{'source': 'lasso', 'relationship': 'COMPARED_WITH', 'target': 'ridge regression', 'evidence': 'lasso and ridge regression'}]
+
+
+def test_the_graph_can_be_read_without_a_deepseek_key() -> None:
+    """A public, read-only deployment has no DeepSeek key. Reading must still work."""
+    import pytest
+
+    store = MemoryGraph()
+    store.upsert_entity('variance', 'variance', 'concept', '')
+    store.add_mention('variance', 'book-1', 3)
+    reader = KnowledgeGraphAdapter(store, deepseek_api_key='')
+    assert reader.can_extract is False
+    assert [node['key'] for node in reader.list_graph()['nodes']] == ['variance']
+    assert reader.concept('variance')['mentions'] == [{'book_id': 'book-1', 'page_number': 3}]
+    with pytest.raises(RuntimeError):
+        reader.extract_and_store('text', 'book-1', 1)

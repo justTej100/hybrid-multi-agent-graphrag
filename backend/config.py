@@ -67,20 +67,6 @@ def deepseek_api_key() -> str:
     return os.environ.get('DEEPSEEK_API_KEY', '').strip()
 
 
-def neo4j_settings() -> dict[str, str]:
-    return {
-        'uri': os.environ.get('NEO4J_URI', '').strip(),
-        'username': os.environ.get('NEO4J_USERNAME', 'neo4j').strip() or 'neo4j',
-        'password': os.environ.get('NEO4J_PASSWORD', '').strip(),
-    }
-
-
-def kg_enabled() -> bool:
-    """Knowledge-graph ingestion and search run only when Neo4j and DeepSeek are configured."""
-    neo4j = neo4j_settings()
-    return bool(neo4j['uri'] and neo4j['password'] and deepseek_api_key())
-
-
 def set_embedder(embedder) -> None:
     """Replace the process embedder (tests inject a deterministic stand-in)."""
     global _embedder

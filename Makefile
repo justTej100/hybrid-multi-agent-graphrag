@@ -24,7 +24,7 @@ help:
 	@echo "make frontend-dev       - Vite dev server (proxies API to :8000)"
 	@echo "make app                - build frontend + run FastAPI ($(APP_URL))"
 	@echo "make test               - fast pytest suite (no Docker)"
-	@echo "make test-integration   - Docker Postgres+Neo4j, then integration tests"
+	@echo "make test-integration   - Docker Postgres, then integration tests"
 	@echo "make eval-demo          - offline benchmark demo (no keys)"
 	@echo "make eval-generate      - draft benchmark questions from your books"
 	@echo "make eval-review        - approve or edit drafted questions"

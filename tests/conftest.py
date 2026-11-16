@@ -10,8 +10,6 @@ from fastapi.testclient import TestClient
 # Keep developer .env values from pointing the fast suite at a real database.
 os.environ['ARGUS_SKIP_DOTENV'] = '1'
 os.environ['DATABASE_URL'] = ''
-os.environ['NEO4J_URI'] = ''
-os.environ['NEO4J_PASSWORD'] = ''
 os.environ['DEEPSEEK_API_KEY'] = ''
 os.environ.setdefault('SECRET_KEY', 'test-secret-key')
 os.environ.setdefault('ADMIN_EMAIL', 'admin@test.com')
@@ -33,8 +31,6 @@ def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> TestClient:
     monkeypatch.setenv('SECRET_KEY', 'test-secret-key')
     monkeypatch.setenv('ADMIN_EMAIL', 'admin@test.com')
     monkeypatch.setenv('DATABASE_URL', '')
-    monkeypatch.setenv('NEO4J_URI', '')
-    monkeypatch.setenv('NEO4J_PASSWORD', '')
     monkeypatch.setenv('DEEPSEEK_API_KEY', '')
     monkeypatch.setenv('STORAGE_BACKEND', 'local')
     monkeypatch.setenv('ARGUS_INGEST_INLINE', '1')

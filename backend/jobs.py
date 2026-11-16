@@ -44,7 +44,7 @@ async def _ingest(document_id: str, storage_path: str) -> None:
         await add_chunks(document_id, chunks)
 
         kg = get_kg_adapter()
-        if kg is not None:
+        if kg is not None and kg.can_extract:
             failed_pages = 0
             for page in pages:
                 text = (page.get('text') or '').strip()

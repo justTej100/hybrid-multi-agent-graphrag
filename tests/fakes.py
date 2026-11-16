@@ -177,7 +177,7 @@ class HashEmbedder:
 
 
 class FakeGraphExtractor:
-    """Returns a fixed statistics graph so ingestion can fill Neo4j without DeepSeek."""
+    """Returns a fixed statistics graph so ingestion can fill the graph without DeepSeek."""
 
     def extract(self, text: str) -> dict:
         return {

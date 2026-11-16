@@ -95,3 +95,63 @@ ON study_sessions(email, updated_at DESC);
 
 CREATE INDEX IF NOT EXISTS study_messages_session_idx
 ON study_messages(session_id, created_at);
+
+-- Knowledge graph. One row per concept across all books. kg_mentions ties a
+-- concept to the pages where it appears, and kg_edges holds the relationships
+-- the extractor found. Deleting a document removes its mentions and edges.
+CREATE TABLE IF NOT EXISTS kg_entities (
+    key TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT 'concept',
+    description TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS kg_mentions (
+    entity_key TEXT NOT NULL
+        REFERENCES kg_entities(key)
+        ON DELETE CASCADE,
+    document_id UUID NOT NULL
+        REFERENCES documents(id)
+        ON DELETE CASCADE,
+    page_number INTEGER NOT NULL,
+    PRIMARY KEY (entity_key, document_id, page_number)
+);
+
+CREATE INDEX IF NOT EXISTS kg_mentions_page_idx
+ON kg_mentions(document_id, page_number);
+
+CREATE TABLE IF NOT EXISTS kg_edges (
+    source_key TEXT NOT NULL
+        REFERENCES kg_entities(key)
+        ON DELETE CASCADE,
+    target_key TEXT NOT NULL
+        REFERENCES kg_entities(key)
+        ON DELETE CASCADE,
+    relationship TEXT NOT NULL,
+    evidence TEXT NOT NULL DEFAULT '',
+    document_id UUID
+        REFERENCES documents(id)
+        ON DELETE CASCADE,
+    page_number INTEGER,
+    PRIMARY KEY (source_key, target_key, relationship)
+);
+
+CREATE INDEX IF NOT EXISTS kg_edges_target_idx
+ON kg_edges(target_key);
+
+CREATE INDEX IF NOT EXISTS kg_edges_document_idx
+ON kg_edges(document_id);
+
+-- Supabase exposes tables in the public schema through its REST API to anyone
+-- holding the project's anon key. Row-level security with no policies closes
+-- that door. The backend connects as the table owner, which RLS does not restrict.
+ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE chunks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE vector_chunks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE flashcard_subscriptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE chat_usage ENABLE ROW LEVEL SECURITY;
+ALTER TABLE study_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE study_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE kg_entities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE kg_mentions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE kg_edges ENABLE ROW LEVEL SECURITY;
