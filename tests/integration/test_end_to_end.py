@@ -176,6 +176,30 @@ def test_graph_and_hybrid_retrieval_return_pages_and_clean_up_on_delete(integrat
     assert _graph_count('kg_edges') == 0
 
 
+def test_public_graph_view_and_concept_excerpts(integration_client) -> None:
+    from fastapi.testclient import TestClient
+
+    from api.main import app
+
+    _upload(integration_client, 'Statistics', VARIANCE)
+    with TestClient(app) as anonymous:
+        graph = anonymous.get('/graph/data')
+        assert graph.status_code == 200
+        body = graph.json()
+        assert body['enabled'] is True
+        keys = {node['key'] for node in body['nodes']}
+        assert 'variance' in keys
+        assert any(edge['source_key'] == 'variance' for edge in body['edges'])
+
+        concept = anonymous.get('/graph/concepts/variance')
+        assert concept.status_code == 200
+        detail = concept.json()
+        assert detail['name'].lower() == 'variance'
+        assert detail['excerpts'] and 'variance' in detail['excerpts'][0]['text'].lower()
+        assert detail['excerpts'][0]['book_title'] == 'Statistics'
+        assert detail['excerpts'][0]['can_open_pdf'] is False
+
+
 def test_supabase_rest_roles_cannot_read_tables_without_policies() -> None:
     """Every app table has row-level security on, so Supabase's REST roles read nothing."""
     with psycopg.connect(POSTGRES_URL, row_factory=dict_row) as conn:

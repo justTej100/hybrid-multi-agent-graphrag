@@ -26,7 +26,7 @@ def _is_admin(request: Request) -> bool:
     return is_admin_email(get_session_email(request))
 
 
-@router.get('', dependencies=[Depends(require_session)])
+@router.get('')
 async def documents(request: Request) -> list[dict]:
     rows = await list_documents()
     if _is_admin(request):

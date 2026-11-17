@@ -376,13 +376,106 @@ def test_only_admin_chats_are_saved(client: TestClient) -> None:
     assert len(client.get('/sessions').json()) == 1
 
 
-def test_graph_is_off_without_neo4j(authenticated_client: TestClient) -> None:
-    response = authenticated_client.get('/graph', headers={'Accept': 'application/json'})
+def test_graph_is_off_without_a_database(client: TestClient) -> None:
+    response = client.get('/graph', headers={'Accept': 'application/json'})
     assert response.status_code == 200
     body = response.json()
-    assert body == {'enabled': False, 'nodes': [], 'edges': []}
+    assert body['enabled'] is False
+    assert body['nodes'] == [] and body['edges'] == []
 
 
+def _load_demo_graph():
+    import asyncio
+
+    from evaluation.demo import build_demo_library
+
+    return asyncio.run(build_demo_library())
+
+
+def test_anyone_can_browse_the_graph_without_signing_in(client: TestClient) -> None:
+    from db.client import set_kg_adapter
+
+    _load_demo_graph()
+    try:
+        response = client.get('/graph/data')
+        assert response.status_code == 200
+        body = response.json()
+        assert body['enabled'] is True
+        assert client.get('/graph', headers={'Accept': 'application/json'}).json() == body
+        page = client.get('/graph', headers={'Accept': 'text/html'})
+        # The SPA when the frontend is built, otherwise a 503 asking to build it. Never the graph data.
+        assert page.headers['content-type'].startswith('text/html') or page.status_code == 503
+        keys = {node['key'] for node in body['nodes']}
+        assert {'variance', 'standard error'} <= keys
+        # Only edges between listed concepts, so the viewer never draws a dangling line.
+        assert all(e['source_key'] in keys and e['target_key'] in keys for e in body['edges'])
+        assert body['totals']['entities'] >= len(body['nodes'])
+        # The most-mentioned concept comes first.
+        counts = [node['mention_count'] for node in body['nodes']]
+        assert counts == sorted(counts, reverse=True)
+    finally:
+        set_kg_adapter(None)
+
+
+def test_a_concept_shows_short_excerpts_from_every_book_and_its_links(client: TestClient) -> None:
+    from api.routers.graph import EXCERPT_CHARS
+    from db.client import set_kg_adapter
+
+    _load_demo_graph()
+    try:
+        response = client.get('/graph/concepts/variance')
+        assert response.status_code == 200
+        body = response.json()
+        assert body['name'] == 'variance'
+        assert {book['title'] for book in body['books']} == {'Intro Statistics', 'Regression Notes'}
+        assert {e['book_title'] for e in body['excerpts']} == {'Intro Statistics', 'Regression Notes'}
+        for item in body['excerpts']:
+            assert 'varian' in item['text'].lower()
+            assert len(item['text']) <= EXCERPT_CHARS + 4
+            assert item['can_open_pdf'] is False  # demo books are not shared
+        assert any(link['name'] == 'mean' for link in body['links'])
+        assert client.get('/graph/concepts/not-a-concept').status_code == 404
+    finally:
+        set_kg_adapter(None)
+
+
+def test_the_admin_may_open_the_pdf_behind_an_excerpt(client: TestClient) -> None:
+    from api.routers.auth import COOKIE_NAME, issue_session_token
+    from db.client import set_kg_adapter
+
+    _load_demo_graph()
+    try:
+        client.cookies.set(COOKIE_NAME, issue_session_token('admin@test.com'))
+        body = client.get('/graph/concepts/variance').json()
+        assert body['excerpts'] and all(item['can_open_pdf'] for item in body['excerpts'])
+    finally:
+        set_kg_adapter(None)
+
+
+def test_anyone_can_list_books_but_only_the_admin_sees_storage_paths(admin_and_guest) -> None:
+    from fastapi.testclient import TestClient as _Client
+
+    from api.main import app
+
+    admin, _guest = admin_and_guest
+    _upload_book(admin)
+    with _Client(app) as anonymous:
+        listed = anonymous.get('/documents')
+        assert listed.status_code == 200
+        assert listed.json() and all('storage_path' not in row for row in listed.json())
+        assert anonymous.post('/chat', json={'messages': [{'role': 'user', 'content': 'hi'}]}).status_code == 401
+    assert 'storage_path' in admin.get('/documents').json()[0]
+
+
+def test_excerpts_are_centred_on_the_concept_and_cut_at_words() -> None:
+    from api.routers.graph import excerpt
+
+    text = ('filler words here ' * 40) + 'The confidence interval is wide. ' + ('more trailing words ' * 40)
+    snippet = excerpt(text, 'confidence intervals', limit=120)
+    assert 'confidence interval' in snippet
+    assert snippet.startswith('… ') and snippet.endswith(' …')
+    assert len(snippet) <= 124
+    assert excerpt('short text', 'x') == 'short text'
 def test_chat_accepts_a_retrieval_mode_and_reports_it(authenticated_client: TestClient) -> None:
     from fakes import make_pdf
 
