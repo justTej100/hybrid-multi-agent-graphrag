@@ -6,7 +6,7 @@ Nothing in this folder draws a page by itself, except that `api/main.py` returns
 
 ## Files
 
-`config.py` loads the repo-root `.env` and exposes the settings the rest of the process needs. That includes the database URL, Gemini and DeepSeek keys, Neo4j settings, and `kg_enabled`, which is true only when Neo4j URI, Neo4j password, and the DeepSeek key are all set. It also builds the shared embedder. Tests replace that embedder so Gemini is not called.
+`config.py` loads the repo-root `.env` and exposes the settings the rest of the process needs. That includes the database URL, the session secret, and the Gemini and DeepSeek keys. It also builds the shared embedder. Tests replace that embedder so Gemini is not called.
 
 `citations.py` finds `[pN]` markers, checks them against retrieved pages, and builds the page links used in flashcard email. Agents and mail import it from here so they do not depend on the HTTP layer.
 
@@ -14,7 +14,7 @@ Nothing in this folder draws a page by itself, except that `api/main.py` returns
 
 `storage.py` saves, loads, and deletes PDF bytes. With `STORAGE_BACKEND` set to `local`, files go under `uploaded_pdfs` in this folder. Otherwise it uses the Supabase client in `db/storage.py`. Upload and download errors surface as `StorageError`. It also builds the dashboard URLs the admin page shows.
 
-`requirements.txt` is the Python dependency list `make install` installs. It includes FastAPI, the LangGraph stack, the Gemini and OpenAI clients, Neo4j, Postgres, and pytest.
+`requirements.txt` is the Python dependency list `make install` installs. It includes FastAPI, the LangGraph stack, the Gemini and OpenAI clients, Postgres, and pytest.
 
 ## Folders
 
@@ -22,7 +22,7 @@ Nothing in this folder draws a page by itself, except that `api/main.py` returns
 
 `agents` is the study loop that turns a question into an answer. See its readme.
 
-`db` is Postgres, pgvector, Neo4j, and the in-memory stand-in. See its readme.
+`db` is Postgres, pgvector, the knowledge graph tables, and the in-memory stand-ins. See its readme.
 
 `mail` sends flashcard decks. See its readme.
 

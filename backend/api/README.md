@@ -4,7 +4,7 @@ This folder is the FastAPI application. `main.py` builds the app. `schemas.py` h
 
 The process starts here. On startup the lifespan calls `db.client.init_schema`, which creates tables when Postgres is configured. On shutdown it closes pools. Middleware allows credentialed browser calls and signed session cookies. Each router is mounted with no extra path prefix, so routes such as `/chat` and `/documents` are the public URLs.
 
-When `DATABASE_URL` is unset, document, subscription, usage, and session calls stay in memory. When it is set, those calls go to Postgres. Neo4j work stays off unless `kg_enabled` is true.
+When `DATABASE_URL` is unset, document, subscription, usage, and session calls stay in memory. When it is set, those calls go to Postgres. The knowledge graph needs a database to read and `DEEPSEEK_API_KEY` to build.
 
 ## Files
 

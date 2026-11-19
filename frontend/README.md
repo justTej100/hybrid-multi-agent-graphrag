@@ -20,4 +20,4 @@ This is the Argus website. React 19 and Vite draw the screens. React Router swit
 
 `src` is the application code. See its readme. Pages, shared components, and the stylesheet each have their own readme inside it.
 
-The UI never opens Postgres or Neo4j. It calls the API with the session cookie and renders what comes back. After login the home screen is search. Library, quiz, flashcards, graph, and the admin database page are separate routes that share one navigation bar.
+The UI never opens Postgres. It calls the API, with the session cookie when there is one, and renders what comes back. Home and Graph are public. Graph draws the concepts as an SVG force layout (`components/GraphCanvas.tsx`, no chart library) and shows a concept's excerpts beside it. Study, library, quiz, flashcards and the admin database page need a sign-in and share one navigation bar.

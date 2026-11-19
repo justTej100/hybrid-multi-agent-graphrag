@@ -8,7 +8,7 @@ Postgres holds documents, page chunks, flashcard subscriptions, guest chat usage
 
 pgvector holds one embedding per chunk. Search casts those vectors to halfvec because an HNSW index on a full 3072-dimension `vector` column is not allowed.
 
-Neo4j holds entities and relationships extracted from pages. It is optional. `KnowledgeGraphAdapter` is constructed only when `kg_enabled` is true.
+The knowledge graph (`kg_entities`, `kg_mentions`, `kg_edges`) also lives in Postgres. `get_kg_adapter` returns it whenever `DATABASE_URL` is set. Building it during upload needs `DEEPSEEK_API_KEY`. Every table has row-level security on, so Supabase's REST API cannot read them with the anon key.
 
 Supabase, when configured, stores the original PDF bytes. The relational row only keeps the storage path.
 
@@ -18,7 +18,7 @@ Supabase, when configured, stores the original PDF bytes. The relational row onl
 
 `schema.sql` is applied on startup. It creates the vector extension, the documents table, chunks, vector chunks, flashcard subscriptions, chat usage, and the admin study tables. Documents track title, description, status, page count, scan warning, flashcard signup, and error text. `study_sessions` stores the owner email, title, mode, scope, and update time. `study_messages` stores role, content, sources, structured output, and time. The embedding index is HNSW on the halfvec cast of the 3072-dimension column.
 
-`client.py` is the API the routers and the study pipeline use. It creates and lists documents, updates status, deletes them, adds chunks, searches chunks inside an allowed set of document ids, counts vectors, samples chunks for the admin page, and creates, lists, fetches, and appends study sessions. `get_pool` is the asyncpg pool used by subscriptions and the rate limiter. `get_kg_adapter` returns the Neo4j adapter or nothing. `reset_memory` clears the in-memory store in tests. `set_embedder` and `set_kg_extractor` install test doubles.
+`client.py` is the API the routers and the study pipeline use. It creates and lists documents, updates status, deletes them, adds chunks, searches chunks inside an allowed set of document ids, counts vectors, samples chunks for the admin page, and creates, lists, fetches, and appends study sessions. `get_pool` is the asyncpg pool used by subscriptions and the rate limiter. `get_kg_adapter` returns the Postgres-backed graph adapter, or nothing without a database. `get_page_chunks` returns one page's chunks, which the graph routes use for excerpts. `reset_memory` clears the in-memory store in tests. `set_embedder` and `set_kg_extractor` install test doubles.
 
 `PostgresAdapter.py` is the synchronous SQL for documents, chunks, and study sessions. `client.py` calls it through a thread. Session rows store scope, sources, and structured output as JSON.
 
@@ -36,6 +36,6 @@ Supabase, when configured, stores the original PDF bytes. The relational row onl
 
 `vector` builds embeddings and splits pages into chunks. See its readme.
 
-`knowledge_graph` talks to Neo4j and to the extraction model. See its readme.
+`knowledge_graph` holds the graph stores, the extraction model and the ranking maths. See its readme.
 
 Ingestion in `jobs.py` is the writer. It calls `pdf.py`, `vector/chunking.py`, `PostgresAdapter.add_chunks`, `PGVectorAdapter.add_chunks`, and, when enabled, `KnowledgeGraphAdapter.extract_and_store`. The study pipeline is the reader. It calls `client.search_chunks` and, when enabled, graph search.

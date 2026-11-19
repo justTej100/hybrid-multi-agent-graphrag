@@ -8,21 +8,36 @@
 ![Supabase](https://img.shields.io/badge/Supabase-3ECF8E?style=flat-square&logo=supabase&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)
 
-A full-stack app that uses multiple AI-agents and Graph Retreiveal Augmented Generation to provide a personal assiant that understands various uploaded PDFs. Users can ask questions and get tutor-style answers with page citations. Users can be asked to get quiz on topics related to the PDFs uploaded. 
+A study app built on a set of textbooks. Ingestion maps every concept the books mention into a knowledge graph tied to the pages it appears on, and a team of agents tutors you through that material Socratically: it asks and hints instead of handing over answers, quizzes you, and cites the page behind every claim. Anyone can explore the graph. Signed-in users get the tutor.
 
 
 ---
 
 ## Features
 
-1. **Sign in** with Google (any account; `ADMIN_EMAIL` gets full access)
-2. **Upload** PDF textbooks (admin) → background ingestion extracts text, chunks by page, embeds with Gemini
-3. **Study** in chat, quiz, flashcard, or summary mode — answers cite textbook pages (guests: cooldown + daily chat cap)
-4. **Flashcard signup** — admin opens a textbook for signup; guests subscribe/unsubscribe; admin can email a deck to all subscribers
-5. **View** the PDF in-panel; citation chips jump to the right page
-6. **Inspect** the database on `/admin` (admins only)
+1. **Explore the knowledge graph** without signing in: click a concept to read short excerpts from every book that discusses it, and follow its links to related concepts
+2. **Sign in** with Google for the tutor (any account; `ADMIN_EMAIL` gets full access)
+3. **Upload** PDF textbooks (admin) → background ingestion extracts text, chunks by page, embeds with Gemini
+4. **Study** in chat, quiz, flashcard, or summary mode — answers cite textbook pages (guests: cooldown + daily chat cap)
+5. **Flashcard signup** — admin opens a textbook for signup; guests subscribe/unsubscribe; admin can email a deck to all subscribers
+6. **View** the PDF in-panel; citation chips jump to the right page
+7. **Inspect** the database on `/admin` (admins only)
 
-Citations are **page-level** (`[pN]`), driven by LangChain `Document.metadata.page` on each chunk.
+Citations are **page-level**: `[pN]`, or `[bK pN]` when excerpts come from several books.
+
+### Who can do what
+
+| | Visitor (no login) | Signed in with Google | Admin (`ADMIN_EMAIL`) |
+|---|---|---|---|
+| Home page and book list | ✓ | ✓ | ✓ |
+| Knowledge graph and concept excerpts | ✓ | ✓ | ✓ |
+| Socratic tutor, chat, quiz, flashcards | | ✓ (Gemini, rate-limited) | ✓ (Gemini or DeepSeek) |
+| Open a book's PDF | | shared books only | ✓ |
+| Upload or delete books, share PDFs, database view | | | ✓ |
+
+### Knowledge graph viewer
+
+`/graph` draws the most-mentioned concepts (up to 150) and the relationships between them. Bigger circles appear on more pages. Scroll to zoom, drag to pan, or type in *Find a concept*. Clicking a concept shows what it is, which books discuss it, up to six short excerpts (320 characters each, spread across the books) with page numbers, and its connected concepts. Excerpts are kept short because the page is public and the books may not be yours to republish. Opening the full PDF still needs a sign-in and follows each book's sharing setting.
 
 ---
 
@@ -66,52 +81,39 @@ The graph is one shared graph across books: a concept found in two books is one 
 
 To compare the modes on your own books, see [`backend/evaluation/README.md`](backend/evaluation/README.md). `make eval-demo` runs a small offline example with no keys.
 
-Graphs built before this change used a different shape. Wipe Neo4j (`MATCH (n) DETACH DELETE n`) and re-upload the books to rebuild them.
+The graph now lives in Postgres (Supabase) next to the documents: `kg_entities`, `kg_mentions` and `kg_edges` in `backend/db/schema.sql`. Graphs built in Neo4j are not carried over. Re-upload the books with `DEEPSEEK_API_KEY` set to rebuild them.
 
 ## Roadmap
 
-Still ahead:
+The next steps, in order:
 
-- A lightweight classifier to route a query to the right book(s) before retrieval runs, so cost scales with relevance, not with library size.
+1. **Deploy for free:** Render (API), Vercel or another static host (frontend), Supabase (Postgres, vectors, graph and PDFs), with a scheduled ping so neither sleeps. Run ingestion from a laptop, not on Render's 512 MB instance. Lower embeddings to 768 dimensions before uploading all six books.
+2. **Three pages:** Home, Knowledge graph, and Tutor (with quiz and flashcards folded in). Drop the Ollama option and keep Gemini for signed-in users and DeepSeek for the admin.
+3. **Mastery on the graph:** every tutor exchange updates a per-concept mastery score, and the graph is coloured by it.
+4. **Spaced review, teach-back and a daily plan:** a scheduler picks the concepts that are due, the tutor writes questions on them, and a teach-back mode marks your own explanations against the book. See [Research and sources](#research-and-sources) for why.
+5. A lightweight classifier to route a query to the right book(s) before retrieval runs.
 
-## old Repo layout
+## Repo layout
 
 ```
-argus/
-├── main.py                 # FastAPI app: API routes + serves React build
-├── auth.py                 # Google OAuth + signed session cookies (admin vs guest)
-├── rate_limit.py           # Guest chat cooldown + daily cap
-├── citations.py            # [pN] parsing, validation, email link helpers
-├── storage.py              # PDF files: Supabase Storage or local disk
-├── jobs.py                 # In-process background ingestion (no Redis)
-├── Makefile
-├── requirements.txt
-│
-├── frontend/               # React + Vite UI (Library, Study, Admin, Login)
-│   └── src/
-│       ├── api.ts          # fetch wrappers for backend routes
-│       ├── pages/          # LibraryPage, StudyPage, AdminPage, LoginPage
-│       └── components/     # PdfViewer, ConfirmDeleteModal, …
-│
-├── agents/
-│   ├── Pipeline.py         # Orchestrates LangChain RAG + citation eval
-│   ├── IngestionAgent.py   # PDF → page text → LangChain chunks → vector store
-│   └── EvalAgent.py        # Checks answers are prose + page refs are valid
-│
-├── ai/
-│   ├── langchain_rag.py    # Page splitting + prompt formatting (metadata blocks)
-│   ├── langchain_store.py  # PGVectorStore table `argus_vectors`
-│   ├── langchain_chain.py  # LCEL retrieve → Gemini chat / JSON modes
-│   ├── langchain_embeddings.py
-│   ├── langchain_llm.py
-│   └── clients.py          # Low-level Gemini HTTP (retries, batch embed for tests)
-│
-├── db/
-│   ├── client.py           # `documents` table CRUD + scope resolution
-│   └── schema.sql          # Postgres schema (vectors managed by LangChain)
-│
-├── mail/gmail.py           # Optional flashcard email via Gmail SMTP
-└── tests/
+.
+├── backend/                     FastAPI app (import root; run uvicorn with --app-dir backend)
+│   ├── api/                     app factory, routers (auth, documents, chat, graph, flashcards, admin), schemas
+│   ├── agents/                  LangGraph pipeline: Refiner → Query → Response → Eval, plus the Socratic tutor
+│   ├── db/
+│   │   ├── schema.sql           Postgres schema: documents, chunks, vectors, graph tables, row-level security
+│   │   ├── client.py            async data access used by the routers (Postgres or in-memory)
+│   │   ├── KnowledgeGraphAdapter.py  graph ingestion, page-ranked graph retrieval, viewer queries
+│   │   ├── knowledge_graph/     extractor (DeepSeek), resolver, Postgres store, in-memory store, ranking maths
+│   │   └── vector/              chunking and Gemini embeddings
+│   ├── evaluation/              retrieval benchmark (python -m evaluation)
+│   ├── retrieval.py             vector / graph / hybrid retrieval, shared by chat and the benchmark
+│   ├── citations.py, jobs.py, storage.py, config.py, llm_policy.py, mail/
+│   └── requirements.txt
+├── frontend/                    React + Vite UI (Home, Graph, Study, Library, Quiz, Flashcards, Admin)
+├── tests/                       unit, API and Docker integration tests
+├── docker-compose.test.yml      Postgres + pgvector for the integration tests
+└── Makefile
 ```
 
 ---
@@ -120,26 +122,27 @@ argus/
 
 ```text
 Browser (React)
-    │  session cookie
+    │  session cookie (signed in) or none (visitor)
     ▼
-FastAPI (main.py)
-    ├── /auth/google          Google OAuth
-    ├── /documents            upload, list, delete PDFs
-    ├── /chat                 LangChain RAG pipeline
-    ├── /admin/*              DB stats (read-only)
-    └── /*                    React SPA (frontend/dist)
+FastAPI (backend/api/main.py)
+    ├── /auth/google, /me         Google OAuth, who is signed in
+    ├── /graph/data               public graph for the viewer
+    ├── /graph/concepts/{key}     public concept detail with short excerpts
+    ├── /documents                public list; upload, delete, share (admin)
+    ├── /chat                     agent pipeline (signed in, rate-limited)
+    ├── /admin/*                  DB stats (admin)
+    └── /*                        React SPA (frontend/dist)
+    │
+    ▼
+Postgres / Supabase: documents, chunks, vector_chunks (pgvector), kg_entities, kg_mentions, kg_edges
 
 Upload flow:
-  PDF → storage.py (Supabase or local)
-      → IngestionAgent (pymupdf4llm extract)
-      → langchain_rag.split_pages_to_chunks (metadata: page, title, course)
-      → langchain_store → argus_vectors (PGVectorStore)
+  PDF → storage.py (Supabase or local) → page text → chunks → Gemini embeddings → vector_chunks
+      → DeepSeek extracts concepts and relationships per page → kg_* tables
 
 Question flow:
-  query → langchain_store.similarity_search (scoped by textbook)
-        → langchain_chain (Gemini tutor prompt)
-        → EvalAgent (citation check)
-        → JSON response → React UI
+  Refiner → Query (vector / graph / hybrid / auto) → Response (answer, quiz, flashcards or tutor move)
+          → Eval (citations, groundedness, quiz validity, answer-leak check) → JSON → React UI
 ```
 
 **No Redis, no separate worker.** Ingestion runs as a background task in the same process.
@@ -154,7 +157,7 @@ Question flow:
 cp .env.example .env
 # Fill in at minimum: SECRET_KEY, ADMIN_EMAIL, Google OAuth, GEMINI_API_KEY
 # Recommended: DATABASE_URL + Supabase storage keys (see below)
-# Optional graph: NEO4J_URI, NEO4J_PASSWORD, DEEPSEEK_API_KEY
+# Optional graph: DEEPSEEK_API_KEY (the graph is stored in the same DATABASE_URL)
 
 make install          # Python venv + pip
 make app              # builds React + starts http://localhost:8000
@@ -219,10 +222,7 @@ Copy `.env.example` to `.env`. Full key setup is below.
 | `ADMIN_LLM_PROVIDER` | Optional | Model for the admin (default: `deepseek` if its key is set, else `gemini`) |
 | `OLLAMA_BASE_URL` | Optional | e.g. `http://localhost:11434/v1`. Enables `ollama` as a free choice. A deployed server cannot reach Ollama on your laptop |
 | `OLLAMA_MODEL` | Optional | Ollama model name (default `llama3.1`). Needs tool calling for `retrieval_mode=auto` |
-| `DEEPSEEK_API_KEY` | Optional | Page-to-graph extraction. Also the answer model when `LLM_PROVIDER=deepseek` |
-| `NEO4J_URI` | Optional | Bolt URL. Graph ingestion runs only with this, `NEO4J_PASSWORD`, and `DEEPSEEK_API_KEY` |
-| `NEO4J_USERNAME` | Optional | Defaults to `neo4j` |
-| `NEO4J_PASSWORD` | Optional | Neo4j password |
+| `DEEPSEEK_API_KEY` | Optional | Builds the knowledge graph during upload (one extraction call per page). Also the admin's DeepSeek model. Reading the graph does not need it. |
 | `GMAIL_USER` / `GMAIL_APP_PASSWORD` | Optional | Email flashcards to yourself |
 | `APP_BASE_URL` | Optional | Base URL in email citation links |
 
@@ -275,22 +275,14 @@ Used for:
 
 Free tier has daily limits; if chat fails with 429, wait or switch models in `.env`.
 
-### DeepSeek and Neo4j (optional knowledge graph)
+### DeepSeek (optional, builds the knowledge graph)
 
-Skip this until login, upload, and search already work. The Graph tab says the graph is off until all three of `NEO4J_URI`, `NEO4J_PASSWORD`, and `DEEPSEEK_API_KEY` are set. Re-upload a textbook after that. Pages ingested earlier are not mined.
-
-**DeepSeek**
+Skip this until login, upload, and search already work. The graph is stored in the same Postgres database as everything else, so there is nothing else to install. Without `DEEPSEEK_API_KEY` the graph stays empty: uploads still embed pages for search, but no concepts are extracted. Re-upload a textbook after setting the key. Pages ingested earlier are not mined.
 
 1. Open [platform.deepseek.com](https://platform.deepseek.com) and create an API key
 2. Paste it as `DEEPSEEK_API_KEY`
 
 Leave `LLM_PROVIDER=gemini` unless you also want DeepSeek to write the student-facing answers. The graph extractor uses the DeepSeek key either way.
-
-**Neo4j**
-
-1. Install Neo4j Desktop or a local server and set a password
-2. Set `NEO4J_URI` to `bolt://localhost:7687` (change the port if yours differs)
-3. Set `NEO4J_USERNAME=neo4j` and `NEO4J_PASSWORD` to the password you chose
 
 ### Supabase (database + PDF storage)
 
@@ -307,6 +299,8 @@ Create a free project at [supabase.com/dashboard](https://supabase.com/dashboard
 4. Paste as `DATABASE_URL=...`
 
 On startup Argus runs `backend/db/schema.sql`. The vector column is `vector(3072)` with an HNSW index on the halfvec cast. Supabase Postgres includes the `vector` extension.
+
+The schema turns on **row-level security** for every table, with no policies. Supabase serves tables in the `public` schema through its REST API to anyone holding the project's anon key, so without RLS the book text, chat usage and subscriber emails would be readable that way. The backend connects as the table owner, which RLS does not restrict.
 
 #### `SUPABASE_URL`
 
@@ -358,12 +352,12 @@ SUPABASE_BUCKET=argus-pdfs
 | `make frontend-dev` | Vite dev server on :5173 (proxy to API) |
 | `make app` | Build frontend + run FastAPI on :8000 |
 | `make test` | Fast pytest suite (no Docker, no API keys) |
-| `make test-integration` | Docker Postgres + Neo4j, then the integration tests |
+| `make test-integration` | Docker Postgres, then the integration tests (graph SQL, RLS, public graph API) |
 | `make eval-demo` | Offline retrieval-benchmark demo (no keys) |
 | `make eval-generate` / `eval-review` / `eval` | Draft, approve, then score benchmark questions on your books |
 | `make stop` | Kill process on port 8000 |
 
-The same suites run on every push and pull request from `.github/workflows/tests.yml`. One job is `make test`. The other starts the Docker Postgres and Neo4j services and runs `make test-integration`.
+The same suites run on every push and pull request from `.github/workflows/tests.yml`. One job is `make test`. The other starts the Docker Postgres service and runs `make test-integration`.
 
 ---
 
@@ -375,7 +369,7 @@ The same suites run on every push and pull request from `.github/workflows/tests
 | GET | `/auth/google` | No | Start OAuth |
 | GET | `/logout` | No | Clear session |
 | GET | `/me` | Yes | Email, `is_admin`, chat quota |
-| GET | `/documents` | Yes | List textbooks |
+| GET | `/documents` | No | List textbooks (storage paths only for the admin) |
 | POST | `/documents` | Admin | Upload PDF |
 | GET | `/documents/{id}/status` | Yes | Ingestion status |
 | GET | `/documents/{id}/file` | Yes | PDF bytes (viewer) |
@@ -384,7 +378,9 @@ The same suites run on every push and pull request from `.github/workflows/tests
 | POST | `/chat` | Yes | Ask question (RAG; guests rate-limited). Admin threads are saved. Guest threads are not. |
 | GET | `/sessions` | Admin | List saved study threads |
 | GET | `/sessions/{id}` | Admin | One saved thread |
-| GET | `/graph` | Yes | Knowledge graph nodes and edges. `{enabled: false}` when Neo4j is unset. A browser visit returns the Graph page. |
+| GET | `/graph/data` | No | The most-mentioned concepts, the edges between them, and totals. `{enabled: false}` without a database. |
+| GET | `/graph/concepts/{key}` | No | One concept: description, books, short excerpts with pages, connected concepts |
+| GET | `/graph` | No | The Graph page for a browser (JSON for a non-HTML `Accept`, for older clients) |
 | GET | `/flashcards/offers` | Yes | Textbooks open for flashcard signup |
 | POST | `/flashcards/subscribe` | Yes | Subscribe to a textbook's flashcards |
 | POST | `/flashcards/unsubscribe` | Yes | Unsubscribe |
@@ -394,7 +390,7 @@ The same suites run on every push and pull request from `.github/workflows/tests
 | GET | `/admin/stats` | Admin | Document + vector counts |
 | GET | `/admin/documents/{id}/chunks` | Admin | Sample chunks |
 
-React pages: `/login`, `/` (search), `/library`, `/study`, `/quiz`, `/flashcards`, `/graph`, `/admin`
+React pages: public `/` and `/graph`; signed in `/study`, `/library`, `/quiz`, `/flashcards`; admin `/admin`; `/login`
 
 ---
 
@@ -415,7 +411,54 @@ uvicorn api.main:app --app-dir backend --host 0.0.0.0 --port $PORT
 
 **Env:** set all production vars; `GOOGLE_REDIRECT_URI` must match your live URL; `ENVIRONMENT=production`; `STORAGE_BACKEND=supabase`; `DATABASE_URL` + `SUPABASE_SERVICE_KEY`.
 
-After deploy, **re-upload textbooks** if migrating from an older schema so vectors land in `argus_vectors`.
+After deploy, **re-upload textbooks** if you are moving from an older schema or from Neo4j.
+
+### Free hosting plan
+
+The target stack, chosen to run at no cost:
+
+| Piece | Where | Why, and the catch |
+|---|---|---|
+| API | Render free web service | Deploys from GitHub. Sleeps after 15 minutes idle and takes 30–60 s to wake; 750 free hours a month covers one service running all month. |
+| Frontend | Vercel, Netlify or Cloudflare Pages | Free CDN, stays fast while the API is asleep. Needs CORS set for the frontend's domain. |
+| Database, vectors, graph, PDFs | Supabase free | 500 MB database, 1 GB file storage. Pauses after a week without activity. |
+| Keep-alive | A scheduled GitHub Action | Pings the API every ~14 minutes so neither Render nor Supabase sleeps. Check Render's terms. |
+| Book ingestion | Your laptop | Long PDF and graph-extraction jobs do not fit in Render's 512 MB instance, and die when it sleeps. |
+
+Neo4j AuraDB Free was ruled out: it caps the graph at 50,000 nodes, pauses after three days idle, and can delete a database that stays paused. Keeping the graph in Supabase means one database to run. Redis was left out for now: tutor conversations rarely repeat, so caching answers would seldom hit, and Postgres can cache the graph snapshot.
+
+---
+
+## Research and sources
+
+Why the roadmap leans on the knowledge graph as a map of what you know, not just as a search index. Strong models with plain vector search already answer most textbook questions, so the graph's lasting value is tracking mastery per concept, ordering what to learn next by prerequisites, and keeping answers grounded in your own books.
+
+**AI tutoring evidence**
+
+- [Kestin et al., AI tutoring RCT in physics (Scientific Reports, 2025)](https://pmc.ncbi.nlm.nih.gov/articles/PMC12179260/): a structured AI tutor more than doubled median learning gains compared with in-class active learning (N = 194).
+- [AI tutors in Nigeria (VoxDev)](https://www.voxdev.org/topic/education/how-ai-tutors-improved-learning-nigeria): large gains when the model sits inside a structured programme with clear guardrails and teacher facilitation.
+- [LearnLM tutoring study (Google)](https://services.google.com/fh/files/misc/learnlm_oct26.pdf): in a small supervised trial, students tutored by the model did at least as well as those with human tutors.
+- [A larger AI-tutor trial (arXiv 2512.23633)](https://arxiv.org/abs/2512.23633v1): with 1,179 students, tutored students scored about the same as students doing static practice. A reminder that design matters more than the model.
+- [What the research shows about generative AI in tutoring (Brookings)](https://brookings.edu/articles/what-the-research-shows-about-generative-ai-in-tutoring): claims of benefit have outpaced high-quality evidence.
+
+**Knowledge graphs, prerequisites and mastery**
+
+- [SHAPE: safety, helpfulness and pedagogy for educational LLMs (arXiv 2604.22134)](https://arxiv.org/pdf/2604.22134): a prerequisite graph with per-student mastery decides when a tutor should guide and when it should answer.
+- [Recursive prerequisite knowledge tracing (arXiv 2508.11892)](https://arxiv.org/html/2508.11892v2): an LLM traces prerequisites back to the edge of what the learner knows.
+- [Auto-HKG and CG-RAG (arXiv 2602.00020)](https://arxiv.org/pdf/2602.00020v2): an LLM builds a hierarchical concept graph and uses mastery vectors to write personalised exercises.
+- [GraphMASAL: graph-based multi-agent adaptive learning (arXiv 2511.11035)](https://arxiv.org/pdf/2511.11035): multi-agent tutoring over a physics prerequisite graph.
+- [Personalization of an AI tutor based on knowledge graphs (MIT thesis)](https://dspace.mit.edu/entities/publication/09818b7e-7d3b-4a51-b5bf-79920f642ece): a weighted student graph for an intro programming tutor.
+- [AI knowledge graph for SQL learning (ASEE)](https://peer.asee.org/wip-ai-powered-knowledge-graph-system-for-personalizedsql-learning-and-adaptive-feedback-in-database-systemseducation.pdf): mapping student errors onto a prerequisite-aware course graph.
+
+**Retrieval practice and spaced review**
+
+- [LLM-generated retrieval practice questions in data science courses (arXiv 2507.05629)](https://arxiv.org/html/2507.05629v2): quiz accuracy of about 89% with generated practice, against 73% without. Generated questions still need checking.
+
+**Hosting limits** (checked December 2026; free tiers change, so confirm before relying on them)
+
+- [Supabase pricing](https://supabase.com/pricing) and [free-tier details](https://park23.io/insights/supabase-free-tier-limits/)
+- [Neo4j AuraDB Free](https://neo4j.com/free-graph-database/) and [Aura quotas](https://neo4j.com/docs/aura/quotas-and-limits/)
+- [State of free hosting 2026](https://snapdeploy.dev/state-of-free-hosting) and [free-tier limits for side projects](https://dev.to/octave_nkurunziza_afb0512/free-tier-hosting-for-side-projects-in-2026-real-limits-6ab)
 
 ---
 

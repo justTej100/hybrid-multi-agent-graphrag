@@ -1,6 +1,6 @@
 # routers
 
-Each file here is one group of HTTP routes. `api/main.py` mounts them all. They check the session cookie, then call the database, the ingestion job, or the study pipeline. They do not talk to Postgres or Neo4j directly.
+Each file here is one group of HTTP routes. `api/main.py` mounts them all. They check the session cookie, then call the database, the ingestion job, or the study pipeline. They do not talk to Postgres directly.
 
 `__init__.py` marks the folder as a package. It does not register routes.
 
@@ -16,4 +16,4 @@ Each file here is one group of HTTP routes. `api/main.py` mounts them all. They 
 
 `rate_limit.py` enforces the guest cooldown and the daily cap using the `chat_usage` table, or the matching in-memory counter when Postgres is off. Admins skip it. The counter is the only guest data this route writes. It does not store the question.
 
-`graph.py` serves the knowledge graph. A browser navigation asks for HTML and receives the React app, so the Graph tab can load on a refresh. The app fetches the same path and asks for JSON. Signed-in users, including guests, receive entity names, types, descriptions, book ids, page numbers, and relationships with evidence. The list is capped at a few hundred rows. When Neo4j is not configured the JSON is an object whose enabled flag is false and whose node and edge lists are empty. The page then says the graph is off instead of showing an error.
+`graph.py` serves the knowledge graph to anyone, signed in or not. A browser navigation to `/graph` receives the React app. The app reads `/graph/data`: the 150 most-mentioned concepts, the edges between them, and totals. It uses a path of its own so a browser never answers the data request with the cached page. `/graph/concepts/{key}` returns one concept with its books, up to six excerpts of at most 320 characters spread across the books, and its links. Each excerpt says whether the PDF may be opened: the admin always, a signed-in guest only for shared books, a visitor never. Without a database the data says the graph is disabled and the page says so instead of showing an error.

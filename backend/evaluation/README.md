@@ -12,7 +12,7 @@ That runs a toy two-book library. Its numbers only show the plumbing works.
 
 ## On your own books
 
-Needs the real stack running: `DATABASE_URL`, `GEMINI_API_KEY`, and for graph/hybrid `NEO4J_URI`, `NEO4J_PASSWORD`, `DEEPSEEK_API_KEY`, with the books uploaded **after** the graph was configured.
+Needs the real stack running: `DATABASE_URL`, `GEMINI_API_KEY`, and for graph/hybrid `DEEPSEEK_API_KEY`, with the books uploaded **after** that key was set.
 
 1. **Draft questions.** `make eval-generate` asks the model to write questions from random passages. Each draft already knows its gold pages, because it was written from them. Single-fact questions come from one passage. Cross-chapter ones pair a passage with a related one 20+ pages away. Cross-book ones pair passages from different books.
 2. **Review them.** `make eval-review` shows each question with its source passages. Keep, edit the wording, or delete. Unreviewed drafts are never scored.
