@@ -948,3 +948,296 @@ button {
   font-size: 0.9rem;
   cursor: pointer;
 }
+
+/* ---------------------------------------------------------------- home */
+
+.home-lede {
+  max-width: 40rem;
+  margin: 0;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+.home-actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 0.5rem;
+}
+
+.home-actions .btn {
+  text-decoration: none;
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.home-actions .btn-primary {
+  color: #fff;
+  border-color: transparent;
+}
+
+.home-books {
+  list-style: none;
+  padding: 0;
+  margin: 1.5rem 0 0;
+  display: grid;
+  gap: 0.4rem;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.home-books strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* --------------------------------------------------------------- graph */
+
+.graph-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24rem;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .graph-page {
+    grid-template-columns: 1fr;
+  }
+}
+
+.graph-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.graph-caption {
+  margin: 0.25rem 0 0.75rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.graph-search {
+  position: relative;
+  min-width: 16rem;
+}
+
+.graph-search input {
+  width: 100%;
+  padding: 0.45rem 0.7rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+}
+
+.graph-search-results {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.graph-search-results button {
+  width: 100%;
+  text-align: left;
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+  color: var(--text);
+}
+
+.graph-search-results button:hover {
+  background: var(--accent-glow);
+}
+
+.graph-canvas-wrap {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.graph-canvas {
+  display: block;
+  width: 100%;
+  height: min(70vh, 640px);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.graph-canvas:active {
+  cursor: grabbing;
+}
+
+.gedge {
+  stroke: #2a3242;
+  stroke-width: 1;
+}
+
+.gedge.active {
+  stroke: var(--accent);
+  stroke-width: 1.6;
+}
+
+.gedge.faded {
+  opacity: 0.25;
+}
+
+.gnode {
+  cursor: pointer;
+  outline: none;
+}
+
+.gnode circle {
+  fill: #1f3a64;
+  stroke: var(--accent);
+  stroke-width: 1.2;
+  transition: fill 0.15s;
+}
+
+.gnode:hover circle,
+.gnode:focus-visible circle {
+  fill: var(--accent);
+}
+
+.gnode.selected circle {
+  fill: var(--accent);
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.gnode.match circle {
+  stroke: var(--success);
+  stroke-width: 2.4;
+}
+
+.gnode.faded {
+  opacity: 0.3;
+}
+
+.gnode text {
+  fill: var(--text);
+  font-size: 15px;
+  paint-order: stroke;
+  stroke: var(--bg-panel);
+  stroke-width: 3px;
+  pointer-events: none;
+}
+
+.graph-canvas-help {
+  position: absolute;
+  left: 0.75rem;
+  bottom: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.graph-reset {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.75rem;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  background: var(--bg-elevated);
+}
+
+.graph-detail {
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100vh - 6rem);
+  overflow-y: auto;
+}
+
+.graph-cta {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.graph-cta a {
+  color: var(--accent);
+}
+
+.concept-name {
+  margin: 0 0 0.5rem;
+  font-size: 1.4rem;
+  font-weight: 560;
+}
+
+.concept-description {
+  margin: 0 0 0.5rem;
+  line-height: 1.5;
+}
+
+.concept-meta {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.concept-section {
+  margin-top: 1.25rem;
+}
+
+.concept-excerpt {
+  margin: 0 0 0.9rem;
+}
+
+.concept-excerpt blockquote {
+  margin: 0;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--border);
+  line-height: 1.5;
+  font-size: 0.9rem;
+}
+
+.concept-excerpt figcaption {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.concept-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.concept-link {
+  color: var(--text);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 3px;
+}
+
+.concept-link:hover {
+  color: var(--accent);
+}
+
+.concept-study {
+  margin-top: 1.25rem;
+  width: 100%;
+  text-decoration: none;
+}

@@ -1,79 +1,198 @@
-import { useEffect, useState } from 'react';
-import { getGraph, type GraphEdge, type GraphNode } from '../api';
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { getConcept, getGraph, type ConceptDetail, type GraphView } from '../api';
+import GraphCanvas from '../components/GraphCanvas';
 import PdfViewer from '../components/PdfViewer';
+import { useMe } from '../me';
+
+function relationshipLabel(relationship: string): string {
+  return relationship.toLowerCase().replace(/_/g, ' ');
+}
 
 export default function GraphPage() {
-  const [enabled, setEnabled] = useState<boolean | null>(null);
-  const [nodes, setNodes] = useState<GraphNode[]>([]);
-  const [edges, setEdges] = useState<GraphEdge[]>([]);
+  const me = useMe();
+  const [graph, setGraph] = useState<GraphView | null>(null);
   const [error, setError] = useState('');
-  const [pdfDocId, setPdfDocId] = useState<string | null>(null);
-  const [pdfPage, setPdfPage] = useState(1);
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState<string | null>(null);
+  const [concept, setConcept] = useState<ConceptDetail | null>(null);
+  const [conceptError, setConceptError] = useState('');
+  const [loadingConcept, setLoadingConcept] = useState(false);
+  const [pdf, setPdf] = useState<{ documentId: string; page: number } | null>(null);
 
   useEffect(() => {
     getGraph()
-      .then((graph) => {
-        setEnabled(graph.enabled);
-        setNodes(graph.nodes ?? []);
-        setEdges(graph.edges ?? []);
-      })
+      .then(setGraph)
       .catch((err) => setError(err instanceof Error ? err.message : 'Could not load the graph'));
   }, []);
 
-  function openBook(bookId: string | null | undefined, page: number | null | undefined) {
-    if (!bookId) return;
-    setPdfDocId(bookId);
-    setPdfPage(page && page > 0 ? page : 1);
-  }
+  useEffect(() => {
+    if (!selected) {
+      setConcept(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingConcept(true);
+    setConceptError('');
+    setPdf(null);
+    getConcept(selected)
+      .then((detail) => {
+        if (!cancelled) setConcept(detail);
+      })
+      .catch((err) => {
+        if (!cancelled) setConceptError(err instanceof Error ? err.message : 'Could not load this concept');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingConcept(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selected]);
+
+  const nodes = graph?.nodes ?? [];
+  const edges = graph?.edges ?? [];
+  const matches = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return [];
+    return nodes.filter((node) => node.name.toLowerCase().includes(needle)).slice(0, 8);
+  }, [nodes, query]);
+
+  const shown = nodes.length;
+  const total = graph?.totals?.entities ?? shown;
 
   return (
-    <div className="study-grid">
-      <div className="study-col">
-        <h1 className="page-title">Knowledge graph</h1>
-        {enabled === false && <p className="empty">The graph is off. It turns on when Neo4j is configured.</p>}
-        {error && <p className="upload-msg" style={{ color: 'var(--danger)' }}>{error}</p>}
-        {enabled && nodes.length === 0 && edges.length === 0 && <p className="empty">No entities stored yet.</p>}
-        {nodes.length > 0 && (
-          <div className="graph-nodes">
-            {nodes.map((node) => (
-              <button
-                key={`${node.name}-${node.page_number ?? 0}`}
-                type="button"
-                className="graph-node"
-                onClick={() => openBook(node.book_id, node.page_number)}
-              >
-                <strong>{node.name}</strong>
-                {node.type ? <span>{node.type}</span> : null}
-                {node.page_number ? <span>p{node.page_number}</span> : null}
-              </button>
-            ))}
+    <div className="graph-page">
+      <div className="graph-main">
+        <div className="graph-toolbar">
+          <h1 className="page-title">Knowledge graph</h1>
+          <div className="graph-search">
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Find a concept"
+              aria-label="Find a concept"
+            />
+            {matches.length > 0 && (
+              <ul className="graph-search-results">
+                {matches.map((node) => (
+                  <li key={node.key}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelected(node.key);
+                        setQuery('');
+                      }}
+                    >
+                      {node.name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-        )}
-        {edges.length > 0 && (
-          <div className="graph-edges">
-            {edges.map((edge, index) => (
-              <button
-                key={`${edge.source}-${edge.relationship}-${edge.target}-${index}`}
-                type="button"
-                className="graph-edge"
-                onClick={() => openBook(edge.book_id, edge.page_number)}
-              >
-                <span className="graph-entity">{edge.source}</span>
-                <span className="graph-rel">{edge.relationship}</span>
-                <span className="graph-entity">{edge.target}</span>
-                {edge.evidence && <p className="source-excerpt">{edge.evidence}</p>}
-                {edge.page_number ? <span className="cite-chip">p{edge.page_number}</span> : null}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-      <div className="study-col">
-        <div className="panel pdf-panel">
-          <div className="section-label">Textbook</div>
-          {pdfDocId ? <PdfViewer documentId={pdfDocId} page={pdfPage} /> : <p className="empty">A page citation opens the textbook here.</p>}
         </div>
+        {error && <p className="upload-msg" style={{ color: 'var(--danger)' }}>{error}</p>}
+        {graph && !graph.enabled && <p className="empty">The graph needs a database. Set DATABASE_URL.</p>}
+        {graph?.enabled && shown === 0 && <p className="empty">No concepts yet. They appear once a book is uploaded.</p>}
+        {shown > 0 && (
+          <>
+            <p className="graph-caption">
+              Concepts found across the books. Bigger circles appear on more pages; lines are relationships the books
+              state.
+              {total > shown ? ` Showing the ${shown} most-mentioned of ${total}.` : ''}
+            </p>
+            <GraphCanvas nodes={nodes} edges={edges} selected={selected} query={query} onSelect={setSelected} />
+          </>
+        )}
       </div>
+
+      <aside className="panel graph-detail">
+        {!selected && (
+          <div className="graph-detail-empty">
+            <div className="section-label">Concept</div>
+            <p className="empty">Click a concept to see what it is, where the books discuss it, and what it connects to.</p>
+            {!me && (
+              <p className="graph-cta">
+                <Link to="/login">Sign in</Link> to study these concepts with the Socratic tutor.
+              </p>
+            )}
+          </div>
+        )}
+        {selected && loadingConcept && <p className="empty">Loading…</p>}
+        {selected && conceptError && <p className="upload-msg" style={{ color: 'var(--danger)' }}>{conceptError}</p>}
+        {concept && !loadingConcept && (
+          <div className="concept">
+            <div className="section-label">{concept.type || 'concept'}</div>
+            <h2 className="concept-name">{concept.name}</h2>
+            {concept.description && <p className="concept-description">{concept.description}</p>}
+            <p className="concept-meta">
+              On {concept.mention_count} page{concept.mention_count === 1 ? '' : 's'} in{' '}
+              {concept.books.map((book) => book.title || 'Untitled').join(', ')}
+            </p>
+
+            {concept.excerpts.length > 0 && (
+              <div className="concept-section">
+                <div className="section-label">From the books</div>
+                {concept.excerpts.map((item) => (
+                  <figure key={`${item.book_id}-${item.page_number}`} className="concept-excerpt">
+                    <blockquote>{item.text}</blockquote>
+                    <figcaption>
+                      {item.book_title || 'Untitled'}, p{item.page_number}
+                      {item.can_open_pdf && (
+                        <button
+                          type="button"
+                          className="cite-chip"
+                          onClick={() => setPdf({ documentId: item.book_id, page: item.page_number })}
+                        >
+                          Open page
+                        </button>
+                      )}
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+            )}
+
+            {concept.links.length > 0 && (
+              <div className="concept-section">
+                <div className="section-label">Connected concepts</div>
+                <ul className="concept-links">
+                  {concept.links.map((link) => (
+                    <li key={`${link.direction}-${link.relationship}-${link.key}`}>
+                      <span className="graph-rel">
+                        {link.direction === 'out'
+                          ? relationshipLabel(link.relationship)
+                          : `${relationshipLabel(link.relationship)} (from)`}
+                      </span>{' '}
+                      <button type="button" className="concept-link" onClick={() => setSelected(link.key)}>
+                        {link.name}
+                      </button>
+                      {link.evidence && <p className="source-excerpt">{link.evidence}</p>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {pdf && (
+              <div className="concept-section">
+                <PdfViewer documentId={pdf.documentId} page={pdf.page} />
+              </div>
+            )}
+
+            {me ? (
+              <Link className="btn btn-primary concept-study" to={`/study?q=${encodeURIComponent(`Teach me ${concept.name}`)}`}>
+                Study this concept
+              </Link>
+            ) : (
+              <p className="graph-cta">
+                <Link to="/login">Sign in</Link> to be quizzed on {concept.name}.
+              </p>
+            )}
+          </div>
+        )}
+      </aside>
     </div>
   );
 }

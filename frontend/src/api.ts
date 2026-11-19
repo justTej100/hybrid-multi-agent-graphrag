@@ -154,14 +154,18 @@ export function getSession(id: string): Promise<StudySession> {
 }
 
 export type GraphNode = {
+  key: string;
   name: string;
   type?: string | null;
   description?: string | null;
+  mention_count: number;
   book_id?: string | null;
   page_number?: number | null;
 };
 
 export type GraphEdge = {
+  source_key: string;
+  target_key: string;
   source: string;
   relationship: string;
   target: string;
@@ -174,10 +178,46 @@ export type GraphView = {
   enabled: boolean;
   nodes: GraphNode[];
   edges: GraphEdge[];
+  totals?: { entities: number; edges: number };
 };
 
+export type ConceptExcerpt = {
+  book_id: string;
+  book_title: string | null;
+  page_number: number;
+  text: string;
+  can_open_pdf: boolean;
+};
+
+export type ConceptLink = {
+  key: string;
+  name: string;
+  relationship: string;
+  direction: 'in' | 'out';
+  evidence: string;
+  book_id?: string | null;
+  page_number?: number | null;
+};
+
+export type ConceptDetail = {
+  key: string;
+  name: string;
+  type: string;
+  description: string;
+  books: { id: string; title: string | null }[];
+  mention_count: number;
+  excerpts: ConceptExcerpt[];
+  links: ConceptLink[];
+};
+
+/** The public graph. Works signed in or not. */
 export function getGraph(): Promise<GraphView> {
-  return request<GraphView>('/graph', { headers: { Accept: 'application/json' } });
+  return request<GraphView>('/graph/data');
+}
+
+/** One concept with short excerpts from the pages that mention it. */
+export function getConcept(key: string): Promise<ConceptDetail> {
+  return request<ConceptDetail>(`/graph/concepts/${encodeURIComponent(key)}`);
 }
 
 export function emailFlashcards(topic: string, items: unknown[], sources: Source[]): Promise<void> {

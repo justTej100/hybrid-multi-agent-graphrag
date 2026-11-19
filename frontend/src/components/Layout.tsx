@@ -1,32 +1,40 @@
 import { NavLink, useLocation } from 'react-router-dom';
-import { MeProvider, useMe } from '../me';
+import { MeProvider, useMe, useMeLoaded } from '../me';
 
 function NavBar() {
   const me = useMe();
+  const loaded = useMeLoaded();
   const path = useLocation().pathname;
-  const searchActive = path === '/' || path === '/study';
+  const link = ({ isActive }: { isActive: boolean }) => (isActive ? 'active' : '');
 
   return (
     <nav className="nav">
       <span className="nav-brand">ARGUS</span>
       <div className="nav-links">
-        <NavLink to="/" end className={searchActive ? 'active' : ''}>
-          Search
+        <NavLink to="/" end className={link}>
+          Home
         </NavLink>
-        <NavLink to="/library" className={({ isActive }) => (isActive ? 'active' : '')}>
-          Library
-        </NavLink>
-        <NavLink to="/quiz" className={({ isActive }) => (isActive ? 'active' : '')}>
-          Quiz
-        </NavLink>
-        <NavLink to="/flashcards" className={({ isActive }) => (isActive ? 'active' : '')}>
-          Flashcards
-        </NavLink>
-        <NavLink to="/graph" className={({ isActive }) => (isActive ? 'active' : '')}>
+        <NavLink to="/graph" className={link}>
           Graph
         </NavLink>
+        {me && (
+          <>
+            <NavLink to="/study" className={path === '/study' ? 'active' : ''}>
+              Study
+            </NavLink>
+            <NavLink to="/library" className={link}>
+              Library
+            </NavLink>
+            <NavLink to="/quiz" className={link}>
+              Quiz
+            </NavLink>
+            <NavLink to="/flashcards" className={link}>
+              Flashcards
+            </NavLink>
+          </>
+        )}
         {me?.is_admin && (
-          <NavLink to="/admin" className={({ isActive }) => (isActive ? 'active' : '')}>
+          <NavLink to="/admin" className={link}>
             Database
           </NavLink>
         )}
@@ -35,7 +43,12 @@ function NavBar() {
             {me.is_admin ? me.email : 'Guest (rate limited)'}
           </span>
         )}
-        <a href="/logout">Logout</a>
+        {me && <a href="/logout">Logout</a>}
+        {loaded && !me && (
+          <NavLink to="/login" className={link}>
+            Sign in
+          </NavLink>
+        )}
       </div>
     </nav>
   );
