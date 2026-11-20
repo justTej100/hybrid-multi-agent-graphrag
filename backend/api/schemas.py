@@ -22,7 +22,7 @@ class ChatRequest(BaseModel):
     mode: Literal['chat', 'quiz', 'flashcards', 'summary', 'tutor'] = 'chat'
     scope: Scope = Scope()
     retrieval_mode: Literal['auto', 'vector', 'graph', 'hybrid'] = 'auto'
-    provider: Literal['default', 'gemini', 'ollama', 'deepseek'] = 'default'
+    provider: Literal['default', 'gemini', 'deepseek'] = 'default'
     email_flashcards: bool = False
     session_id: str | None = None
 

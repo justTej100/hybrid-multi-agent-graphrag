@@ -73,7 +73,7 @@ The graph is one shared graph across books: a concept found in two books is one 
 
 ## Models, tutor mode and citations
 
-- **Who gets which model.** Guests use free models (Gemini, or Ollama if you set `OLLAMA_BASE_URL`). The admin can also use DeepSeek, which is the admin default when its key is set. The Study page shows a model picker to anyone with more than one choice. `POST /chat` takes an optional `provider`, and a guest asking for `deepseek` gets a 403.
+- **Who gets which model.** Signed-in guests use Gemini's free tier. The admin can also use DeepSeek, which is the admin default when its key is set. The Study page shows a model picker to anyone with more than one choice. `POST /chat` takes an optional `provider`, and a guest asking for `deepseek` gets a 403.
 - **Socratic tutor.** Tick *Socratic tutor* on the Study page (`mode: "tutor"` in the API). A planner decides what the student has shown and the next move (ask, hint, probe a misconception, confirm, or reveal). A writer then replies in under about 100 words ending in one question. A leak check rejects replies that state the answer, and if one keeps leaking after the retries it is replaced by the planner's safe question. The tutor reveals only when the student has been stuck for a couple of turns or asks outright after hints. Quizzes still cover multiple choice, and are now checked so the right answer is always one of the choices.
 - **Book-aware citations.** With one book in play a tag is `[p42]`. When excerpts come from several books it is `[b2 p42]`, and the checker confirms that page exists in that book. Before, `[p42]` passed if any retrieved book had a page 42.
 - **Sharing PDFs.** Every book has a *shared* flag, off by default. Guests can study from any book (the tutor and answers use all of them, and cite pages) but can only open the PDF of books you have shared. Tick the box at upload or use *Share PDF* in the Library. Existing books become private when the column is added, so share the ones you are allowed to. Guests also no longer see where files live in storage. Answers still show short cited excerpts from unshared books, so only share, or keep private, according to what you are allowed to do.
@@ -88,7 +88,7 @@ The graph now lives in Postgres (Supabase) next to the documents: `kg_entities`,
 The next steps, in order:
 
 1. **Deploy for free:** Render (API), Vercel or another static host (frontend), Supabase (Postgres, vectors, graph and PDFs), with a scheduled ping so neither sleeps. Run ingestion from a laptop, not on Render's 512 MB instance. Lower embeddings to 768 dimensions before uploading all six books.
-2. **Three pages:** Home, Knowledge graph, and Tutor (with quiz and flashcards folded in). Drop the Ollama option and keep Gemini for signed-in users and DeepSeek for the admin.
+2. **Three pages:** Home, Knowledge graph, and Tutor (with quiz and flashcards folded in).
 3. **Mastery on the graph:** every tutor exchange updates a per-concept mastery score, and the graph is coloured by it.
 4. **Spaced review, teach-back and a daily plan:** a scheduler picks the concepts that are due, the tutor writes questions on them, and a teach-back mode marks your own explanations against the book. See [Research and sources](#research-and-sources) for why.
 5. A lightweight classifier to route a query to the right book(s) before retrieval runs.
@@ -217,11 +217,8 @@ Copy `.env.example` to `.env`. Full key setup is below.
 | `SUPABASE_BUCKET` | Optional | Storage bucket name (default `argus-pdfs`) |
 | `ENVIRONMENT` | Optional | `production` → secure cookies + supabase storage default |
 | `GEMINI_MODEL` | Optional | Chat model (default `gemini-2.5-flash`) |
-| `LLM_PROVIDER` | Optional | Fallback answer model: `gemini` (default), `deepseek` or `ollama` |
-| `GUEST_LLM_PROVIDER` | Optional | Model for guests: `gemini` (default) or `ollama`. Guests can never use DeepSeek |
+| `LLM_PROVIDER` | Optional | Model for scripts such as the benchmark: `gemini` (default) or `deepseek`. Chat picks per person: guests always Gemini |
 | `ADMIN_LLM_PROVIDER` | Optional | Model for the admin (default: `deepseek` if its key is set, else `gemini`) |
-| `OLLAMA_BASE_URL` | Optional | e.g. `http://localhost:11434/v1`. Enables `ollama` as a free choice. A deployed server cannot reach Ollama on your laptop |
-| `OLLAMA_MODEL` | Optional | Ollama model name (default `llama3.1`). Needs tool calling for `retrieval_mode=auto` |
 | `DEEPSEEK_API_KEY` | Optional | Builds the knowledge graph during upload (one extraction call per page). Also the admin's DeepSeek model. Reading the graph does not need it. |
 | `GMAIL_USER` / `GMAIL_APP_PASSWORD` | Optional | Email flashcards to yourself |
 | `APP_BASE_URL` | Optional | Base URL in email citation links |

@@ -59,7 +59,7 @@ export type StudyMode = 'chat' | 'quiz' | 'flashcards' | 'summary' | 'tutor';
 
 export type RetrievalMode = 'auto' | 'vector' | 'graph' | 'hybrid';
 
-export type Provider = 'default' | 'gemini' | 'ollama' | 'deepseek';
+export type Provider = 'default' | 'gemini' | 'deepseek';
 
 export type MeResponse = {
   email: string;

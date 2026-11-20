@@ -1,16 +1,10 @@
 """Which answer models a person may use.
 
-    guests : free models only (Gemini's free tier, or a local Ollama server)
-    admin  : everything, with DeepSeek as the default when its key is set
+    signed-in guests : Gemini only (its free tier)
+    admin            : Gemini or DeepSeek, with DeepSeek as the default when its key is set
 
-Settings (all optional):
-    GUEST_LLM_PROVIDER   default for guests (default: gemini)
+Settings (optional):
     ADMIN_LLM_PROVIDER   default for the admin (default: deepseek if configured, else gemini)
-    OLLAMA_BASE_URL      e.g. http://localhost:11434/v1. Enables the 'ollama' choice.
-    OLLAMA_MODEL         model name served by Ollama (default: llama3.1)
-
-A deployed backend cannot reach Ollama on your laptop. Point OLLAMA_BASE_URL at a
-machine the backend can reach, or leave it unset.
 """
 
 from __future__ import annotations
@@ -19,16 +13,12 @@ import os
 
 from config import deepseek_api_key, gemini_api_key
 
-FREE_PROVIDERS = ('gemini', 'ollama')
-ALL_PROVIDERS = ('gemini', 'ollama', 'deepseek')
+FREE_PROVIDERS = ('gemini',)
+ALL_PROVIDERS = ('gemini', 'deepseek')
 
 
 class ProviderNotAllowed(PermissionError):
     """The person asked for a model they may not use."""
-
-
-def ollama_base_url() -> str:
-    return os.environ.get('OLLAMA_BASE_URL', '').strip()
 
 
 def is_configured(provider: str) -> bool:
@@ -36,8 +26,6 @@ def is_configured(provider: str) -> bool:
         return bool(gemini_api_key())
     if provider == 'deepseek':
         return bool(deepseek_api_key())
-    if provider == 'ollama':
-        return bool(ollama_base_url())
     return False
 
 
@@ -48,21 +36,23 @@ def allowed_providers(is_admin: bool) -> list[str]:
 
 
 def default_provider(is_admin: bool) -> str:
-    if is_admin:
-        wanted = os.environ.get('ADMIN_LLM_PROVIDER', '').strip().lower()
-        if wanted in ALL_PROVIDERS:
-            return wanted
-        return 'deepseek' if is_configured('deepseek') else 'gemini'
-    wanted = os.environ.get('GUEST_LLM_PROVIDER', '').strip().lower()
-    return wanted if wanted in FREE_PROVIDERS else 'gemini'
+    if not is_admin:
+        return 'gemini'
+    wanted = os.environ.get('ADMIN_LLM_PROVIDER', '').strip().lower()
+    if wanted in ALL_PROVIDERS and is_configured(wanted):
+        return wanted
+    return 'deepseek' if is_configured('deepseek') else 'gemini'
 
 
 def choose_provider(is_admin: bool, requested: str | None) -> str:
-    """The provider for one request. Raises ProviderNotAllowed for a guest asking for a paid model."""
+    """The provider for one request. Raises ProviderNotAllowed for a guest asking for DeepSeek,
+    or for anyone asking for a model whose key is not set."""
     if not requested or requested == 'default':
         return default_provider(is_admin)
     requested = requested.lower()
     permitted = ALL_PROVIDERS if is_admin else FREE_PROVIDERS
     if requested not in permitted:
         raise ProviderNotAllowed(f'The {requested!r} model is not available to your account.')
+    if requested == 'deepseek' and not is_configured('deepseek'):
+        raise ProviderNotAllowed('DeepSeek is not configured on this server.')
     return requested

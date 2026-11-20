@@ -510,8 +510,10 @@ def test_guests_cannot_request_the_paid_model(guest_client: TestClient) -> None:
     assert 'not available' in response.json()['detail']
 
 
-def test_the_admin_can_request_any_model_and_the_reply_says_which(authenticated_client: TestClient) -> None:
+def test_the_admin_can_request_any_model_and_the_reply_says_which(authenticated_client: TestClient, monkeypatch) -> None:
     from fakes import make_pdf
+
+    monkeypatch.setenv('DEEPSEEK_API_KEY', 'd')
 
     authenticated_client.post(
         '/documents',
@@ -524,6 +526,13 @@ def test_the_admin_can_request_any_model_and_the_reply_says_which(authenticated_
     )
     assert response.status_code == 200, response.text
     assert response.json()['meta']['provider'] == 'deepseek'
+
+
+def test_ollama_is_not_an_accepted_model(authenticated_client: TestClient) -> None:
+    response = authenticated_client.post(
+        '/chat', json={'messages': [{'role': 'user', 'content': 'hi'}], 'provider': 'ollama'}
+    )
+    assert response.status_code == 422
 
 
 def test_me_lists_the_models_the_person_may_use(guest_client: TestClient, monkeypatch) -> None:
@@ -591,3 +600,4 @@ def test_guests_still_list_every_book_and_can_study_from_unshared_ones(admin_and
     reply = guest.post('/chat', json={'messages': [{'role': 'user', 'content': 'what is variance'}]})
     assert reply.status_code == 200, reply.text
     assert reply.json()['sources'], 'guests still get cited excerpts from an unshared book'
+

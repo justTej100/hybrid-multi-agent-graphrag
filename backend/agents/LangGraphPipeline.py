@@ -13,7 +13,6 @@ Run the compiled graph with `.ainvoke()`. Pass `llm=` and `retriever=` to
 Env vars:
     LLM_PROVIDER=gemini      GEMINI_API_KEY=...   GEMINI_MODEL=gemini-2.5-flash
     LLM_PROVIDER=deepseek    DEEPSEEK_API_KEY=...
-    LLM_PROVIDER=ollama      OLLAMA_BASE_URL=http://localhost:11434/v1  OLLAMA_MODEL=llama3.1
 """
 
 from typing import Literal, Optional
@@ -50,19 +49,7 @@ def get_llm(provider: Optional[str] = None):
             base_url='https://api.deepseek.com/v1',
         )
 
-    if provider == 'ollama':
-        from langchain_openai import ChatOpenAI
-
-        # Ollama speaks the OpenAI protocol, so no extra dependency is needed.
-        # The model must support tool calling for retrieval_mode=auto.
-        return ChatOpenAI(
-            model=os.getenv('OLLAMA_MODEL', 'llama3.1'),
-            temperature=0,
-            api_key='ollama',
-            base_url=os.getenv('OLLAMA_BASE_URL', 'http://localhost:11434/v1'),
-        )
-
-    raise ValueError(f"Unknown LLM_PROVIDER: {provider!r} (use 'gemini', 'deepseek' or 'ollama')")
+    raise ValueError(f"Unknown LLM_PROVIDER: {provider!r} (use 'gemini' or 'deepseek')")
 
 
 class PipelineState(TypedDict, total=False):
