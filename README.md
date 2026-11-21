@@ -355,7 +355,17 @@ SUPABASE_BUCKET=argus-pdfs
 | `make eval-generate` / `eval-review` / `eval` | Draft, approve, then score benchmark questions on your books |
 | `make stop` | Kill process on port 8000 |
 
-The same suites run on every push and pull request from `.github/workflows/tests.yml`. One job is `make test`. The other starts the Docker Postgres service and runs `make test-integration`.
+`.github/workflows/tests.yml` runs on pushes to `main` and on pull requests, and only runs what the change can affect:
+
+| Changed | Runs |
+|---|---|
+| Python under `backend/`, anything under `tests/`, `pytest.ini`, requirements | Fast tests (`pytest -q`) |
+| Storage, routes, ingestion, retrieval, agents, config, the integration tests, `docker-compose.test.yml` | Integration tests against Docker Postgres |
+| `frontend/` | `npm ci` and `npm run build` (type-check and bundle) |
+| Only docs | Nothing |
+| The workflow file itself | Everything |
+
+The first job lists the changed files with `dorny/paths-filter` and writes a table of what will run to the run summary. The last job, *Tests passed*, succeeds when every check that ran passed and a skipped check had nothing to check, so it is the one check to require in branch protection. *Run workflow* on the Actions tab runs everything.
 
 ---
 
