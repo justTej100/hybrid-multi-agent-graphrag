@@ -1,7 +1,7 @@
 import { FormEvent, useState } from 'react';
-import { chat, extractCitations, findSource, type Citation } from '../api';
-import PdfViewer from '../components/PdfViewer';
-import type { Source } from '../types';
+import { chat, extractCitations, findSource, type Citation } from '../../api';
+import PdfViewer from '../PdfViewer';
+import type { Source } from '../../types';
 
 type QuizQuestion = {
   question: string;
@@ -9,7 +9,7 @@ type QuizQuestion = {
   correct_choice: number;
 };
 
-export default function QuizPage() {
+export default function QuizTab() {
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

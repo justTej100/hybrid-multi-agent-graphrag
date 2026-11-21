@@ -1,14 +1,14 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { chat, getSession, listDocuments, listSessions } from '../api';
-import AnswerBlock from '../components/AnswerBlock';
-import PdfViewer from '../components/PdfViewer';
-import { useMe } from '../me';
-import type { ChatMessage, Document, Provider, RetrievalMode, Scope, Source } from '../types';
+import { chat, getSession, listDocuments, listSessions } from '../../api';
+import AnswerBlock from '../AnswerBlock';
+import PdfViewer from '../PdfViewer';
+import { useMe } from '../../me';
+import type { ChatMessage, Document, Provider, RetrievalMode, Scope, Source } from '../../types';
 
 type Turn = ChatMessage & { sources?: Source[] };
 
-export default function StudyPage() {
+export default function LearnTab() {
   const me = useMe();
   const [searchParams] = useSearchParams();
   const initialDoc = searchParams.get('document');
@@ -18,7 +18,7 @@ export default function StudyPage() {
   const [documentId, setDocumentId] = useState(initialDoc ?? '');
   const [retrievalMode, setRetrievalMode] = useState<RetrievalMode>('auto');
   const [provider, setProvider] = useState<Provider>('default');
-  const [tutor, setTutor] = useState(false);
+  const [tutor, setTutor] = useState(true);
   const [messages, setMessages] = useState<Turn[]>([]);
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(false);

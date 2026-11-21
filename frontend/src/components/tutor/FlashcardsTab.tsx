@@ -1,8 +1,8 @@
 import { FormEvent, useState } from 'react';
-import { broadcastFlashcards, chat, emailFlashcards, extractCitations, findSource, type Citation } from '../api';
-import PdfViewer from '../components/PdfViewer';
-import { useMe } from '../me';
-import type { Source } from '../types';
+import { broadcastFlashcards, chat, emailFlashcards, extractCitations, findSource, type Citation } from '../../api';
+import PdfViewer from '../PdfViewer';
+import { useMe } from '../../me';
+import type { Source } from '../../types';
 
 type Card = {
   front: string;
@@ -10,7 +10,7 @@ type Card = {
   citations?: string[];
 };
 
-export default function FlashcardsPage() {
+export default function FlashcardsTab() {
   const me = useMe();
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);

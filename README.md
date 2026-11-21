@@ -18,7 +18,7 @@ A study app built on a set of textbooks. Ingestion maps every concept the books 
 1. **Explore the knowledge graph** without signing in: click a concept to read short excerpts from every book that discusses it, and follow its links to related concepts
 2. **Sign in** with Google for the tutor (any account; `ADMIN_EMAIL` gets full access)
 3. **Upload** PDF textbooks (admin) → background ingestion extracts text, chunks by page, embeds with Gemini
-4. **Study** in chat, quiz, flashcard, or summary mode — answers cite textbook pages (guests: cooldown + daily chat cap)
+4. **Study** on the Tutor page: Learn (the Socratic tutor, or plain answers), Quiz, or Flashcards. Answers cite textbook pages (guests: cooldown + daily chat cap)
 5. **Flashcard signup** — admin opens a textbook for signup; guests subscribe/unsubscribe; admin can email a deck to all subscribers
 6. **View** the PDF in-panel; citation chips jump to the right page
 7. **Inspect** the database on `/admin` (admins only)
@@ -31,9 +31,11 @@ Citations are **page-level**: `[pN]`, or `[bK pN]` when excerpts come from sever
 |---|---|---|---|
 | Home page and book list | ✓ | ✓ | ✓ |
 | Knowledge graph and concept excerpts | ✓ | ✓ | ✓ |
-| Socratic tutor, chat, quiz, flashcards | | ✓ (Gemini, rate-limited) | ✓ (Gemini or DeepSeek) |
+| Tutor page: Learn (Socratic tutor), Quiz, Flashcards | | ✓ (Gemini, rate-limited) | ✓ (Gemini or DeepSeek) |
 | Open a book's PDF | | shared books only | ✓ |
-| Upload or delete books, share PDFs, database view | | | ✓ |
+| Upload or delete books, share PDFs, database view (on Home) | | | ✓ |
+
+There are three pages: **Home**, **Graph** and **Tutor**.
 
 ### Knowledge graph viewer
 
@@ -60,7 +62,7 @@ A question like "how does bootstrap resampling substitute for asymptotic inferen
 
 ## Retrieval modes and the benchmark
 
-Search can run three ways, chosen per question from the Study page (or `retrieval_mode` on `POST /chat`):
+Search can run three ways, chosen per question from the Tutor page (or `retrieval_mode` on `POST /chat`):
 
 | Mode | What it does |
 |---|---|
@@ -73,8 +75,8 @@ The graph is one shared graph across books: a concept found in two books is one 
 
 ## Models, tutor mode and citations
 
-- **Who gets which model.** Signed-in guests use Gemini's free tier. The admin can also use DeepSeek, which is the admin default when its key is set. The Study page shows a model picker to anyone with more than one choice. `POST /chat` takes an optional `provider`, and a guest asking for `deepseek` gets a 403.
-- **Socratic tutor.** Tick *Socratic tutor* on the Study page (`mode: "tutor"` in the API). A planner decides what the student has shown and the next move (ask, hint, probe a misconception, confirm, or reveal). A writer then replies in under about 100 words ending in one question. A leak check rejects replies that state the answer, and if one keeps leaking after the retries it is replaced by the planner's safe question. The tutor reveals only when the student has been stuck for a couple of turns or asks outright after hints. Quizzes still cover multiple choice, and are now checked so the right answer is always one of the choices.
+- **Who gets which model.** Signed-in guests use Gemini's free tier. The admin can also use DeepSeek, which is the admin default when its key is set. The Tutor page shows a model picker to anyone with more than one choice. `POST /chat` takes an optional `provider`, and a guest asking for `deepseek` gets a 403.
+- **Socratic tutor.** On by default in the Tutor's Learn tab (untick *Socratic tutor* for plain answers) (`mode: "tutor"` in the API). A planner decides what the student has shown and the next move (ask, hint, probe a misconception, confirm, or reveal). A writer then replies in under about 100 words ending in one question. A leak check rejects replies that state the answer, and if one keeps leaking after the retries it is replaced by the planner's safe question. The tutor reveals only when the student has been stuck for a couple of turns or asks outright after hints. Quizzes still cover multiple choice, and are now checked so the right answer is always one of the choices.
 - **Book-aware citations.** With one book in play a tag is `[p42]`. When excerpts come from several books it is `[b2 p42]`, and the checker confirms that page exists in that book. Before, `[p42]` passed if any retrieved book had a page 42.
 - **Sharing PDFs.** Every book has a *shared* flag, off by default. Guests can study from any book (the tutor and answers use all of them, and cite pages) but can only open the PDF of books you have shared. Tick the box at upload or use *Share PDF* in the Library. Existing books become private when the column is added, so share the ones you are allowed to. Guests also no longer see where files live in storage. Answers still show short cited excerpts from unshared books, so only share, or keep private, according to what you are allowed to do.
 - **Reviewer feedback now reaches the writer.** When the checker rejects a draft, the writer sees why on the retry.
@@ -88,10 +90,9 @@ The graph now lives in Postgres (Supabase) next to the documents: `kg_entities`,
 The next steps, in order:
 
 1. **Deploy for free:** Render (API), Vercel or another static host (frontend), Supabase (Postgres, vectors, graph and PDFs), with a scheduled ping so neither sleeps. Run ingestion from a laptop, not on Render's 512 MB instance. Lower embeddings to 768 dimensions before uploading all six books.
-2. **Three pages:** Home, Knowledge graph, and Tutor (with quiz and flashcards folded in).
-3. **Mastery on the graph:** every tutor exchange updates a per-concept mastery score, and the graph is coloured by it.
-4. **Spaced review, teach-back and a daily plan:** a scheduler picks the concepts that are due, the tutor writes questions on them, and a teach-back mode marks your own explanations against the book. See [Research and sources](#research-and-sources) for why.
-5. A lightweight classifier to route a query to the right book(s) before retrieval runs.
+2. **Mastery on the graph:** every tutor exchange updates a per-concept mastery score, and the graph is coloured by it.
+3. **Spaced review, teach-back and a daily plan:** a scheduler picks the concepts that are due, the tutor writes questions on them, and a teach-back mode marks your own explanations against the book. See [Research and sources](#research-and-sources) for why.
+4. A lightweight classifier to route a query to the right book(s) before retrieval runs.
 
 ## Repo layout
 
@@ -110,7 +111,7 @@ The next steps, in order:
 │   ├── retrieval.py             vector / graph / hybrid retrieval, shared by chat and the benchmark
 │   ├── citations.py, jobs.py, storage.py, config.py, llm_policy.py, mail/
 │   └── requirements.txt
-├── frontend/                    React + Vite UI (Home, Graph, Study, Library, Quiz, Flashcards, Admin)
+├── frontend/                    React + Vite UI: Home (books, admin tools), Graph, Tutor (Learn, Quiz, Flashcards)
 ├── tests/                       unit, API and Docker integration tests
 ├── docker-compose.test.yml      Postgres + pgvector for the integration tests
 └── Makefile
@@ -163,7 +164,7 @@ make install          # Python venv + pip
 make app              # builds React + starts http://localhost:8000
 ```
 
-Open http://localhost:8000 → **Sign in with Google** with the address in `ADMIN_EMAIL` → upload a PDF on **Library** → wait for status **ready** → **Search**.
+Open http://localhost:8000 → **Sign in with Google** with the address in `ADMIN_EMAIL` → upload a PDF under **Manage books** on Home → wait for status **ready** → ask a question or open **Tutor**.
 
 Windows, from the repo root, if you do not have `make`:
 
@@ -336,7 +337,7 @@ SUPABASE_BUCKET=argus-pdfs
 1. Use a Gmail account → [Google App Passwords](https://myaccount.google.com/apppasswords) (requires 2FA)
 2. Create an app password for “Mail”
 3. Set `GMAIL_USER=you@gmail.com` and `GMAIL_APP_PASSWORD=xxxx xxxx xxxx xxxx`
-4. In Study mode, generate flashcards and check **Email flashcards** or use **Email last flashcards**
+4. In the Tutor's Flashcards tab, generate flashcards and check **Email flashcards** or use **Email last flashcards**
 
 ---
 
@@ -387,7 +388,7 @@ The same suites run on every push and pull request from `.github/workflows/tests
 | GET | `/admin/stats` | Admin | Document + vector counts |
 | GET | `/admin/documents/{id}/chunks` | Admin | Sample chunks |
 
-React pages: public `/` and `/graph`; signed in `/study`, `/library`, `/quiz`, `/flashcards`; admin `/admin`; `/login`
+React pages: public `/` (Home, with book tools when signed in) and `/graph`; signed in `/tutor` (`?tab=learn|quiz|flashcards`); `/login`. `/study`, `/quiz` and `/flashcards` redirect to the Tutor.
 
 ---
 
@@ -464,7 +465,7 @@ Why the roadmap leans on the knowledge graph as a map of what you know, not just
 | Problem | Fix |
 |---------|-----|
 | Login redirect error | `GOOGLE_REDIRECT_URI` must match Google Console exactly |
-| 401 on Study/Library | Sign in again; check `SECRET_KEY` did not change mid-session |
+| 401 on the Tutor | Sign in again; check `SECRET_KEY` did not change mid-session |
 | Upload fails (storage) | Use `SUPABASE_SERVICE_KEY`, not publishable key; set `STORAGE_BACKEND=supabase` |
 | Stuck on `processing` | Check terminal logs; usually `GEMINI_API_KEY` or PDF extract failure |
 | Chat 429 / 503 | Gemini quota or outage; retry or change `GEMINI_MODEL` |

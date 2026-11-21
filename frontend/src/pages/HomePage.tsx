@@ -1,6 +1,8 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getGraph, listDocuments } from '../api';
+import BookManager from '../components/admin/BookManager';
+import DatabasePanel from '../components/admin/DatabasePanel';
 import type { Document } from '../types';
 import { useMe, useMeLoaded } from '../me';
 
@@ -25,7 +27,7 @@ export default function HomePage() {
     event.preventDefault();
     const trimmed = query.trim();
     if (!trimmed) return;
-    navigate(`/study?q=${encodeURIComponent(trimmed)}`);
+    navigate(`/tutor?q=${encodeURIComponent(trimmed)}`);
   }
 
   const bookLine =
@@ -64,6 +66,11 @@ export default function HomePage() {
         <Link to="/graph" className="btn btn-primary">
           Explore the knowledge graph
         </Link>
+        {me && (
+          <Link to="/tutor" className="btn">
+            Open the tutor
+          </Link>
+        )}
         {loaded && !me && (
           <Link to="/login" className="btn">
             Sign in to use the tutor
@@ -71,7 +78,7 @@ export default function HomePage() {
         )}
       </div>
 
-      {books && books.length > 0 && (
+      {loaded && !me && books && books.length > 0 && (
         <ul className="home-books">
           {books.map((book) => (
             <li key={book.id}>
@@ -80,6 +87,18 @@ export default function HomePage() {
             </li>
           ))}
         </ul>
+      )}
+
+      {me && (
+        <section className="home-admin" aria-label={me.is_admin ? 'Admin' : 'Books'}>
+          <BookManager />
+          {me.is_admin && (
+            <details className="home-admin-db">
+              <summary>Database</summary>
+              <DatabasePanel />
+            </details>
+          )}
+        </section>
       )}
     </div>
   );

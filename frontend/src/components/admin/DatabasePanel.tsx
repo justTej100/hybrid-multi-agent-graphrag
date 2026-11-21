@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
-import { getAdminChunks, getAdminConfig, getAdminStats, type AdminConfig, type AdminStats } from '../api';
+import { getAdminChunks, getAdminConfig, getAdminStats, type AdminConfig, type AdminStats } from '../../api';
 
-export default function AdminPage() {
+export default function DatabasePanel() {
   const [config, setConfig] = useState<AdminConfig | null>(null);
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -38,7 +38,6 @@ export default function AdminPage() {
 
   return (
     <div>
-      <h1 className="page-title">Database</h1>
       <p className="page-sub">Vector store stats and Supabase links</p>
 
       {config && (config.supabaseTableUrl || config.storageUrl) && (

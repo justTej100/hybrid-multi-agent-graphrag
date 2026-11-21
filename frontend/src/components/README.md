@@ -1,13 +1,19 @@
 # components
 
-Shared pieces used by the pages. They do not own routes. Pages pass data in and receive clicks back.
+Pieces the pages are built from. They do not own routes.
 
-`Layout.tsx` wraps every signed-in screen. It provides the current user and draws the nav. Search stays highlighted on the home screen and on the study screen, because study is the result of a search. Library, Quiz, Flashcards, and Graph are always shown. Database is shown for admins. The signed-in email is shown for an admin. A guest is labeled as rate limited. Logout hits the API logout path.
+`Layout.tsx` wraps every screen. It loads the current user and draws the nav: Home and Graph for everyone, Tutor once signed in, then the signed-in email (admin) or a rate-limit label (guest), Logout, or Sign in for a visitor.
 
-`ProtectedRoute.tsx` calls the session check before rendering a screen. A missing session sends the person to the login page. This is what keeps the search home behind Google sign-in.
+`ProtectedRoute.tsx` calls the session check before rendering the Tutor. A missing session sends the person to the login page.
 
-`PdfViewer.tsx` fetches the PDF bytes for a document id with the session cookie and renders them with `react-pdf`. The `page` prop scrolls the viewer to that page. Study, quiz, flashcards, graph, and the library preview all use it. That is how a citation becomes a visible textbook page.
+`GraphCanvas.tsx` draws the knowledge graph as SVG with a small force layout written here, so no chart library is needed. Bigger circles are mentioned on more pages. It handles zoom, pan, hover, selection, search highlights and keyboard focus.
 
-`AnswerBlock.tsx` renders answer markdown and turns `[pN]` markers into buttons. A click tells the parent which document and page to open. Study uses it for assistant messages. The parent picks the document from the message sources.
+`PdfViewer.tsx` fetches the PDF bytes for a document id with the session cookie and renders them with `react-pdf`. The `page` prop scrolls the viewer to that page. That is how a citation becomes a visible textbook page.
 
-`ConfirmDeleteModal.tsx` asks before Library deletes one textbook or many. The delete itself stays in `LibraryPage`.
+`AnswerBlock.tsx` renders answer markdown and turns `[pN]` markers into buttons. A click tells the parent which document and page to open.
+
+`ConfirmDeleteModal.tsx` asks before the book manager deletes one textbook or many.
+
+`tutor/` holds the Tutor page's tabs. `LearnTab` is the chat: whole library or one book, the Socratic tutor switch (on by default), retrieval mode, and the model picker when the person has more than one model. The answer is on the left and the cited page on the right. An admin's thread is saved and reloaded. `QuizTab` writes multiple-choice questions and marks a pick. `FlashcardsTab` makes cards to flip, emails them, and lets the admin send them to subscribers.
+
+`admin/` holds the book tools shown on the home page. `BookManager` lists books for anyone signed in, with upload, delete, PDF sharing and flashcard signup for the admin. `DatabasePanel` shows vector counts, sample chunks and Supabase links, for the admin only.

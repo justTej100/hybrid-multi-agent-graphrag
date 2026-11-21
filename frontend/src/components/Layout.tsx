@@ -1,10 +1,9 @@
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink } from 'react-router-dom';
 import { MeProvider, useMe, useMeLoaded } from '../me';
 
 function NavBar() {
   const me = useMe();
   const loaded = useMeLoaded();
-  const path = useLocation().pathname;
   const link = ({ isActive }: { isActive: boolean }) => (isActive ? 'active' : '');
 
   return (
@@ -18,24 +17,8 @@ function NavBar() {
           Graph
         </NavLink>
         {me && (
-          <>
-            <NavLink to="/study" className={path === '/study' ? 'active' : ''}>
-              Study
-            </NavLink>
-            <NavLink to="/library" className={link}>
-              Library
-            </NavLink>
-            <NavLink to="/quiz" className={link}>
-              Quiz
-            </NavLink>
-            <NavLink to="/flashcards" className={link}>
-              Flashcards
-            </NavLink>
-          </>
-        )}
-        {me?.is_admin && (
-          <NavLink to="/admin" className={link}>
-            Database
+          <NavLink to="/tutor" className={link}>
+            Tutor
           </NavLink>
         )}
         {me && (

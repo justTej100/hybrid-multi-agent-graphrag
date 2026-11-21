@@ -11,11 +11,11 @@ import {
   subscribeFlashcards,
   unsubscribeFlashcards,
   uploadDocument,
-} from '../api';
-import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
-import PdfViewer from '../components/PdfViewer';
-import { useMe } from '../me';
-import type { Document, FlashcardOffer } from '../types';
+} from '../../api';
+import ConfirmDeleteModal from '../ConfirmDeleteModal';
+import PdfViewer from '../PdfViewer';
+import { useMe } from '../../me';
+import type { Document, FlashcardOffer } from '../../types';
 
 function StatusBadge({ status }: { status: string }) {
   const cls =
@@ -25,7 +25,7 @@ function StatusBadge({ status }: { status: string }) {
 
 type DeleteTarget = { ids: string[]; titles: string[]; label: string };
 
-export default function LibraryPage() {
+export default function BookManager() {
   const me = useMe();
   const isAdmin = Boolean(me?.is_admin);
   const [docs, setDocs] = useState<Document[]>([]);
@@ -245,9 +245,11 @@ export default function LibraryPage() {
         onConfirm={confirmDelete}
       />
 
-      <h1 className="page-title">Library</h1>
+      <h2 className="section-title">{isAdmin ? 'Manage books' : 'Books'}</h2>
       <p className="page-sub">
-        {isAdmin ? 'Upload PDFs · embeddings build automatically' : 'Browse textbooks and open Study to chat (guest rate limits apply)'}
+        {isAdmin
+          ? 'Upload a PDF to embed it and add its concepts to the graph. Deleting a book removes its pages, vectors and graph entries.'
+          : 'Study a book with the tutor, preview the PDFs the admin has shared, or sign up for flashcards by email.'}
       </p>
 
       {isAdmin && (
@@ -307,7 +309,7 @@ export default function LibraryPage() {
       )}
 
       <div style={{ marginTop: isAdmin ? '1.5rem' : 0 }}>
-        <p className="section-label">Your textbooks</p>
+        <p className="section-label">Books</p>
         <div className="toolbar">
           <input
             placeholder="Search by title or description"
@@ -331,9 +333,6 @@ export default function LibraryPage() {
               </button>
             </>
           )}
-          <Link to="/" className="btn btn-primary">
-            Search
-          </Link>
         </div>
 
         {loading && <p className="loading">Loading…</p>}
@@ -356,7 +355,7 @@ export default function LibraryPage() {
             </div>
             <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
               {doc.status === 'ready' && (
-                <Link to={`/study?document=${doc.id}`} className="btn btn-ghost">
+                <Link to={`/tutor?document=${doc.id}`} className="btn btn-ghost">
                   Study
                 </Link>
               )}
@@ -408,7 +407,7 @@ export default function LibraryPage() {
           <p className="section-label">Flashcard signup</p>
           <p className="page-sub" style={{ marginBottom: '0.75rem' }}>
             {isAdmin
-              ? 'Guests can subscribe to these textbooks. Generate flashcards in Study (one textbook) and send to subscribers.'
+              ? 'Guests can subscribe to these textbooks. Generate flashcards in the Tutor (Flashcards tab) and send them to subscribers.'
               : 'Subscribe to get flashcards by email when the admin sends a deck for that textbook. Unsubscribe anytime.'}
           </p>
           {offers.map((offer) => (

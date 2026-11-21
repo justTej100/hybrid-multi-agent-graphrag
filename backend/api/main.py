@@ -65,28 +65,18 @@ async def spa_login() -> FileResponse:
     return _spa_index()
 
 
+@app.get('/tutor')
+async def spa_tutor() -> FileResponse:
+    return _spa_index()
+
+
+# Older addresses. The React app redirects them to the matching Tutor tab or to Home.
 @app.get('/study')
-async def spa_study() -> FileResponse:
-    return _spa_index()
-
-
-@app.get('/admin')
-async def spa_admin() -> FileResponse:
-    return _spa_index()
-
-
-@app.get('/library')
-async def spa_library() -> FileResponse:
-    return _spa_index()
-
-
 @app.get('/quiz')
-async def spa_quiz() -> FileResponse:
-    return _spa_index()
-
-
 @app.get('/flashcards')
-async def spa_flashcards() -> FileResponse:
+@app.get('/library')
+@app.get('/admin')
+async def spa_old_pages() -> FileResponse:
     return _spa_index()
 
 

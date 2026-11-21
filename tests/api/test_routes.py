@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from fakes import make_pdf
@@ -601,3 +602,11 @@ def test_guests_still_list_every_book_and_can_study_from_unshared_ones(admin_and
     assert reply.status_code == 200, reply.text
     assert reply.json()['sources'], 'guests still get cited excerpts from an unshared book'
 
+
+@pytest.mark.parametrize('path', ['/tutor', '/study', '/quiz', '/flashcards', '/library', '/admin'])
+def test_page_addresses_load_the_app(client: TestClient, path: str) -> None:
+    """The Tutor page and the older addresses it replaced all load the React app, which then
+    routes or redirects. None of them is a 404, so old bookmarks keep working."""
+    response = client.get(path, headers={'Accept': 'text/html'})
+    assert response.status_code != 404
+    assert response.headers['content-type'].startswith('text/html') or response.status_code == 503

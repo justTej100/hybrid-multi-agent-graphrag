@@ -182,7 +182,7 @@ export default function GraphPage() {
             )}
 
             {me ? (
-              <Link className="btn btn-primary concept-study" to={`/study?q=${encodeURIComponent(`Teach me ${concept.name}`)}`}>
+              <Link className="btn btn-primary concept-study" to={`/tutor?q=${encodeURIComponent(`Teach me ${concept.name}`)}`}>
                 Study this concept
               </Link>
             ) : (

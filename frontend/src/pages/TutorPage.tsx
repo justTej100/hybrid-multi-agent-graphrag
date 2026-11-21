@@ -1,0 +1,54 @@
+import { useSearchParams } from 'react-router-dom';
+import FlashcardsTab from '../components/tutor/FlashcardsTab';
+import LearnTab from '../components/tutor/LearnTab';
+import QuizTab from '../components/tutor/QuizTab';
+
+const TABS = [
+  { id: 'learn', label: 'Learn', hint: 'The tutor asks and hints instead of handing you the answer' },
+  { id: 'quiz', label: 'Quiz', hint: 'Multiple-choice questions written from the books' },
+  { id: 'flashcards', label: 'Flashcards', hint: 'Cards to flip, with the page behind each one' },
+] as const;
+
+type TabId = (typeof TABS)[number]['id'];
+
+function isTab(value: string | null): value is TabId {
+  return TABS.some((tab) => tab.id === value);
+}
+
+/** The tutor: one page with a tab for each way of studying. The tab is kept in the URL. */
+export default function TutorPage() {
+  const [params, setParams] = useSearchParams();
+  const requested = params.get('tab');
+  const tab: TabId = isTab(requested) ? requested : 'learn';
+  const current = TABS.find((item) => item.id === tab)!;
+
+  function choose(id: TabId) {
+    // Changing tab drops the one-off ?q= and ?document= so the Learn tab does not ask again.
+    setParams(id === 'learn' ? {} : { tab: id });
+  }
+
+  return (
+    <div className="tutor-page">
+      <div className="tutor-tabs" role="tablist" aria-label="Study mode">
+        {TABS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={item.id === tab}
+            className={item.id === tab ? 'tutor-tab active' : 'tutor-tab'}
+            onClick={() => choose(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+        <span className="tutor-tab-hint">{current.hint}</span>
+      </div>
+      <div role="tabpanel">
+        {tab === 'learn' && <LearnTab />}
+        {tab === 'quiz' && <QuizTab />}
+        {tab === 'flashcards' && <FlashcardsTab />}
+      </div>
+    </div>
+  );
+}
