@@ -10,6 +10,7 @@
 
 A study app built on a set of textbooks. Ingestion maps every concept the books mention into a knowledge graph tied to the pages it appears on, and a team of agents tutors you through that material Socratically: it asks and hints instead of handing over answers, quizzes you, and cites the page behind every claim. Anyone can explore the graph. Signed-in users get the tutor.
 
+Design notes live in [docs](docs/README.md): [UI design](docs/ui-design.md), [design decisions](docs/design-decisions.md) and [hosting](docs/hosting.md).
 
 ---
 
@@ -89,7 +90,7 @@ The graph now lives in Postgres (Supabase) next to the documents: `kg_entities`,
 
 The next steps, in order:
 
-1. **Deploy for free:** Render (API), Vercel or another static host (frontend), Supabase (Postgres, vectors, graph and PDFs), with a scheduled ping so neither sleeps. Run ingestion from a laptop, not on Render's 512 MB instance. Lower embeddings to 768 dimensions before uploading all six books.
+1. **Deploy for free:** Render (API), Cloudflare Workers static assets (frontend), Supabase (Postgres, vectors, graph and PDFs), with a scheduled ping so neither sleeps. Run ingestion from a laptop, not on Render's 512 MB instance. Lower embeddings to 768 dimensions before uploading all six books.
 2. **Mastery on the graph:** every tutor exchange updates a per-concept mastery score, and the graph is coloured by it.
 3. **Spaced review, teach-back and a daily plan:** a scheduler picks the concepts that are due, the tutor writes questions on them, and a teach-back mode marks your own explanations against the book. See [Research and sources](#research-and-sources) for why.
 4. A lightweight classifier to route a query to the right book(s) before retrieval runs.
@@ -113,6 +114,7 @@ The next steps, in order:
 │   └── requirements.txt
 ├── frontend/                    React + Vite UI: Home (books, admin tools), Graph, Tutor (Learn, Quiz, Flashcards)
 ├── tests/                       unit, API and Docker integration tests
+├── docs/                        UI design, design decisions, hosting plan
 ├── docker-compose.test.yml      Postgres + pgvector for the integration tests
 └── Makefile
 ```
@@ -404,7 +406,7 @@ React pages: public `/` (Home, with book tools when signed in) and `/graph`; sig
 
 ## Deploy (Render / Railway)
 
-One web service:
+The planned setup puts the frontend on Cloudflare; see [docs/hosting.md](docs/hosting.md). The simplest deploy is one web service:
 
 **Build:**
 ```bash
@@ -423,17 +425,7 @@ After deploy, **re-upload textbooks** if you are moving from an older schema or 
 
 ### Free hosting plan
 
-The target stack, chosen to run at no cost:
-
-| Piece | Where | Why, and the catch |
-|---|---|---|
-| API | Render free web service | Deploys from GitHub. Sleeps after 15 minutes idle and takes 30–60 s to wake; 750 free hours a month covers one service running all month. |
-| Frontend | Vercel, Netlify or Cloudflare Pages | Free CDN, stays fast while the API is asleep. Needs CORS set for the frontend's domain. |
-| Database, vectors, graph, PDFs | Supabase free | 500 MB database, 1 GB file storage. Pauses after a week without activity. |
-| Keep-alive | A scheduled GitHub Action | Pings the API every ~14 minutes so neither Render nor Supabase sleeps. Check Render's terms. |
-| Book ingestion | Your laptop | Long PDF and graph-extraction jobs do not fit in Render's 512 MB instance, and die when it sleeps. |
-
-Neo4j AuraDB Free was ruled out: it caps the graph at 50,000 nodes, pauses after three days idle, and can delete a database that stays paused. Keeping the graph in Supabase means one database to run. Redis was left out for now: tutor conversations rarely repeat, so caching answers would seldom hit, and Postgres can cache the graph snapshot.
+The target is Cloudflare Workers (static assets plus a small proxy Worker) for the frontend, Render's free tier for the API and Supabase for the database, graph and PDFs, with a keep-alive ping and books ingested from a laptop. [docs/hosting.md](docs/hosting.md) has the full plan: why this split, the free-tier limits, the proxy Worker that keeps the site on one origin, setup steps, a capacity estimate and a pre-launch checklist.
 
 ---
 
