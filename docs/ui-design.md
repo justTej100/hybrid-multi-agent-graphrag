@@ -2,6 +2,8 @@
 
 How the Argus website looks and behaves, as built. The code is in `frontend/src`. Change this file when a page's layout or behaviour changes.
 
+To see the pages rather than read about them, open the [UI demo](ui/index.html) from disk, or look at the [screenshots](ui/README.md#screenshots).
+
 ## Goals
 
 1. **The graph comes first.** Anyone can open the site and explore the knowledge graph without an account. That is the part that shows what Argus knows.

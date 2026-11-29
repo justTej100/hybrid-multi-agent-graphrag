@@ -26,4 +26,6 @@ There are three screens: Home and Graph, which anyone can open, and Tutor, which
 
 `styles` is the single stylesheet. See that readme.
 
+`demo` is only for the UI demo in `docs/ui`: a fake backend, sample data and a stand-in PDF viewer. The app itself never imports it. See [docs/ui](../../docs/ui/README.md).
+
 A question on the home screen opens `/tutor` with it in the query string. The Learn tab calls `POST /chat`, and the response sources open `PdfViewer`. Quiz and Flashcards call the same chat route with a different mode and read `structured` questions or items. Graph reads the public graph routes and draws the concepts with `GraphCanvas`.

@@ -10,7 +10,7 @@
 
 A study app built on a set of textbooks. Ingestion maps every concept the books mention into a knowledge graph tied to the pages it appears on, and a team of agents tutors you through that material Socratically: it asks and hints instead of handing over answers, quizzes you, and cites the page behind every claim. Anyone can explore the graph. Signed-in users get the tutor.
 
-Design notes live in [docs](docs/README.md): [UI design](docs/ui-design.md), [design decisions](docs/design-decisions.md) and [hosting](docs/hosting.md).
+Design notes live in [docs](docs/README.md): [UI design](docs/ui-design.md), [design decisions](docs/design-decisions.md) and [hosting](docs/hosting.md). To see the UI without running anything, open [docs/ui/index.html](docs/ui/index.html) from disk (the real frontend on sample data) or look at the [screenshots](docs/ui/README.md#screenshots).
 
 ---
 
@@ -114,7 +114,7 @@ The next steps, in order:
 │   └── requirements.txt
 ├── frontend/                    React + Vite UI: Home (books, admin tools), Graph, Tutor (Learn, Quiz, Flashcards)
 ├── tests/                       unit, API and Docker integration tests
-├── docs/                        UI design, design decisions, hosting plan
+├── docs/                        UI design, design decisions, hosting plan, UI demo (docs/ui)
 ├── docker-compose.test.yml      Postgres + pgvector for the integration tests
 └── Makefile
 ```

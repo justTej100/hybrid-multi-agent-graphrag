@@ -6,6 +6,8 @@ This is the Argus website. React 19 and Vite draw the screens. React Router swit
 
 `npm run build` typechecks with TypeScript and writes the site to `dist`. The API serves that folder in production and when you use `make app`.
 
+`npm run build:demo` builds the UI demo, `docs/ui/index.html`: the same app on sample data, in one file that opens from disk. `demo.html` is its entry page and `vite.demo.config.ts` its build. See [docs/ui](../docs/ui/README.md).
+
 ## Files
 
 `package.json` names the scripts and the runtime libraries. `package-lock.json` pins the installed versions.
