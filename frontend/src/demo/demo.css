@@ -1,0 +1,93 @@
+/* Only in the UI demo (docs/ui): the control bar and the stand-in PDF page. */
+
+body {
+  padding-bottom: 3.5rem;
+}
+
+.demo-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  padding: 0.55rem 1rem;
+  background: #1a1405;
+  border-top: 1px solid #a16207;
+  color: #fde68a;
+  font-size: 0.8rem;
+}
+
+.demo-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.demo-chip {
+  padding: 0.2rem 0.55rem;
+  border: 1px solid #a16207;
+  border-radius: 999px;
+  background: transparent;
+  color: #fde68a;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.demo-chip:hover {
+  background: rgba(250, 204, 21, 0.12);
+}
+
+.demo-chip.active {
+  background: #facc15;
+  color: #1a1405;
+}
+
+.demo-tip {
+  color: #d6b45a;
+}
+
+.demo-page {
+  margin: 0.5rem auto;
+  max-width: 560px;
+  min-height: 520px;
+  padding: 1.5rem 1.75rem;
+  background: #f8f7f2;
+  color: #1f2328;
+  border-radius: 4px;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+.demo-page-head {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 0.5rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid #d0d0c8;
+  font-size: 0.8rem;
+  color: #5b6068;
+}
+
+.demo-page-text {
+  margin: 0 0 1rem;
+  line-height: 1.6;
+}
+
+.demo-page-line {
+  height: 0.6rem;
+  margin: 0.6rem 0;
+  border-radius: 3px;
+  background: #e3e2db;
+}
+
+.demo-page-note {
+  margin-top: 1.5rem;
+  font-family: var(--font);
+  font-size: 0.75rem;
+  color: #6b6f76;
+}
