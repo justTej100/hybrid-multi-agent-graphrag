@@ -1,0 +1,54 @@
+# UI demo and screenshots
+
+[`index.html`](index.html) is the real Argus frontend, packed into one file and run on made-up sample data. Open it from disk to click through every screen. You don't need the backend, a database or an API key.
+
+## Opening it
+
+Download or clone the repo and open `docs/ui/index.html` in a browser (double-click it, or drag it into a tab). GitHub shows the file as source code, so it has to be opened locally.
+
+A yellow bar along the bottom controls the demo:
+
+- **View as** switches between the three kinds of user: a visitor who has not signed in, a guest (Google sign-in, rate limited) and the admin. The page reloads as that user. *Sign in with Google* and *Logout* switch the role too.
+- **Screens** jumps to Home, Graph, each Tutor tab and the sign-in page.
+
+Type any question or topic: the tutor, quiz and flashcard answers are canned. Uploads, deletes and sharing changes last until you reload. Add `?shot` to the address (`index.html?shot#/graph`) to hide the bar.
+
+The sample books are invented and are not real PDFs. Where the app shows a PDF page, the demo draws a plain stand-in page with the book's title, the page number and a line of sample text.
+
+## Screenshots
+
+Taken from the demo at 1440 × 900.
+
+| Screen | As | |
+|---|---|---|
+| Home | Visitor | [![Home, signed out](screenshots/01-home-visitor.png)](screenshots/01-home-visitor.png) |
+| Home | Guest | [![Home, guest](screenshots/02-home-guest.png)](screenshots/02-home-guest.png) |
+| Home with book manager and database panel | Admin | [![Home, admin](screenshots/03-home-admin.png)](screenshots/03-home-admin.png) |
+| Graph | Visitor | [![Graph](screenshots/04-graph.png)](screenshots/04-graph.png) |
+| Graph with a concept open | Guest | [![Graph, concept selected](screenshots/05-graph-concept.png)](screenshots/05-graph-concept.png) |
+| Sign in | Visitor | [![Sign in](screenshots/06-login.png)](screenshots/06-login.png) |
+| Tutor: Learn, resuming the last session | Admin | [![Tutor, Learn tab](screenshots/07-tutor-learn.png)](screenshots/07-tutor-learn.png) |
+| Tutor: Quiz, one right and one wrong answer | Guest | [![Tutor, Quiz tab](screenshots/08-tutor-quiz.png)](screenshots/08-tutor-quiz.png) |
+| Tutor: Flashcards, second card flipped | Guest | [![Tutor, Flashcards tab](screenshots/09-tutor-flashcards.png)](screenshots/09-tutor-flashcards.png) |
+
+## How it is built
+
+The demo uses the app's own `App`, pages, components and stylesheet. Only three things differ, all in `frontend/src/demo`:
+
+| File | What it does |
+|---|---|
+| `main.tsx` | Starts the app with a hash router (so it works from `file://`), installs the fake backend and draws the demo bar |
+| `mockApi.ts` | Replaces `fetch` and answers each API path the way FastAPI would, by role: `/me` returns 401 for a visitor, admin routes return 403 for a guest |
+| `sampleData.ts` | The sample books, a 22-concept graph about photosynthesis and respiration, and the canned tutor, quiz and flashcard answers |
+| `DemoPdfViewer.tsx` | Stands in for `PdfViewer`, swapped in at build time |
+
+`frontend/vite.demo.config.ts` builds it and puts the script and styles inside the HTML: browsers refuse to load module scripts from a `file://` address.
+
+Rebuild it after a UI change, then retake the screenshots if a screen looks different:
+
+```
+cd frontend
+npm run build:demo
+```
+
+The only thing loaded from the internet is the IBM Plex Sans font. Offline, the page falls back to the system font.
