@@ -60,11 +60,6 @@ async def spa_home() -> FileResponse:
     return _spa_index()
 
 
-@app.get('/login')
-async def spa_login() -> FileResponse:
-    return _spa_index()
-
-
 @app.get('/tutor')
 async def spa_tutor() -> FileResponse:
     return _spa_index()
@@ -75,7 +70,9 @@ async def spa_admin() -> FileResponse:
     return _spa_index()
 
 
-# Older addresses. The React app redirects them to the matching Tutor tab or to Home.
+# Older addresses. The React app redirects them to the matching Tutor tab or to Home,
+# where sign-in now lives (/login keeps ?error= from a failed Google sign-in).
+@app.get('/login')
 @app.get('/study')
 @app.get('/quiz')
 @app.get('/flashcards')

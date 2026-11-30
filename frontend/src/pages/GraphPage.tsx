@@ -114,7 +114,7 @@ export default function GraphPage() {
             <p className="empty">Click a concept to see what it is, where the books discuss it, and what it connects to.</p>
             {!me && (
               <p className="graph-cta">
-                <Link to="/login">Sign in</Link> to study these concepts with the Socratic tutor.
+                <a href="/auth/google">Sign in</a> to study these concepts with the Socratic tutor.
               </p>
             )}
           </div>
@@ -187,7 +187,7 @@ export default function GraphPage() {
               </Link>
             ) : (
               <p className="graph-cta">
-                <Link to="/login">Sign in</Link> to be quizzed on {concept.name}.
+                <a href="/auth/google">Sign in</a> to be quizzed on {concept.name}.
               </p>
             )}
           </div>

@@ -32,11 +32,7 @@ function NavBar() {
           </span>
         )}
         {me && <a href="/logout">Logout</a>}
-        {loaded && !me && (
-          <NavLink to="/login" className={link}>
-            Sign in
-          </NavLink>
-        )}
+        {loaded && !me && <a href="/auth/google">Sign in</a>}
       </div>
     </nav>
   );

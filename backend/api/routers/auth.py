@@ -184,15 +184,15 @@ async def auth_google_callback(request: Request):
         return response
     except HTTPException as exc:
         if exc.status_code == 400:
-            return RedirectResponse(url='/login?error=oauth_failed', status_code=302)
+            return RedirectResponse(url='/?error=oauth_failed', status_code=302)
         raise
     except Exception:
-        return RedirectResponse(url='/login?error=oauth_failed', status_code=302)
+        return RedirectResponse(url='/?error=oauth_failed', status_code=302)
 
 
 @router.get('/logout')
 def logout() -> RedirectResponse:
-    response = RedirectResponse(url='/login', status_code=302)
+    response = RedirectResponse(url='/', status_code=302)
     clear_session_cookie(response)
     return response
 

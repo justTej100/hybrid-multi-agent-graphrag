@@ -22,7 +22,8 @@ export default function ProtectedRoute({ children }: Props) {
     return <div className="main loading">Checking session…</div>;
   }
   if (status === 'denied') {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    // Home has the sign-in.
+    return <Navigate to="/" replace state={{ from: location.pathname }} />;
   }
   return <>{children}</>;
 }

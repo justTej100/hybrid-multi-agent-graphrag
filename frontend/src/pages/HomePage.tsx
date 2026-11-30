@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getGraph, listDocuments } from '../api';
 import BookManager from '../components/admin/BookManager';
+import SignInCard from '../components/SignInCard';
 import type { Document } from '../types';
 import { useMe, useMeLoaded } from '../me';
 
@@ -70,12 +71,9 @@ export default function HomePage() {
             Open the tutor
           </Link>
         )}
-        {loaded && !me && (
-          <Link to="/login" className="btn">
-            Sign in to use the tutor
-          </Link>
-        )}
       </div>
+
+      {loaded && !me && <SignInCard />}
 
       {loaded && !me && books && books.length > 0 && (
         <ul className="home-books">

@@ -59,6 +59,7 @@ def test_logout_clears_session(authenticated_client: TestClient) -> None:
     assert authenticated_client.post('/chat', json=chat).status_code == 200
     logout = authenticated_client.get('/logout', follow_redirects=False)
     assert logout.status_code == 302
+    assert logout.headers['location'] == '/'  # sign-in is on Home; there is no login page
     assert 'Max-Age=0' in logout.headers.get('set-cookie', '')
     authenticated_client.cookies.clear()
     assert authenticated_client.post('/chat', json=chat).status_code == 401
@@ -603,10 +604,19 @@ def test_guests_still_list_every_book_and_can_study_from_unshared_ones(admin_and
     assert reply.json()['sources'], 'guests still get cited excerpts from an unshared book'
 
 
-@pytest.mark.parametrize('path', ['/tutor', '/study', '/quiz', '/flashcards', '/library', '/admin'])
+def test_failed_google_sign_in_returns_home_with_an_error(client: TestClient) -> None:
+    """A callback Google did not start (no OAuth state) fails, and the person lands on Home,
+    which shows the sign-in card with the error."""
+    response = client.get('/auth/google/callback', follow_redirects=False)
+    assert response.status_code == 302
+    assert response.headers['location'] == '/?error=oauth_failed'
+
+
+@pytest.mark.parametrize('path', ['/tutor', '/admin', '/login', '/study', '/quiz', '/flashcards', '/library'])
 def test_page_addresses_load_the_app(client: TestClient, path: str) -> None:
-    """The Tutor page and the older addresses it replaced all load the React app, which then
-    routes or redirects. None of them is a 404, so old bookmarks keep working."""
+    """The Tutor and Admin pages and the older addresses (the login page, the study screens)
+    all load the React app, which then routes or redirects. None of them is a 404, so old
+    bookmarks keep working."""
     response = client.get(path, headers={'Accept': 'text/html'})
     assert response.status_code != 404
     assert response.headers['content-type'].startswith('text/html') or response.status_code == 503
