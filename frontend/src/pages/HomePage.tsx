@@ -2,7 +2,6 @@ import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getGraph, listDocuments } from '../api';
 import BookManager from '../components/admin/BookManager';
-import DatabasePanel from '../components/admin/DatabasePanel';
 import type { Document } from '../types';
 import { useMe, useMeLoaded } from '../me';
 
@@ -90,13 +89,12 @@ export default function HomePage() {
       )}
 
       {me && (
-        <section className="home-admin" aria-label={me.is_admin ? 'Admin' : 'Books'}>
+        <section className="home-books-panel" aria-label="Books">
           <BookManager />
           {me.is_admin && (
-            <details className="home-admin-db">
-              <summary>Database</summary>
-              <DatabasePanel />
-            </details>
+            <p className="home-admin-link">
+              Upload, share or delete books on the <Link to="/admin">Admin</Link> page.
+            </p>
           )}
         </section>
       )}

@@ -25,9 +25,15 @@ function StatusBadge({ status }: { status: string }) {
 
 type DeleteTarget = { ids: string[]; titles: string[]; label: string };
 
-export default function BookManager() {
+type Props = {
+  /** Show the admin's controls: upload, delete, PDF sharing and flashcard signup. Only takes effect for an admin. */
+  manage?: boolean;
+};
+
+export default function BookManager({ manage = false }: Props) {
   const me = useMe();
   const isAdmin = Boolean(me?.is_admin);
+  const managing = manage && isAdmin;
   const [docs, setDocs] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchFilter, setSearchFilter] = useState('');
@@ -245,14 +251,14 @@ export default function BookManager() {
         onConfirm={confirmDelete}
       />
 
-      <h2 className="section-title">{isAdmin ? 'Manage books' : 'Books'}</h2>
+      <h2 className="section-title">{managing ? 'Manage books' : 'Books'}</h2>
       <p className="page-sub">
-        {isAdmin
+        {managing
           ? 'Upload a PDF to embed it and add its concepts to the graph. Deleting a book removes its pages, vectors and graph entries.'
-          : 'Study a book with the tutor, preview the PDFs the admin has shared, or sign up for flashcards by email.'}
+          : 'Study a book with the tutor, preview the PDFs you can open, or sign up for flashcards by email.'}
       </p>
 
-      {isAdmin && (
+      {managing && (
       <div className="upload-compact panel">
         <p className="section-label">Upload</p>
         <div className="upload-row">
@@ -302,13 +308,13 @@ export default function BookManager() {
       </div>
       )}
 
-      {!isAdmin && previewDocId && (
+      {!managing && previewDocId && (
         <div className="panel" style={{ marginBottom: '1rem' }}>
           <PdfViewer documentId={previewDocId} page={previewPage} onPageChange={setPreviewPage} />
         </div>
       )}
 
-      <div style={{ marginTop: isAdmin ? '1.5rem' : 0 }}>
+      <div style={{ marginTop: managing ? '1.5rem' : 0 }}>
         <p className="section-label">Books</p>
         <div className="toolbar">
           <input
@@ -320,7 +326,7 @@ export default function BookManager() {
           <button type="button" className="btn btn-ghost" onClick={refresh}>
             Refresh
           </button>
-          {isAdmin && (
+          {managing && (
             <>
               <button type="button" className="btn btn-ghost" onClick={() => setSelected(new Set(docs.map((d) => d.id)))}>
                 Select all
@@ -340,7 +346,7 @@ export default function BookManager() {
         {filteredDocs.map((doc) => (
           <div key={doc.id} className="doc-row">
             <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start' }}>
-              {isAdmin && (
+              {managing && (
                 <input type="checkbox" checked={selected.has(doc.id)} onChange={() => toggle(doc.id)} />
               )}
               <div>
@@ -372,7 +378,7 @@ export default function BookManager() {
                 Preview
               </button>
               )}
-              {isAdmin && (
+              {managing && (
                 <button
                   type="button"
                   className="btn btn-ghost"
@@ -382,7 +388,7 @@ export default function BookManager() {
                   {doc.shared ? 'Stop sharing PDF' : 'Share PDF'}
                 </button>
               )}
-              {isAdmin && doc.status === 'ready' && (
+              {managing && doc.status === 'ready' && (
                 <button
                   type="button"
                   className="btn btn-ghost"
@@ -392,7 +398,7 @@ export default function BookManager() {
                   {doc.flashcards_open ? 'Close flashcard signup' : 'Open flashcard signup'}
                 </button>
               )}
-              {isAdmin && (
+              {managing && (
                 <button type="button" className="btn btn-danger" disabled={deleting} onClick={() => openSingleDelete(doc)}>
                   Delete
                 </button>
@@ -406,7 +412,7 @@ export default function BookManager() {
         <div style={{ marginTop: '1.5rem' }}>
           <p className="section-label">Flashcard signup</p>
           <p className="page-sub" style={{ marginBottom: '0.75rem' }}>
-            {isAdmin
+            {managing
               ? 'Guests can subscribe to these textbooks. Generate flashcards in the Tutor (Flashcards tab) and send them to subscribers.'
               : 'Subscribe to get flashcards by email when the admin sends a deck for that textbook. Unsubscribe anytime.'}
           </p>

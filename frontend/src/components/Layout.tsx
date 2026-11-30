@@ -21,6 +21,11 @@ function NavBar() {
             Tutor
           </NavLink>
         )}
+        {me?.is_admin && (
+          <NavLink to="/admin" className={link}>
+            Admin
+          </NavLink>
+        )}
         {me && (
           <span className="nav-user" title={me.email}>
             {me.is_admin ? me.email : 'Guest (rate limited)'}

@@ -4,6 +4,7 @@ import Layout from './components/Layout';
 import ProtectedRoute from './components/ProtectedRoute';
 import GraphPage from './pages/GraphPage';
 import HomePage from './pages/HomePage';
+import AdminPage from './pages/AdminPage';
 import LoginPage from './pages/LoginPage';
 import TutorPage from './pages/TutorPage';
 
@@ -35,6 +36,7 @@ export default function App() {
       <Route path="/" element={publicScreen(<HomePage />)} />
       <Route path="/graph" element={publicScreen(<GraphPage />)} />
       <Route path="/tutor" element={screen(<TutorPage />)} />
+      <Route path="/admin" element={screen(<AdminPage />)} />
       <Route path="/study" element={<ToTutor />} />
       <Route path="/quiz" element={<ToTutor tab="quiz" />} />
       <Route path="/flashcards" element={<ToTutor tab="flashcards" />} />
