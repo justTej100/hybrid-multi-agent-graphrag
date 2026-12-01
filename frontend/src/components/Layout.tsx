@@ -8,7 +8,6 @@ function NavBar() {
 
   return (
     <nav className="nav">
-      <span className="nav-brand">ARGUS</span>
       <div className="nav-links">
         <NavLink to="/" end className={link}>
           Home
@@ -26,6 +25,8 @@ function NavBar() {
             Admin
           </NavLink>
         )}
+      </div>
+      <div className="nav-account">
         {me && (
           <span className="nav-user" title={me.email}>
             {me.is_admin ? me.email : 'Guest (rate limited)'}
