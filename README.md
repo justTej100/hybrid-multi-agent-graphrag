@@ -30,13 +30,13 @@ Citations are **page-level**: `[pN]`, or `[bK pN]` when excerpts come from sever
 
 | | Visitor (no login) | Signed in with Google | Admin (`ADMIN_EMAIL`) |
 |---|---|---|---|
-| Home page and book list | ✓ | ✓ | ✓ |
+| Home page, sign-in and book list | ✓ | ✓ | ✓ |
 | Knowledge graph and concept excerpts | ✓ | ✓ | ✓ |
 | Tutor page: Learn (Socratic tutor), Quiz, Flashcards | | ✓ (Gemini, rate-limited) | ✓ (Gemini or DeepSeek) |
 | Open a book's PDF | | shared books only | ✓ |
-| Upload or delete books, share PDFs, database view (on Home) | | | ✓ |
+| Admin page: upload or delete books, share PDFs, database view | | | ✓ |
 
-There are three pages: **Home**, **Graph** and **Tutor**.
+There are three pages: **Home** (where a visitor also signs in), **Graph** and **Tutor**, plus an **Admin** page that only the admin sees.
 
 ### Knowledge graph viewer
 
@@ -112,7 +112,7 @@ The next steps, in order:
 │   ├── retrieval.py             vector / graph / hybrid retrieval, shared by chat and the benchmark
 │   ├── citations.py, jobs.py, storage.py, config.py, llm_policy.py, mail/
 │   └── requirements.txt
-├── frontend/                    React + Vite UI: Home (books, admin tools), Graph, Tutor (Learn, Quiz, Flashcards)
+├── frontend/                    React + Vite UI: Home (sign-in, books), Graph, Tutor (Learn, Quiz, Flashcards), Admin
 ├── tests/                       unit, API and Docker integration tests
 ├── docs/                        UI design, design decisions, hosting plan, UI demo (docs/ui)
 ├── docker-compose.test.yml      Postgres + pgvector for the integration tests
@@ -166,7 +166,7 @@ make install          # Python venv + pip
 make app              # builds React + starts http://localhost:8000
 ```
 
-Open http://localhost:8000 → **Sign in with Google** with the address in `ADMIN_EMAIL` → upload a PDF under **Manage books** on Home → wait for status **ready** → ask a question or open **Tutor**.
+Open http://localhost:8000 → **Sign in with Google** with the address in `ADMIN_EMAIL` → upload a PDF under **Manage books** on the **Admin** page → wait for status **ready** → ask a question or open **Tutor**.
 
 Windows, from the repo root, if you do not have `make`:
 
@@ -400,7 +400,7 @@ The first job lists the changed files with `dorny/paths-filter` and writes a tab
 | GET | `/admin/stats` | Admin | Document + vector counts |
 | GET | `/admin/documents/{id}/chunks` | Admin | Sample chunks |
 
-React pages: public `/` (Home, with book tools when signed in) and `/graph`; signed in `/tutor` (`?tab=learn|quiz|flashcards`); `/login`. `/study`, `/quiz` and `/flashcards` redirect to the Tutor.
+React pages: public `/` (Home, with the sign-in card for visitors and the book list when signed in) and `/graph`; signed in `/tutor` (`?tab=learn|quiz|flashcards`); admin only `/admin`. `/study`, `/quiz` and `/flashcards` redirect to the Tutor, and `/login` to Home.
 
 ---
 

@@ -44,7 +44,7 @@ const SCREENS = [
   { to: '/tutor', label: 'Tutor: Learn' },
   { to: '/tutor?tab=quiz', label: 'Quiz' },
   { to: '/tutor?tab=flashcards', label: 'Flashcards' },
-  { to: '/login', label: 'Sign in' },
+  { to: '/admin', label: 'Admin' },
 ];
 
 function DemoBar() {

@@ -121,9 +121,9 @@ Then in the Cloudflare dashboard, create a Worker from the GitHub repository (Wo
 
 How requests flow:
 
-- **Pages** (`/`, `/graph`, `/tutor`, `/login`) and **files** (`/assets/*`) never run the Worker. A path with no file gets `index.html`, and React Router takes it from there. These requests are free and unmetered.
+- **Pages** (`/`, `/graph`, `/tutor`, `/admin`) and **files** (`/assets/*`) never run the Worker. A path with no file gets `index.html`, and React Router takes it from there. These requests are free and unmetered.
 - **API calls** match `run_worker_first` and run the Worker, which sends them to Render with the same method, headers (cookie included) and body. `/graph`, `/flashcards` and `/admin` on their own are pages, so only their sub-paths (`/graph/data`, `/flashcards/offers`) are API calls. Cloudflare's docs do not say whether `/graph/*` also matches `/graph`, so the Worker checks the path again and hands anything that is not an API call back to the static build.
-- **Redirects** from the backend, such as the jump to Google's sign-in page, go back to the browser (`redirect: 'manual'`), and their `Set-Cookie` headers come with them. The backend's own redirects are relative (`/`, `/login`), so they stay on the Cloudflare address.
+- **Redirects** from the backend, such as the jump to Google's sign-in page, go back to the browser (`redirect: 'manual'`), and their `Set-Cookie` headers come with them. The backend's own redirects are relative (`/`, `/?error=oauth_failed`), so they stay on the Cloudflare address.
 
 The Worker has been checked in Node against a fake backend (pages served statically, query strings, cookies, POST bodies, the Google redirect, lookalike paths such as `/graphs` left alone), but not yet on Cloudflare itself.
 
@@ -140,7 +140,7 @@ An external pinger such as UptimeRobot or cron-job.org is the most reliable opti
 Render's 512 MB instance cannot hold a large PDF, its embeddings and the extraction calls at once, and a running ingestion dies when the instance restarts or sleeps. So upload books locally:
 
 1. In your local `.env`, point `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` and `STORAGE_BACKEND=supabase` at the production project, and set `GEMINI_API_KEY` and `DEEPSEEK_API_KEY`.
-2. Run `make app`, sign in as the admin, and upload each book under **Manage books** on Home. Wait for **READY**.
+2. Run `make app`, sign in as the admin, and upload each book under **Manage books** on the Admin page. Wait for **READY**.
 3. The live site sees the new book, its vectors and its graph straight away, since they share the database.
 
 A command-line ingestion script would make this one command. It is on the roadmap.

@@ -9,7 +9,7 @@ Download or clone the repo and open `docs/ui/index.html` in a browser (double-cl
 A yellow bar along the bottom controls the demo:
 
 - **View as** switches between the three kinds of user: a visitor who has not signed in, a guest (Google sign-in, rate limited) and the admin. The page reloads as that user. *Sign in with Google* and *Logout* switch the role too.
-- **Screens** jumps to Home, Graph, each Tutor tab and the sign-in page.
+- **Screens** jumps to Home, Graph, each Tutor tab and the Admin page.
 
 Type any question or topic: the tutor, quiz and flashcard answers are canned. Uploads, deletes and sharing changes last until you reload. Add `?shot` to the address (`index.html?shot#/graph`) to hide the bar.
 
@@ -17,23 +17,23 @@ The sample books are invented and are not real PDFs. Where the app shows a PDF p
 
 ## Screenshots
 
-Taken from the demo at 1440 × 900.
+Taken from the demo at 1440 × 900. Home, Admin and the guest Home are full-page.
 
 | Screen | As | |
 |---|---|---|
-| Home | Visitor | [![Home, signed out](screenshots/01-home-visitor.png)](screenshots/01-home-visitor.png) |
+| Home, with the sign-in card | Visitor | [![Home, signed out](screenshots/01-home-visitor.png)](screenshots/01-home-visitor.png) |
 | Home | Guest | [![Home, guest](screenshots/02-home-guest.png)](screenshots/02-home-guest.png) |
-| Home with book manager and database panel | Admin | [![Home, admin](screenshots/03-home-admin.png)](screenshots/03-home-admin.png) |
+| Home, with a link to the Admin page | Admin | [![Home, admin](screenshots/03-home-admin.png)](screenshots/03-home-admin.png) |
 | Graph | Visitor | [![Graph](screenshots/04-graph.png)](screenshots/04-graph.png) |
 | Graph with a concept open | Guest | [![Graph, concept selected](screenshots/05-graph-concept.png)](screenshots/05-graph-concept.png) |
-| Sign in | Visitor | [![Sign in](screenshots/06-login.png)](screenshots/06-login.png) |
+| Admin: manage books and the database | Admin | [![Admin page](screenshots/06-admin.png)](screenshots/06-admin.png) |
 | Tutor: Learn, resuming the last session | Admin | [![Tutor, Learn tab](screenshots/07-tutor-learn.png)](screenshots/07-tutor-learn.png) |
 | Tutor: Quiz, one right and one wrong answer | Guest | [![Tutor, Quiz tab](screenshots/08-tutor-quiz.png)](screenshots/08-tutor-quiz.png) |
 | Tutor: Flashcards, second card flipped | Guest | [![Tutor, Flashcards tab](screenshots/09-tutor-flashcards.png)](screenshots/09-tutor-flashcards.png) |
 
 ## How it is built
 
-The demo uses the app's own `App`, pages, components and stylesheet. Only three things differ, all in `frontend/src/demo`:
+The demo uses the app's own `App`, pages, components and stylesheet. Only these files differ, all in `frontend/src/demo`:
 
 | File | What it does |
 |---|---|

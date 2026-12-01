@@ -9,7 +9,7 @@ To see the pages rather than read about them, open the [UI demo](ui/index.html) 
 1. **The graph comes first.** Anyone can open the site and explore the knowledge graph without an account. That is the part that shows what Argus knows.
 2. **Thinking over reading.** The tutor asks before it tells, so the Socratic mode is the default, and plain answers are one checkbox away.
 3. **Every claim is checkable.** Anything the tutor says links to the page it came from, and the page opens beside the answer.
-4. **Few pages.** Three screens, so nothing is more than one click from the nav.
+4. **Few pages.** Three screens for everyone, plus an Admin page only the admin sees, so nothing is more than one click from the nav. There is no separate sign-in page: Home is where a visitor signs in.
 
 ## Who sees what
 
@@ -17,21 +17,21 @@ To see the pages rather than read about them, open the [UI demo](ui/index.html) 
 flowchart LR
     V[Visitor] --> H[Home]
     V --> G[Graph]
-    V -. sign in .-> L[Login with Google]
-    L --> U[Signed-in guest]
-    L --> A[Admin]
+    V -. Sign in with Google, on Home .-> U[Signed-in guest]
+    V -. same button .-> A[Admin]
     U --> H & G & T[Tutor]
     A --> H & G & T
-    A --> M[Manage books + Database, on Home]
+    A --> M[Admin page: manage books + Database]
 ```
 
 | Screen | Visitor | Signed-in guest | Admin |
 |---|---|---|---|
-| Home | Pitch, counts, book titles, Sign in | + question box, book list with Study, Preview (shared PDFs), flashcard signup | + upload, delete, share PDF, open/close flashcard signup, Database panel |
+| Home | Pitch, counts, sign-in card, book titles | + question box, book list with Study and Preview (shared PDFs), flashcard signup | + Preview for every book, and a link to the Admin page |
 | Graph | Full graph, concept panel, excerpts | + "Study this concept", Open page for shared books | + Open page for every book |
-| Tutor | Redirected to Login | Learn, Quiz, Flashcards on Gemini, rate-limited | + model picker (Gemini or DeepSeek), saved threads, send flashcards to subscribers |
+| Tutor | Sent to Home to sign in | Learn, Quiz, Flashcards on Gemini, rate-limited | + model picker (Gemini or DeepSeek), saved threads, send flashcards to subscribers |
+| Admin | Sent to Home | Sent to Home | Upload, delete, share PDF, open/close flashcard signup, Database panel |
 
-The nav always shows **Home** and **Graph**, adds **Tutor** after sign-in, and ends with the signed-in email (admin), *Guest (rate limited)*, Logout, or Sign in for a visitor. Sign in appears only once the `/me` check has finished, so a signed-in person never sees it flash.
+The nav always shows **Home** and **Graph**, adds **Tutor** after sign-in and **Admin** for the admin, and ends with the signed-in email (admin), *Guest (rate limited)*, Logout, or Sign in for a visitor. The nav's Sign in goes straight to Google. Sign in appears only once the `/me` check has finished, so a signed-in person never sees it flash.
 
 ## Pages
 
@@ -45,19 +45,23 @@ The nav always shows **Home** and **Graph**, adds **Tutor** after sign-in, and e
 │        One paragraph on what Argus does                      │
 │        6 textbooks · 1,240 concepts mapped                   │
 │        [ What do you want to learn?            ] [Start]     │  signed in only
-│        [Explore the knowledge graph] [Open the tutor]        │  or [Sign in to use the tutor]
+│        [Explore the knowledge graph] [Open the tutor]        │  Open the tutor: signed in only
+│           ┌ Sign in with Google ─────────────┐               │  visitor only
+│           │ what signing in gives you        │               │
+│           │ [G  Sign in with Google]         │               │
+│           │ View source on GitHub            │               │
+│           └──────────────────────────────────┘               │
+│        Book titles and descriptions                          │  visitor only
 │                                                              │
-│  Books / Manage books                                        │  signed in only
-│  ┌ Upload: title · Choose PDF · Upload · description ─┐      │  admin only
-│  │ preview of the chosen PDF                          │      │
-│  └────────────────────────────────────────────────────┘      │
-│  [search] Refresh  Select all  Clear  Delete (n)             │
-│  Regression Notes  READY · PDF private   Study Preview Share │
-│  ▸ Database                                                  │  admin only, collapsed
+│  Books                                                       │  signed in only
+│  [search] Refresh                                            │
+│  Regression Notes  READY · PDF shared        Study  Preview  │
+│  Flashcard signup: Regression Notes · 14 subscribers [Subscribe]
+│  Upload, share or delete books on the Admin page.            │  admin only
 └──────────────────────────────────────────────────────────────┘
 ```
 
-A visitor gets a centred landing column with the book titles. Signing in swaps the title list for the book manager. The admin tools sit below the fold on purpose: they are used rarely and should not crowd the first screen.
+A visitor gets a centred landing column with the sign-in card and the book titles, so the first screen says what Argus is and how to start. There is no separate login page: `/login` redirects here, and a failed Google sign-in comes back to Home with `?error=`, which the card shows. Signing in swaps the card and the title list for the question box and the book list. The admin sees the same Home as a guest, plus a link to the Admin page, so Home is never crowded with tools only one person uses.
 
 ### Graph (`/graph`, public)
 
@@ -104,6 +108,28 @@ A visitor gets a centred landing column with the book titles. Signing in swaps t
 - **Quiz** writes multiple-choice questions. Picking a choice locks the question and outlines the right answer in green and a wrong pick in red.
 - **Flashcards** shows cards that flip on click, with citation chips and *Email me*. The admin also gets *Send to subscribers*.
 - **Old addresses** `/study`, `/quiz` and `/flashcards` redirect to the matching tab and keep `?q=` and `?document=`.
+
+### Admin (`/admin`, admin only)
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ Admin                                                        │
+│ Manage books                                                 │
+│ ┌ Upload: title · Choose PDF · Upload · description ─┐       │
+│ │ ☐ Let guests open this PDF     preview of the PDF  │       │
+│ └────────────────────────────────────────────────────┘       │
+│ [search] Refresh  Select all  Clear  Delete (n)              │
+│ ☐ Regression Notes  READY · PDF private                      │
+│        Study  Preview  Share PDF  Open flashcard signup  Delete
+│ Flashcard signup: who has subscribed to which book           │
+│                                                              │
+│ Database                                                     │
+│ 3 textbooks   1,874 vector chunks                            │
+│ Title · Status · Pages · Chunks · Storage · [Sample]         │
+└──────────────────────────────────────────────────────────────┘
+```
+
+Everything only the admin uses lives here: uploading and deleting books, sharing a PDF with guests, opening flashcard signup for a book, and the database view with sample chunks and Supabase links. Anyone else who opens `/admin` is sent to Home, and the API refuses these actions for anyone but the admin either way.
 - **Narrow screens.** Below 900 px the two columns stack, answer first.
 
 ## Visual language
