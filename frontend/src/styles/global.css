@@ -146,6 +146,19 @@ button {
   margin: 0 auto;
 }
 
+/* The graph: the page fills the window under the nav, with nothing scrolling. */
+.app-shell-full {
+  height: 100vh;
+  overflow: hidden;
+}
+
+.main-full {
+  position: relative;
+  max-width: none;
+  padding: 0;
+  min-height: 0;
+}
+
 .page-title {
   margin: 0 0 0.25rem;
   font-size: 1.35rem;
@@ -1020,47 +1033,65 @@ button {
 }
 
 /* --------------------------------------------------------------- graph */
+/* The graph fills the window under the nav; search, hints, zoom and the concept panel float on it. */
 
 .graph-page {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 24rem;
-  gap: 1.25rem;
-  align-items: start;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
 }
 
-@media (max-width: 960px) {
-  .graph-page {
-    grid-template-columns: 1fr;
-  }
+.graph-canvas-wrap {
+  position: absolute;
+  inset: 0;
 }
 
-.graph-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
+.graph-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.graph-canvas:active {
+  cursor: grabbing;
+}
+
+.graph-top {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  z-index: 4;
+  width: min(22rem, calc(100% - 2rem));
 }
 
 .graph-caption {
-  margin: 0.25rem 0 0.75rem;
+  margin: 0.5rem 0 0;
   color: var(--text-muted);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
 }
 
 .graph-search {
   position: relative;
-  min-width: 16rem;
 }
 
 .graph-search input {
   width: 100%;
-  padding: 0.45rem 0.7rem;
+  padding: 0.6rem 0.8rem;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--text);
   font: inherit;
+}
+
+.graph-search input:focus {
+  outline: none;
+  border-color: var(--text);
 }
 
 .graph-search-results {
@@ -1089,34 +1120,37 @@ button {
   background: var(--accent-glow);
 }
 
-.graph-canvas-wrap {
-  position: relative;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-panel);
-  overflow: hidden;
+.graph-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
 }
 
-.graph-canvas {
-  display: block;
-  width: 100%;
-  height: min(70vh, 640px);
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
+.graph-hint {
+  position: absolute;
+  left: 1rem;
+  bottom: 1rem;
+  z-index: 3;
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
 }
 
-.graph-canvas:active {
-  cursor: grabbing;
+.graph-hint a {
+  color: var(--text);
+  text-decoration: underline;
 }
 
 .gedge {
-  stroke: #2a3242;
+  stroke: #333333;
   stroke-width: 1;
 }
 
 .gedge.active {
-  stroke: var(--accent);
+  stroke: var(--text);
   stroke-width: 1.6;
 }
 
@@ -1130,26 +1164,28 @@ button {
 }
 
 .gnode circle {
-  fill: #1f3a64;
-  stroke: var(--accent);
+  fill: #141414;
+  stroke: #6b6b6b;
   stroke-width: 1.2;
-  transition: fill 0.15s;
+  transition: fill 0.15s, stroke 0.15s;
 }
 
 .gnode:hover circle,
 .gnode:focus-visible circle {
-  fill: var(--accent);
+  fill: #3a3a3a;
+  stroke: var(--text);
 }
 
 .gnode.selected circle {
-  fill: var(--accent);
-  stroke: #fff;
+  fill: var(--text);
+  stroke: var(--text);
   stroke-width: 2;
 }
 
 .gnode.match circle {
-  stroke: var(--success);
+  stroke: var(--text);
   stroke-width: 2.4;
+  stroke-dasharray: 3 2;
 }
 
 .gnode.faded {
@@ -1160,36 +1196,95 @@ button {
   fill: var(--text);
   font-size: 15px;
   paint-order: stroke;
-  stroke: var(--bg-panel);
+  stroke: var(--bg);
   stroke-width: 3px;
   pointer-events: none;
 }
 
-.graph-canvas-help {
+/* Zoom buttons, bottom right, each with a hint and its shortcut on hover. */
+.graph-zoom {
   position: absolute;
-  left: 0.75rem;
-  bottom: 0.5rem;
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  pointer-events: none;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
 }
 
-.graph-reset {
+.graph-zoom-btn {
+  position: relative;
+  width: 2.5rem;
+  height: 2.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.graph-zoom-btn + .graph-zoom-btn {
+  border-top: 1px solid var(--border);
+}
+
+.graph-zoom-btn:hover,
+.graph-zoom-btn:focus-visible {
+  background: var(--accent-glow);
+  outline: none;
+}
+
+.graph-zoom-btn::after {
+  content: attr(data-tip) '  ' attr(data-key);
   position: absolute;
-  right: 0.5rem;
-  bottom: 0.5rem;
-  padding: 0.25rem 0.6rem;
-  font-size: 0.75rem;
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  background: var(--bg-elevated);
+  right: calc(100% + 0.6rem);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0.3rem 0.55rem;
+  white-space: pre;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--on-accent);
+  background: var(--text);
+  border-radius: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+
+.graph-zoom-btn:hover::after,
+.graph-zoom-btn:focus-visible::after {
+  opacity: 1;
 }
 
 .graph-detail {
-  position: sticky;
+  position: absolute;
   top: 1rem;
-  max-height: calc(100vh - 6rem);
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 5;
+  width: min(24rem, calc(100% - 2rem));
   overflow-y: auto;
+  background: var(--bg);
+}
+
+.graph-detail-close {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.6rem;
+  width: 2rem;
+  height: 2rem;
+  font-size: 1.4rem;
+  line-height: 1;
+  color: var(--text-muted);
+  border-radius: 6px;
+}
+
+.graph-detail-close:hover {
+  color: var(--text);
+  background: var(--accent-glow);
 }
 
 .graph-cta {
@@ -1300,3 +1395,8 @@ button {
 .home-signin { margin-top: 1.5rem; }
 .section-title { font-size: 1.15rem; margin: 0 0 0.35rem; }
 .admin-db { margin-top: 2.5rem; }
+
+/* With the concept panel open, the zoom buttons move left of it. */
+.graph-page:has(.graph-detail) .graph-zoom {
+  right: calc(min(24rem, 100% - 2rem) + 2rem);
+}

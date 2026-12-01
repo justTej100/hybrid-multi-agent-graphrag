@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from 'react';
 import type { GraphEdge, GraphNode } from '../api';
 
 type Props = {
@@ -108,12 +108,88 @@ function radius(node: GraphNode): number {
   return 7 + 3 * Math.sqrt(node.mention_count || 1);
 }
 
+/** The view that shows the whole layout in a drawing area of this width/height ratio. */
+function fitted(aspect: number): Box {
+  if (aspect > WIDTH / HEIGHT) {
+    const w = HEIGHT * aspect;
+    return { x: (WIDTH - w) / 2, y: 0, w, h: HEIGHT };
+  }
+  const h = WIDTH / aspect;
+  return { x: 0, y: (HEIGHT - h) / 2, w: WIDTH, h };
+}
+
+const MIN_W = WIDTH / 8;
+const MAX_W = WIDTH * 3;
+const STEP = 1.3;
+
+/** True when a key press is meant for a text field, not the graph. */
+function typing(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+}
+
 export default function GraphCanvas({ nodes, edges, selected, query, onSelect }: Props) {
   const positions = useMemo(() => layout(nodes, edges), [nodes, edges]);
   const [view, setView] = useState<Box>({ x: 0, y: 0, w: WIDTH, h: HEIGHT });
   const [hovered, setHovered] = useState<string | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{ start: Point; view: Box } | null>(null);
+  const aspect = useRef(WIDTH / HEIGHT);
+
+  // The drawing fills its box, so the view takes the box's shape: first fitted to the
+  // whole graph, then, as the window resizes, kept centred at the same zoom.
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    let first = true;
+    const observer = new ResizeObserver(() => {
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      aspect.current = rect.width / rect.height;
+      if (first) {
+        first = false;
+        setView(fitted(aspect.current));
+        return;
+      }
+      setView((current) => {
+        const h = current.w / aspect.current;
+        return { x: current.x, y: current.y + (current.h - h) / 2, w: current.w, h };
+      });
+    });
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, []);
+
+  /** Zoom by a factor (above 1 zooms out) around a point, by default the centre. */
+  const zoom = useCallback((factor: number, around?: Point) => {
+    setView((current) => {
+      const point = around ?? { x: current.x + current.w / 2, y: current.y + current.h / 2 };
+      const w = Math.min(MAX_W, Math.max(MIN_W, current.w * factor));
+      const h = (w / current.w) * current.h;
+      return {
+        x: point.x - ((point.x - current.x) / current.w) * w,
+        y: point.y - ((point.y - current.y) / current.h) * h,
+        w,
+        h,
+      };
+    });
+  }, []);
+
+  const reset = useCallback(() => setView(fitted(aspect.current)), []);
+
+  // Keyboard shortcuts, shown on the buttons: + zooms in, - zooms out, 0 resets.
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.ctrlKey || event.metaKey || event.altKey || typing(event.target)) return;
+      if (event.key === '+' || event.key === '=') zoom(1 / STEP);
+      else if (event.key === '-' || event.key === '_') zoom(STEP);
+      else if (event.key === '0') reset();
+      else return;
+      event.preventDefault();
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [zoom, reset]);
 
   const focus = hovered ?? selected;
   const neighbours = useMemo(() => {
@@ -146,16 +222,7 @@ export default function GraphCanvas({ nodes, edges, selected, query, onSelect }:
   }
 
   function onWheel(event: WheelEvent<SVGSVGElement>) {
-    const factor = event.deltaY > 0 ? 1.15 : 1 / 1.15;
-    const point = toSvg(event.clientX, event.clientY);
-    const w = Math.min(WIDTH * 3, Math.max(WIDTH / 8, view.w * factor));
-    const h = (w / view.w) * view.h;
-    setView({
-      x: point.x - ((point.x - view.x) / view.w) * w,
-      y: point.y - ((point.y - view.y) / view.h) * h,
-      w,
-      h,
-    });
+    zoom(event.deltaY > 0 ? 1.15 : 1 / 1.15, toSvg(event.clientX, event.clientY));
   }
 
   function onPointerDown(event: PointerEvent<SVGSVGElement>) {
@@ -253,14 +320,19 @@ export default function GraphCanvas({ nodes, edges, selected, query, onSelect }:
           })}
         </g>
       </svg>
-      <div className="graph-canvas-help">Scroll to zoom · drag to pan · click a concept</div>
-      <button
-        type="button"
-        className="btn graph-reset"
-        onClick={() => setView({ x: 0, y: 0, w: WIDTH, h: HEIGHT })}
-      >
-        Reset view
-      </button>
+      <div className="graph-zoom" role="group" aria-label="Zoom">
+        <button type="button" className="graph-zoom-btn" data-tip="Zoom in" data-key="+" aria-label="Zoom in (+)" onClick={() => zoom(1 / STEP)}>
+          +
+        </button>
+        <button type="button" className="graph-zoom-btn" data-tip="Zoom out" data-key="−" aria-label="Zoom out (−)" onClick={() => zoom(STEP)}>
+          −
+        </button>
+        <button type="button" className="graph-zoom-btn" data-tip="Reset view" data-key="0" aria-label="Reset view (0)" onClick={reset}>
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6" />
+          </svg>
+        </button>
+      </div>
     </div>
   );
 }

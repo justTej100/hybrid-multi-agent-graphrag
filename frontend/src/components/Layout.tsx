@@ -39,12 +39,18 @@ function NavBar() {
   );
 }
 
-export default function Layout({ children }: { children: React.ReactNode }) {
+type Props = {
+  children: React.ReactNode;
+  /** Let the page fill the whole window under the nav, with no padding or width limit (the graph). */
+  full?: boolean;
+};
+
+export default function Layout({ children, full = false }: Props) {
   return (
     <MeProvider>
-      <div className="app-shell">
+      <div className={full ? 'app-shell app-shell-full' : 'app-shell'}>
         <NavBar />
-        <main className="main">{children}</main>
+        <main className={full ? 'main main-full' : 'main'}>{children}</main>
       </div>
     </MeProvider>
   );

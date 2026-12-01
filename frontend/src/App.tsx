@@ -15,9 +15,9 @@ function screen(page: ReactNode) {
   );
 }
 
-/** Pages anyone can open, signed in or not. */
-function publicScreen(page: ReactNode) {
-  return <Layout>{page}</Layout>;
+/** Pages anyone can open, signed in or not. `full` fills the window under the nav. */
+function publicScreen(page: ReactNode, full = false) {
+  return <Layout full={full}>{page}</Layout>;
 }
 
 /** Sign-in lives on Home now. /login still works, and keeps ?error= from a failed Google sign-in. */
@@ -38,7 +38,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<ToHome />} />
       <Route path="/" element={publicScreen(<HomePage />)} />
-      <Route path="/graph" element={publicScreen(<GraphPage />)} />
+      <Route path="/graph" element={publicScreen(<GraphPage />, true)} />
       <Route path="/tutor" element={screen(<TutorPage />)} />
       <Route path="/admin" element={screen(<AdminPage />)} />
       <Route path="/study" element={<ToTutor />} />
