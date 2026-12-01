@@ -1,17 +1,20 @@
 :root {
-  --bg: #08080c;
-  --bg-elevated: #0f1117;
-  --bg-panel: #12151c;
-  --border: #1e2430;
-  --text: #d4d8e0;
-  --text-muted: #6b7280;
-  --accent: #3b82f6;
-  --accent-dim: #1d4ed8;
-  --accent-glow: rgba(59, 130, 246, 0.15);
+  /* Pure mono: true black with white as the second colour. Red and green are kept only for
+     right/wrong answers, errors and Delete. */
+  --bg: #000000;
+  --bg-elevated: #0a0a0a;
+  --bg-panel: #0f0f0f;
+  --border: #262626;
+  --text: #ffffff;
+  --text-muted: #a3a3a3;
+  --accent: #ffffff;
+  --accent-dim: #d4d4d4;
+  --accent-glow: rgba(255, 255, 255, 0.1);
+  --on-accent: #000000;
   --danger: #ef4444;
   --success: #22c55e;
   --radius: 8px;
-  --font: 'IBM Plex Sans', system-ui, sans-serif;
+  --font: 'Inter', system-ui, sans-serif;
 }
 
 *,
@@ -305,7 +308,7 @@ button {
 
 .btn-primary {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -495,7 +498,7 @@ button {
   align-self: flex-end;
   max-width: 90%;
   background: var(--accent-glow);
-  border-color: rgba(59, 130, 246, 0.3);
+  border-color: rgba(255, 255, 255, 0.22);
 }
 
 .bubble-assistant {
@@ -582,12 +585,12 @@ button {
   border-radius: 4px;
   background: var(--accent-glow);
   color: var(--accent);
-  border: 1px solid rgba(59, 130, 246, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.3);
   cursor: pointer;
 }
 
 .cite-chip:hover {
-  background: rgba(59, 130, 246, 0.25);
+  background: rgba(255, 255, 255, 0.2);
 }
 
 .sources-list {
@@ -973,7 +976,7 @@ button {
 }
 
 .home-actions .btn-primary {
-  color: #fff;
+  color: var(--on-accent);
   border-color: transparent;
 }
 
