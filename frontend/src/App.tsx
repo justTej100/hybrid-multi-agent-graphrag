@@ -25,7 +25,7 @@ function ToHome() {
   return <Navigate to={`/${useLocation().search}`} replace />;
 }
 
-/** Old addresses (/study, /quiz, /flashcards) open the matching Tutor tab, keeping ?q= and ?document=. */
+/** Old addresses (/study, /quiz, /flashcards, /library) open the matching Tutor tab, keeping ?q= and ?document=. */
 function ToTutor({ tab }: { tab?: string }) {
   const params = new URLSearchParams(useLocation().search);
   if (tab) params.set('tab', tab);
@@ -44,6 +44,7 @@ export default function App() {
       <Route path="/study" element={<ToTutor />} />
       <Route path="/quiz" element={<ToTutor tab="quiz" />} />
       <Route path="/flashcards" element={<ToTutor tab="flashcards" />} />
+      <Route path="/library" element={<ToTutor tab="books" />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

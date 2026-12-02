@@ -1,7 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getGraph, listDocuments } from '../api';
-import BookManager from '../components/admin/BookManager';
 import SignInCard from '../components/SignInCard';
 import type { Document } from '../types';
 import { useMe, useMeLoaded } from '../me';
@@ -84,17 +83,6 @@ export default function HomePage() {
             </li>
           ))}
         </ul>
-      )}
-
-      {me && (
-        <section className="home-books-panel" aria-label="Books">
-          <BookManager />
-          {me.is_admin && (
-            <p className="home-admin-link">
-              Upload, share or delete books on the <Link to="/admin">Admin</Link> page.
-            </p>
-          )}
-        </section>
       )}
     </div>
   );

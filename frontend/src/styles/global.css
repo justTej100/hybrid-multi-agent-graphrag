@@ -1390,8 +1390,6 @@ button {
 .tutor-tab-hint { margin-left: auto; color: var(--text-muted); font-size: 0.85rem; padding: 0.4rem 0; }
 
 /* Books on the home page, and the admin page */
-.home-books-panel { width: 100%; margin-top: 2.5rem; text-align: left; }
-.home-admin-link { margin-top: 1rem; color: var(--text-muted); font-size: 0.9rem; }
 .home-signin { margin-top: 1.5rem; }
 .section-title { font-size: 1.15rem; margin: 0 0 0.35rem; }
 .admin-db { margin-top: 2.5rem; }

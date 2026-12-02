@@ -251,7 +251,8 @@ export default function BookManager({ manage = false }: Props) {
         onConfirm={confirmDelete}
       />
 
-      <h2 className="section-title">{managing ? 'Manage books' : 'Books'}</h2>
+      {/* On the Tutor page the tab already says Books, so only the Admin page gets a heading. */}
+      {managing && <h2 className="section-title">Manage books</h2>}
       <p className="page-sub">
         {managing
           ? 'Upload a PDF to embed it and add its concepts to the graph. Deleting a book removes its pages, vectors and graph entries.'
