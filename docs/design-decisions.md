@@ -149,9 +149,9 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 
 ### 14. Three pages
 
-**Decision.** Home, Graph and Tutor, plus an Admin page only the admin sees. Quiz and Flashcards are tabs on Tutor. Sign-in is a card on Home rather than its own page, and book management and the database view live on the Admin page. Old addresses (`/login`, `/study`, `/quiz`, `/flashcards`) redirect.
+**Decision.** Home, Graph and Tutor, plus an Admin page only the admin sees. Quiz, Flashcards and the book list are tabs on Tutor, beside Learn. Sign-in is a card on Home rather than its own page, and book management and the database view live on the Admin page. Old addresses (`/login`, `/study`, `/quiz`, `/flashcards`, `/library`) redirect.
 
-**Why.** Each page matches one reason to visit: what is this, what does it know, teach me. Seven nav items had become hard to scan. A login page was an extra stop with nothing on it, so a visitor now signs in where they land. The admin tools had made Home long and admin-shaped for the one person who uses them, so they moved to a page of their own.
+**Why.** Each page matches one reason to visit: what is this, what does it know, teach me. Seven nav items had become hard to scan. A login page was an extra stop with nothing on it, so a visitor now signs in where they land. The admin tools had made Home long and admin-shaped for the one person who uses them, so they moved to a page of their own. The book list is something you use while studying, so it sits with the tutor, and Home stays a short landing page.
 
 ### 15. Hand-written SVG graph, no chart library
 

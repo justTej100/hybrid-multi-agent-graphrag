@@ -26,9 +26,9 @@ flowchart LR
 
 | Screen | Visitor | Signed-in guest | Admin |
 |---|---|---|---|
-| Home | Pitch, counts, sign-in card, book titles | + question box, book list with Study and Preview (shared PDFs), flashcard signup | + Preview for every book, and a link to the Admin page |
+| Home | Pitch, counts, sign-in card, book titles | Pitch, counts, question box, links to the graph and the tutor | Same as a guest |
 | Graph | Full graph, concept panel, excerpts | + "Study this concept", Open page for shared books | + Open page for every book |
-| Tutor | Sent to Home to sign in | Learn, Quiz, Flashcards on Gemini, rate-limited | + model picker (Gemini or DeepSeek), saved threads, send flashcards to subscribers |
+| Tutor | Sent to Home to sign in | Learn, Quiz, Flashcards on Gemini, rate-limited; Books: Study, Preview (shared PDFs), flashcard signup | + model picker (Gemini or DeepSeek), saved threads, send flashcards to subscribers, Preview for every book |
 | Admin | Sent to Home | Sent to Home | Upload, delete, share PDF, open/close flashcard signup, Database panel |
 
 The nav has no logo or site name. Its page links sit in the centre: **Home** and **Graph** always, **Tutor** after sign-in and **Admin** for the admin, with the current page underlined. The account links sit at the right edge: the signed-in email (admin) or *Guest (rate limited)* and Logout, or Sign in for a visitor, which goes straight to Google. Below 760 px the account links drop under the page links. Sign in appears only once the `/me` check has finished, so a signed-in person never sees it flash.
@@ -53,15 +53,10 @@ The nav has no logo or site name. Its page links sit in the centre: **Home** and
 │           └──────────────────────────────────┘               │
 │        Book titles and descriptions                          │  visitor only
 │                                                              │
-│  Books                                                       │  signed in only
-│  [search] Refresh                                            │
-│  Regression Notes  READY · PDF shared        Study  Preview  │
-│  Flashcard signup: Regression Notes · 14 subscribers [Subscribe]
-│  Upload, share or delete books on the Admin page.            │  admin only
 └──────────────────────────────────────────────────────────────┘
 ```
 
-A visitor gets a centred landing column with the sign-in card and the book titles, so the first screen says what Argus is and how to start. There is no separate login page: `/login` redirects here, and a failed Google sign-in comes back to Home with `?error=`, which the card shows. Signing in swaps the card and the title list for the question box and the book list. The admin sees the same Home as a guest, plus a link to the Admin page, so Home is never crowded with tools only one person uses.
+A visitor gets a centred landing column with the sign-in card and the book titles, so the first screen says what Argus is and how to start. There is no separate login page: `/login` redirects here, and a failed Google sign-in comes back to Home with `?error=`, which the card shows. Signing in swaps the card and the title list for the question box and a link to the tutor. Home stays a short landing page for everyone: the book list lives on the Tutor page's Books tab, and the admin's tools on the Admin page.
 
 ### Graph (`/graph`, public)
 
@@ -91,7 +86,7 @@ A visitor gets a centred landing column with the sign-in card and the book title
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│  Learn   Quiz   Flashcards         The tutor asks and hints… │
+│  Learn   Quiz   Flashcards   Books The tutor asks and hints… │
 ├───────────────────────────────┬──────────────────────────────┤
 │ [Whole library ▾] ☑ Socratic  │ TEXTBOOK                     │
 │ [Search: tutor decides ▾]     │                              │
@@ -108,7 +103,8 @@ A visitor gets a centred landing column with the sign-in card and the book title
 - **Learn** is a chat with the answer on the left and the cited page on the right. `[pN]` markers in an answer and each source row open that page. Scope (whole library or one book), the Socratic switch, the retrieval mode and, for the admin, the model sit in one row above the thread.
 - **Quiz** writes multiple-choice questions. Picking a choice locks the question and outlines the right answer in green and a wrong pick in red.
 - **Flashcards** shows cards that flip on click, with citation chips and *Email me*. The admin also gets *Send to subscribers*.
-- **Old addresses** `/study`, `/quiz` and `/flashcards` redirect to the matching tab and keep `?q=` and `?document=`.
+- **Books** lists every book with *Study* (opens Learn scoped to that book) and *Preview* (the PDF, for shared books; every book for the admin), and the flashcard signup for books the admin has opened it on.
+- **Old addresses** `/study`, `/quiz`, `/flashcards` and `/library` redirect to the matching tab and keep `?q=` and `?document=`.
 
 ### Admin (`/admin`, admin only)
 

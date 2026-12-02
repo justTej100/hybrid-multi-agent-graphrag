@@ -8,7 +8,7 @@ There are three screens: Home and Graph, which anyone can open, and Tutor, which
 
 `main.tsx` creates the React root, wraps the app in the router, and imports the global stylesheet.
 
-`App.tsx` declares the routes. `/` and `/graph` are public. `/tutor` and `/admin` sit behind the session check, and the Admin page also sends anyone but the admin back to Home. `/login` redirects to Home and keeps `?error=`. The older `/study`, `/quiz` and `/flashcards` addresses redirect to the matching Tutor tab. Unknown paths, including the old `/library`, return to Home.
+`App.tsx` declares the routes. `/` and `/graph` are public. `/tutor` and `/admin` sit behind the session check, and the Admin page also sends anyone but the admin back to Home. `/login` redirects to Home and keeps `?error=`. The older `/study`, `/quiz`, `/flashcards` and `/library` addresses redirect to the matching Tutor tab. Unknown paths return to Home.
 
 `api.ts` is the HTTP client. Every call sends the session cookie. It covers documents, chat, sessions, the graph, flashcard email and subscriptions, admin stats, and the PDF file URL. Chat can pass a session id so an admin follow-up stays on one thread. The graph reads `/graph/data` and `/graph/concepts/{key}`, which need no session. `extractPages` finds `[pN]` markers for citation chips.
 

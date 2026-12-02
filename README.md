@@ -30,7 +30,8 @@ Citations are **page-level**: `[pN]`, or `[bK pN]` when excerpts come from sever
 
 | | Visitor (no login) | Signed in with Google | Admin (`ADMIN_EMAIL`) |
 |---|---|---|---|
-| Home page, sign-in and book list | ✓ | ✓ | ✓ |
+| Home page, sign-in and book titles | ✓ | ✓ | ✓ |
+| Book list with Study, Preview and flashcard signup (Tutor, Books tab) | | ✓ | ✓ |
 | Knowledge graph and concept excerpts | ✓ | ✓ | ✓ |
 | Tutor page: Learn (Socratic tutor), Quiz, Flashcards | | ✓ (Gemini, rate-limited) | ✓ (Gemini or DeepSeek) |
 | Open a book's PDF | | shared books only | ✓ |
@@ -79,7 +80,7 @@ The graph is one shared graph across books: a concept found in two books is one 
 - **Who gets which model.** Signed-in guests use Gemini's free tier. The admin can also use DeepSeek, which is the admin default when its key is set. The Tutor page shows a model picker to anyone with more than one choice. `POST /chat` takes an optional `provider`, and a guest asking for `deepseek` gets a 403.
 - **Socratic tutor.** On by default in the Tutor's Learn tab (untick *Socratic tutor* for plain answers) (`mode: "tutor"` in the API). A planner decides what the student has shown and the next move (ask, hint, probe a misconception, confirm, or reveal). A writer then replies in under about 100 words ending in one question. A leak check rejects replies that state the answer, and if one keeps leaking after the retries it is replaced by the planner's safe question. The tutor reveals only when the student has been stuck for a couple of turns or asks outright after hints. Quizzes still cover multiple choice, and are now checked so the right answer is always one of the choices.
 - **Book-aware citations.** With one book in play a tag is `[p42]`. When excerpts come from several books it is `[b2 p42]`, and the checker confirms that page exists in that book. Before, `[p42]` passed if any retrieved book had a page 42.
-- **Sharing PDFs.** Every book has a *shared* flag, off by default. Guests can study from any book (the tutor and answers use all of them, and cite pages) but can only open the PDF of books you have shared. Tick the box at upload or use *Share PDF* in the Library. Existing books become private when the column is added, so share the ones you are allowed to. Guests also no longer see where files live in storage. Answers still show short cited excerpts from unshared books, so only share, or keep private, according to what you are allowed to do.
+- **Sharing PDFs.** Every book has a *shared* flag, off by default. Guests can study from any book (the tutor and answers use all of them, and cite pages) but can only open the PDF of books you have shared. Tick the box at upload or use *Share PDF* on the Admin page. Existing books become private when the column is added, so share the ones you are allowed to. Guests also no longer see where files live in storage. Answers still show short cited excerpts from unshared books, so only share, or keep private, according to what you are allowed to do.
 - **Reviewer feedback now reaches the writer.** When the checker rejects a draft, the writer sees why on the retry.
 
 To compare the modes on your own books, see [`backend/evaluation/README.md`](backend/evaluation/README.md). `make eval-demo` runs a small offline example with no keys.
@@ -112,7 +113,7 @@ The next steps, in order:
 │   ├── retrieval.py             vector / graph / hybrid retrieval, shared by chat and the benchmark
 │   ├── citations.py, jobs.py, storage.py, config.py, llm_policy.py, mail/
 │   └── requirements.txt
-├── frontend/                    React + Vite UI: Home (sign-in, books), Graph, Tutor (Learn, Quiz, Flashcards), Admin
+├── frontend/                    React + Vite UI: Home (sign-in), Graph, Tutor (Learn, Quiz, Flashcards, Books), Admin
 ├── tests/                       unit, API and Docker integration tests
 ├── docs/                        UI design, design decisions, hosting plan, UI demo (docs/ui)
 ├── docker-compose.test.yml      Postgres + pgvector for the integration tests
@@ -400,7 +401,7 @@ The first job lists the changed files with `dorny/paths-filter` and writes a tab
 | GET | `/admin/stats` | Admin | Document + vector counts |
 | GET | `/admin/documents/{id}/chunks` | Admin | Sample chunks |
 
-React pages: public `/` (Home, with the sign-in card for visitors and the book list when signed in) and `/graph`; signed in `/tutor` (`?tab=learn|quiz|flashcards`); admin only `/admin`. `/study`, `/quiz` and `/flashcards` redirect to the Tutor, and `/login` to Home.
+React pages: public `/` (Home, with the sign-in card for visitors and a question box when signed in) and `/graph`; signed in `/tutor` (`?tab=learn|quiz|flashcards|books`); admin only `/admin`. `/study`, `/quiz`, `/flashcards` and `/library` redirect to the matching Tutor tab, and `/login` to Home.
 
 ---
 

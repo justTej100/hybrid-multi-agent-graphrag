@@ -18,4 +18,4 @@ Pieces the pages are built from. They do not own routes.
 
 `SignInCard.tsx` is the sign-in on Home: the Google button, a link to the source, and the message for a failed sign-in (`?error=`).
 
-`admin/` holds the book tools. `BookManager` lists books for anyone signed in (on Home); with `manage` it adds upload, delete, PDF sharing and flashcard signup, which the Admin page uses. `DatabasePanel` shows vector counts, sample chunks and Supabase links, on the Admin page.
+`admin/` holds the book tools. `BookManager` lists books for anyone signed in (the Tutor page's Books tab); with `manage` it adds upload, delete, PDF sharing and flashcard signup, which the Admin page uses. `DatabasePanel` shows vector counts, sample chunks and Supabase links, on the Admin page.
