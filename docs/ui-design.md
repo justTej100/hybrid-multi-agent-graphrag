@@ -31,7 +31,7 @@ flowchart LR
 | Tutor | Sent to Home to sign in | Learn, Quiz, Flashcards on Gemini, rate-limited | + model picker (Gemini or DeepSeek), saved threads, send flashcards to subscribers |
 | Admin | Sent to Home | Sent to Home | Upload, delete, share PDF, open/close flashcard signup, Database panel |
 
-The nav always shows **Home** and **Graph**, adds **Tutor** after sign-in and **Admin** for the admin, and ends with the signed-in email (admin), *Guest (rate limited)*, Logout, or Sign in for a visitor. The nav's Sign in goes straight to Google. Sign in appears only once the `/me` check has finished, so a signed-in person never sees it flash.
+The nav has no logo or site name. Its page links sit in the centre: **Home** and **Graph** always, **Tutor** after sign-in and **Admin** for the admin, with the current page underlined. The account links sit at the right edge: the signed-in email (admin) or *Guest (rate limited)* and Logout, or Sign in for a visitor, which goes straight to Google. Below 760 px the account links drop under the page links. Sign in appears only once the `/me` check has finished, so a signed-in person never sees it flash.
 
 ## Pages
 
@@ -39,7 +39,7 @@ The nav always shows **Home** and **Graph**, adds **Tutor** after sign-in and **
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ ARGUS                               Home  Graph  Tutor  ...  │
+│                  Home  Graph  Tutor  Admin     email  Logout │
 ├──────────────────────────────────────────────────────────────┤
 │        Learn your textbooks by thinking, not reading answers │
 │        One paragraph on what Argus does                      │
@@ -66,25 +66,26 @@ A visitor gets a centred landing column with the sign-in card and the book title
 ### Graph (`/graph`, public)
 
 ```
-┌──────────────────────────────────────────────┬───────────────────────┐
-│ [Find a concept…        ]  20 of 1,240 shown │ variance              │
-│ ┌──────────────────────────────────────────┐ │ concept · 14 pages    │
-│ │        ○ mean                            │ │ Description           │
-│ │   ○────●variance────○ standard deviation │ │ Books: Intro Stats…   │
-│ │        │                                 │ │ Excerpts              │
-│ │        ○ spread            [Reset view]  │ │ "…variance measures…" │
-│ └──────────────────────────────────────────┘ │  Intro Stats · p12    │
-│ Scroll to zoom, drag to pan                  │  [Open page]          │
-│                                              │ Connected concepts    │
-│                                              │ [Study this concept]  │
-└──────────────────────────────────────────────┴───────────────────────┘
+┌──────────────────────────────────────────────────────────────────────┐
+│                       Home  Graph  Tutor              Sign in        │
+├──────────────────────────────────────────────────────────────────────┤
+│ [Find a concept…      ]                      ┌ variance ──────── × ┐ │
+│ 150 of 1,240 concepts…        ○ mean         │ concept · 14 pages   │ │
+│                                              │ Description          │ │
+│              ○────●variance────○ std dev     │ Excerpts, p12        │ │
+│                   │                          │  [Open page]         │ │
+│                   ○ spread              [+]  │ Connected concepts   │ │
+│                                         [−]  │ [Study this concept] │ │
+│ Click a concept · + and − to zoom       [⤢]  └──────────────────────┘ │
+└──────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Canvas.** A force-directed layout of the 150 most-mentioned concepts and the edges between them. Circle radius grows with the square root of the mention count (`7 + 3·√mentions`), so a concept on 100 pages is bigger but does not swamp the rest. The layout is deterministic (spiral start, fixed iteration count), so the same graph always lands in the same shape and people can learn where things are.
-- **Labels.** Shown for the 20 biggest concepts, the selected concept and its neighbours, search matches, and everything once zoomed in. Labels use a dark outline so they stay readable over edges.
-- **Interaction.** Hover or select a concept to highlight it and its neighbours and fade the rest. Search highlights matches in green and lists them in a dropdown. Wheel zooms around the cursor, drag pans, Reset view fits the graph again. Every concept is keyboard-focusable and opens with Enter or Space.
-- **Concept panel.** Description, the books that discuss it, up to six excerpts of at most 320 characters each (spread across books, the term in the middle, cut at word boundaries), and connected concepts as buttons. Excerpts are short because this page is public and the books may not be ours to republish.
-- **Narrow screens.** Below 960 px the panel drops under the canvas.
+- **Full screen.** The graph fills the whole window under the nav, and the page does not scroll. The search box and a one-line caption float top left, a hint line bottom left, the zoom buttons bottom right, and the concept panel opens on the right only once a concept is chosen.
+- **Canvas.** A force-directed layout of the 150 most-mentioned concepts and the edges between them. Circle radius grows with the square root of the mention count (`7 + 3·√mentions`), so a concept on 100 pages is bigger but does not swamp the rest. The layout is deterministic (spiral start, fixed iteration count), so the same graph always lands in the same shape and people can learn where things are. The view takes the window's shape: it opens fitted to the whole graph and stays centred as the window resizes.
+- **Labels.** Shown for the 20 biggest concepts, the selected concept and its neighbours, search matches, and everything once zoomed in. Labels have a black outline so they stay readable over edges.
+- **Zoom.** Three stacked buttons, bottom right: zoom in, zoom out and reset view. Hovering one shows its name and shortcut (*Zoom in +*, *Zoom out −*, *Reset view 0*). The shortcuts work anywhere on the page except while typing in a field: `+` (or `=`), `-` and `0`. The wheel zooms around the cursor and dragging pans.
+- **Interaction.** Hover or select a concept to highlight it and its neighbours and fade the rest. Search outlines matches with a dashed white ring and lists them in a dropdown. Every concept is keyboard-focusable and opens with Enter or Space.
+- **Concept panel.** Description, the books that discuss it, up to six excerpts of at most 320 characters each (spread across books, the term in the middle, cut at word boundaries), and connected concepts as buttons. Excerpts are short because this page is public and the books may not be ours to republish. × or Escape closes it, and while it is open the zoom buttons move to its left.
 
 ### Tutor (`/tutor`, signed in)
 
@@ -134,23 +135,24 @@ Everything only the admin uses lives here: uploading and deleting books, sharing
 
 ## Visual language
 
-A dark, low-glare theme for long study sessions, with one accent colour for everything clickable.
+Pure black with white as the second colour: stark, high-contrast and quiet. Primary buttons are white with black text. Red and green are kept only where colour carries meaning: a right or wrong quiz answer, the READY badge, errors and Delete.
 
 | Token | Value | Use |
 |---|---|---|
-| `--bg` | `#08080c` | Page background |
-| `--bg-elevated` / `--bg-panel` | `#0f1117` / `#12151c` | Nav, panels, cards |
-| `--border` | `#1e2430` | Panel and field borders, tab underline |
-| `--text` | `#d4d8e0` | Body text |
-| `--text-muted` | `#6b7280` | Captions, hints, empty states |
-| `--accent` | `#3b82f6` | Links, primary buttons, active tab, selected concept |
-| `--success` | `#22c55e` | Correct quiz answer, search matches on the graph, READY badge |
+| `--bg` | `#000000` | Page background, nav, graph |
+| `--bg-elevated` / `--bg-panel` | `#0a0a0a` / `#0f0f0f` | Panels, cards, dropdowns |
+| `--border` | `#262626` | Panel and field borders, dividers |
+| `--text` | `#ffffff` | Body text, active nav link, selected concept |
+| `--text-muted` | `#a3a3a3` | Captions, hints, inactive nav links, empty states |
+| `--accent` | `#ffffff` | Links, primary buttons, focus, highlights |
+| `--on-accent` | `#000000` | Text on a white button or tooltip |
+| `--success` | `#22c55e` | Correct quiz answer, READY badge |
 | `--danger` | `#ef4444` | Errors, wrong answer, Delete |
 | `--radius` | `8px` | Panels, buttons, fields |
 
-- **Type.** IBM Plex Sans (400, 500, 600) from Google Fonts, falling back to the system sans. Body 15 px with 1.55 line height. Graph labels 15 px.
-- **Buttons.** Three kinds: primary (accent fill), ghost (border only) and danger (red text). One primary action per area.
-- **Graph colours.** Concepts are dark blue circles with an accent outline, filled with the accent when hovered or selected. Edges are a dim grey and turn accent when they touch the selected concept. Faded items drop to 25–30% opacity.
+- **Type.** Inter (400, 500, 600) from Google Fonts, falling back to the system sans. Body 15 px with 1.55 line height. Graph labels 15 px.
+- **Buttons.** Three kinds: primary (white fill, black text), ghost (border only) and danger (red text). One primary action per area.
+- **Graph colours.** Concepts are near-black circles with a grey outline. Hovering lightens one; the selected concept turns solid white. Edges are dark grey and turn white when they touch the focused concept. Faded items drop to 25–30% opacity.
 - **No component or chart library.** One stylesheet (`styles/global.css`) and a hand-written SVG graph keep the bundle small and the look consistent.
 
 ## States
@@ -168,12 +170,12 @@ Done:
 - Concepts on the graph are focusable buttons with names like *variance, mentioned on 14 pages*. Enter and Space open them.
 - Tabs use `role="tablist"`, `role="tab"` and `aria-selected`.
 - Form controls have labels or `aria-label`s, and keyboard focus is visible on tabs and graph nodes.
-- Body text (14:1), the accent (5.4:1), green (8.8:1) and red (5.3:1) meet WCAG AA contrast on the page background.
+- On the black page, body text (21:1), muted text (8.3:1, 7.6:1 on panels), green (9.2:1) and red (5.6:1) meet WCAG AA contrast. Concept outlines (3.9:1) meet the 3:1 needed for graphics.
+- The zoom buttons have names that include their shortcut, and their hints also show on keyboard focus.
 
 Known gaps:
 
 - The graph `<svg>` is labelled `role="img"`, which tells screen readers to skip its focusable children. It should be `role="group"` with the same label.
-- Muted text (`--text-muted`) is 4.1:1 on the page and 3.8:1 on panels, below the 4.5:1 AA needs for normal text. Lightening it to about `#8b93a1` would pass.
 - Quiz feedback relies on a coloured border alone. A ✓ or ✗ next to the choice would fix it.
 - There is no text alternative that lists the graph's concepts for screen-reader users other than the search box.
 

@@ -12,7 +12,7 @@ This is the Argus website. React 19 and Vite draw the screens. React Router swit
 
 `package.json` names the scripts and the runtime libraries. `package-lock.json` pins the installed versions.
 
-`index.html` is the shell. It loads the IBM Plex Sans font and mounts the script at `src/main.tsx` into the root node.
+`index.html` is the shell. It loads the Inter font and mounts the script at `src/main.tsx` into the root node.
 
 `vite.config.ts` is the dev server, the API proxy, and the build output folder.
 
