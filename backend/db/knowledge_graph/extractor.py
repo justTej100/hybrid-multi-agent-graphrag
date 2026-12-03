@@ -7,6 +7,8 @@ import re
 
 from openai import OpenAI
 
+from config import DEEPSEEK_BASE_URL, DEEPSEEK_EXTRA_BODY, deepseek_model
+
 
 SYSTEM_PROMPT = """
 You are extracting a knowledge graph from a statistics textbook.
@@ -85,9 +87,9 @@ def parse_graph_json(content: str | None) -> dict:
 
 
 class GraphExtractor:
-    def __init__(self, api_key: str, model: str = 'deepseek-chat'):
-        self.client = OpenAI(api_key=api_key, base_url='https://api.deepseek.com')
-        self.model = model
+    def __init__(self, api_key: str, model: str | None = None):
+        self.client = OpenAI(api_key=api_key, base_url=DEEPSEEK_BASE_URL)
+        self.model = model or deepseek_model()
 
     def extract(self, text: str) -> dict:
         response = self.client.chat.completions.create(
@@ -98,5 +100,6 @@ class GraphExtractor:
             ],
             temperature=0,
             response_format={'type': 'json_object'},
+            extra_body=DEEPSEEK_EXTRA_BODY,
         )
         return parse_graph_json(response.choices[0].message.content)

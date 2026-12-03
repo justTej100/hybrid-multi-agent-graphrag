@@ -22,7 +22,11 @@ _load_dotenv()
 
 EMBED_MODEL = 'models/gemini-embedding-001'
 VECTOR_SIZE = 3072
-DEFAULT_CHAT_MODEL = 'gemini-2.5-flash'
+DEFAULT_CHAT_MODEL = 'gemini-3.5-flash-lite'
+DEFAULT_DEEPSEEK_MODEL = 'deepseek-flash'
+DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
+# DeepSeek thinks by default. Every call here wants a short, cheap, direct answer, so turn it off.
+DEEPSEEK_EXTRA_BODY = {'thinking': {'type': 'disabled'}}
 
 _embedder = None
 _generated_secret: str | None = None
@@ -67,6 +71,26 @@ def deepseek_api_key() -> str:
     return os.environ.get('DEEPSEEK_API_KEY', '').strip()
 
 
+def chat_model() -> str:
+    """The Gemini model that answers guests. Override with GEMINI_MODEL."""
+    return os.environ.get('GEMINI_MODEL', '').strip() or DEFAULT_CHAT_MODEL
+
+
+def deepseek_model() -> str:
+    """The DeepSeek model for the admin's answers and for building the graph. Override with DEEPSEEK_MODEL."""
+    return os.environ.get('DEEPSEEK_MODEL', '').strip() or DEFAULT_DEEPSEEK_MODEL
+
+
+def cors_origins() -> list[str]:
+    """Other sites allowed to call the API with cookies (CORS_ALLOWED_ORIGINS, comma separated).
+
+    Empty by default: the site and the API share one origin. '*' is ignored, because
+    with credentials it would let any website act as whoever is signed in.
+    """
+    raw = os.environ.get('CORS_ALLOWED_ORIGINS', '')
+    return [origin for origin in (part.strip().rstrip('/') for part in raw.split(',')) if origin and origin != '*']
+
+
 def set_embedder(embedder) -> None:
     """Replace the process embedder (tests inject a deterministic stand-in)."""
     global _embedder
@@ -95,7 +119,7 @@ def get_embeddings() -> GoogleGenerativeAIEmbeddings:
 def get_chat_model(*, temperature: float = 0.4, json_mode: bool = False) -> ChatGoogleGenerativeAI:
     """Gemini chat model for tutor answers. Override the model with GEMINI_MODEL."""
     kwargs: dict = {
-        'model': os.environ.get('GEMINI_MODEL', DEFAULT_CHAT_MODEL),
+        'model': chat_model(),
         'google_api_key': gemini_api_key(),
         'temperature': temperature,
     }

@@ -11,8 +11,8 @@ Run the compiled graph with `.ainvoke()`. Pass `llm=` and `retriever=` to
 `build_pipeline` when tests need to stand in for Gemini and pgvector.
 
 Env vars:
-    LLM_PROVIDER=gemini      GEMINI_API_KEY=...   GEMINI_MODEL=gemini-2.5-flash
-    LLM_PROVIDER=deepseek    DEEPSEEK_API_KEY=...
+    LLM_PROVIDER=gemini      GEMINI_API_KEY=...   GEMINI_MODEL=...     (default in config.py)
+    LLM_PROVIDER=deepseek    DEEPSEEK_API_KEY=... DEEPSEEK_MODEL=...   (default in config.py)
 """
 
 from typing import Literal, Optional
@@ -42,11 +42,14 @@ def get_llm(provider: Optional[str] = None):
     if provider == 'deepseek':
         from langchain_openai import ChatOpenAI
 
+        from config import DEEPSEEK_BASE_URL, DEEPSEEK_EXTRA_BODY, deepseek_api_key, deepseek_model
+
         return ChatOpenAI(
-            model='deepseek-chat',
+            model=deepseek_model(),
             temperature=0,
-            api_key=os.getenv('DEEPSEEK_API_KEY'),
-            base_url='https://api.deepseek.com/v1',
+            api_key=deepseek_api_key(),
+            base_url=DEEPSEEK_BASE_URL,
+            extra_body=DEEPSEEK_EXTRA_BODY,
         )
 
     raise ValueError(f"Unknown LLM_PROVIDER: {provider!r} (use 'gemini' or 'deepseek')")

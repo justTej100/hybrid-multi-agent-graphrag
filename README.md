@@ -220,10 +220,11 @@ Copy `.env.example` to `.env`. Full key setup is below.
 | `STORAGE_BACKEND` | Optional | `local` (dev) or `supabase` (prod; default when `ENVIRONMENT=production`) |
 | `SUPABASE_BUCKET` | Optional | Storage bucket name (default `argus-pdfs`) |
 | `ENVIRONMENT` | Optional | `production` → secure cookies + supabase storage default |
-| `GEMINI_MODEL` | Optional | Chat model (default `gemini-2.5-flash`) |
+| `GEMINI_MODEL` | Optional | Chat model (default `gemini-3.5-flash-lite`) |
 | `LLM_PROVIDER` | Optional | Model for scripts such as the benchmark: `gemini` (default) or `deepseek`. Chat picks per person: guests always Gemini |
 | `ADMIN_LLM_PROVIDER` | Optional | Model for the admin (default: `deepseek` if its key is set, else `gemini`) |
 | `DEEPSEEK_API_KEY` | Optional | Builds the knowledge graph during upload (one extraction call per page). Also the admin's DeepSeek model. Reading the graph does not need it. |
+| `DEEPSEEK_MODEL` | Optional | DeepSeek model (default `deepseek-flash`, with thinking turned off) |
 | `GMAIL_USER` / `GMAIL_APP_PASSWORD` | Optional | Email flashcards to yourself |
 | `APP_BASE_URL` | Optional | Base URL in email citation links |
 
@@ -272,7 +273,7 @@ Guest defaults: 1 chat every 5 minutes and 10 chats/day (`GUEST_CHAT_COOLDOWN_SE
 
 Used for:
 - **Embeddings** — `models/gemini-embedding-001` at 3072 dimensions (LangChain)
-- **Chat** — `gemini-2.5-flash` by default (override with `GEMINI_MODEL`)
+- **Chat** — `gemini-3.5-flash-lite` by default (override with `GEMINI_MODEL`)
 
 Free tier has daily limits; if chat fails with 429, wait or switch models in `.env`.
 
