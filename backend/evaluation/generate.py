@@ -96,7 +96,9 @@ async def generate_questions(
     progress: Callable[[str], None] = lambda message: None,
 ) -> list[Question]:
     """Draft questions. `per_type` maps single-fact / cross-chapter / cross-book to a count."""
-    from db.client import list_chunks, list_documents, search_chunks
+    from data.chunks import list_chunks
+    from data.documents import list_documents
+    from retrieval import search_chunks
 
     rng = random.Random(seed)
     documents = [d for d in await list_documents() if d.get('status') == 'ready']

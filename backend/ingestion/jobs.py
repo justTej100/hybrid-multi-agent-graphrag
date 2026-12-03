@@ -8,9 +8,13 @@ import os
 from pathlib import Path
 from uuid import uuid4
 
-from db.client import add_chunks, get_kg_adapter, update_document_status
-from db.pdf import extract_pages
-from db.vector.chunking import chunk_pages
+from data.chunks import add_chunks
+from data.connection import using_postgres
+from data.documents import update_document_status
+from ingestion.chunking import chunk_pages
+from ingestion.embeddings import get_embedder
+from ingestion.pdf import extract_pages
+from knowledge_graph.service import get_kg_adapter
 from storage import download_pdf
 
 logger = logging.getLogger(__name__)
@@ -41,7 +45,10 @@ async def _ingest(document_id: str, storage_path: str) -> None:
 
         warning = looks_like_scan(pages)
         chunks = chunk_pages(pages)
-        await add_chunks(document_id, chunks)
+        vectors = None
+        if using_postgres():
+            vectors = await asyncio.to_thread(get_embedder().embed_texts, [chunk['content'] for chunk in chunks])
+        await add_chunks(document_id, chunks, vectors)
 
         kg = get_kg_adapter()
         if kg is not None and kg.can_extract:

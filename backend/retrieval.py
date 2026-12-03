@@ -16,6 +16,11 @@ import asyncio
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable
 
+from data.chunks import get_page_chunks, keyword_search, nearest_chunks
+from data.connection import using_postgres
+from data.documents import get_scope_document_ids
+from knowledge_graph.service import get_kg_adapter
+
 MODES = ('vector', 'graph', 'hybrid')
 RRF_K = 60
 
@@ -69,10 +74,16 @@ def _fuse(vector_pages: list[PageHit], graph_pages: list[PageHit]) -> list[PageH
     return sorted(fused.values(), key=lambda hit: (-hit.score, hit.document_id, hit.page_number))
 
 
-async def _default_vector_search(query: str, document_ids: list[str], limit: int) -> list[dict]:
-    from db.client import search_chunks
+async def search_chunks(query: str, document_ids: list[str], limit: int = 12) -> list[dict]:
+    """The chunks closest to a question. Embeds the question here, so the data layer never calls a model."""
+    if not document_ids:
+        return []
+    if not using_postgres():
+        return await keyword_search(query, document_ids, limit)
+    from ingestion.embeddings import get_embedder
 
-    return await search_chunks(query, document_ids, limit=limit)
+    vector = await asyncio.to_thread(get_embedder().embed_text, query)
+    return await nearest_chunks(vector, document_ids, limit)
 
 
 async def _context_chunks(
@@ -82,8 +93,6 @@ async def _context_chunks(
     max_chunks: int,
 ) -> list[dict]:
     """Chunks for the answer model, in page-rank order."""
-    from db.client import get_page_chunks
-
     by_page: dict[tuple[str, int], list[dict]] = {}
     for chunk in vector_chunks:
         by_page.setdefault((str(chunk['document_id']), int(chunk['page_number'])), []).append(chunk)
@@ -119,8 +128,6 @@ async def retrieve(
     instead of quietly falling back to vector search; the benchmark uses it so a
     missing graph can never make 'hybrid' secretly equal 'vector'.
     """
-    from db.client import get_kg_adapter, get_scope_document_ids
-
     if mode not in MODES:
         raise ValueError(f'Unknown retrieval mode {mode!r}; use one of {", ".join(MODES)}.')
 
@@ -135,7 +142,7 @@ async def retrieve(
         if vector_search is not None:
             vector_chunks = await vector_search(query, scope)
         else:
-            vector_chunks = await _default_vector_search(query, document_ids, max(chunk_limit, k * 3))
+            vector_chunks = await search_chunks(query, document_ids, max(chunk_limit, k * 3))
         vector_pages = _pages_from_chunks(vector_chunks)
 
     graph_pages: list[PageHit] = []

@@ -5,7 +5,8 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from api.routers.auth import require_admin
-from db.client import count_vectors, count_vectors_for_document, get_document, list_documents, sample_chunks
+from data.chunks import count_vectors, list_chunks
+from data.documents import get_document, list_documents
 from storage import supabase_dashboard_urls
 
 router = APIRouter(prefix='/admin', tags=['Admin'], dependencies=[Depends(require_admin)])
@@ -34,7 +35,7 @@ async def admin_stats() -> dict:
                 'status': doc['status'],
                 'total_pages': doc.get('total_pages'),
                 'storage_path': doc.get('storage_path'),
-                'chunk_count': await count_vectors_for_document(doc['id']),
+                'chunk_count': await count_vectors(doc['id']),
             }
         )
     return {
@@ -49,5 +50,5 @@ async def admin_document_chunks(document_id: str, limit: int = 5) -> dict:
     document = await get_document(document_id)
     if not document:
         raise HTTPException(status_code=404, detail='Document not found.')
-    chunks = await sample_chunks(document_id, limit=min(limit, 20))
+    chunks = await list_chunks(document_id, limit=min(limit, 20))
     return {'document_id': document_id, 'title': document['title'], 'chunks': chunks}

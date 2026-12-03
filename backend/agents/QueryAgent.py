@@ -47,7 +47,8 @@ TOOLS = [vector_search, graph_search]
 
 async def _run_vector_search(query: str, scope: dict | None) -> list[dict]:
     """Return chunk dicts with page_number and text so later agents can cite pages."""
-    from db.client import get_scope_document_ids, search_chunks
+    from data.documents import get_scope_document_ids
+    from retrieval import search_chunks
 
     document_ids = await get_scope_document_ids(scope)
     if not document_ids:
@@ -57,7 +58,8 @@ async def _run_vector_search(query: str, scope: dict | None) -> list[dict]:
 
 async def _run_graph_search(query: str, scope: dict | None) -> str:
     """Return related-concept lines, or an empty string when the graph is off."""
-    from db.client import get_kg_adapter, get_scope_document_ids
+    from data.documents import get_scope_document_ids
+    from knowledge_graph.service import get_kg_adapter
 
     adapter = get_kg_adapter()
     if adapter is None:

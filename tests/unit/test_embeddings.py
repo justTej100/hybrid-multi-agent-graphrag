@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from db.vector.embeddings import VECTOR_SIZE, GeminiEmbedder
+from ingestion.embeddings import VECTOR_SIZE, GeminiEmbedder
 
 
 def test_embedder_requests_3072_dimensions(monkeypatch) -> None:
@@ -21,7 +21,7 @@ def test_embedder_requests_3072_dimensions(monkeypatch) -> None:
         def __init__(self, api_key: str):
             self.models = _Models()
 
-    monkeypatch.setattr('db.vector.embeddings.genai.Client', _Client)
+    monkeypatch.setattr('ingestion.embeddings.genai.Client', _Client)
     embedder = GeminiEmbedder(api_key='test-key')
     assert embedder.embed_text('variance') == [0.0, 1.0]
     assert captured['model'] == 'gemini-embedding-001'

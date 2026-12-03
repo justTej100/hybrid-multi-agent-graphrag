@@ -134,7 +134,7 @@ def _graph_count(table: str) -> int:
 
 
 def test_knowledge_graph_ingestion_and_search(integration_client) -> None:
-    from db.client import get_kg_adapter
+    from knowledge_graph.service import get_kg_adapter
 
     adapter = get_kg_adapter()
     assert adapter is not None
@@ -160,7 +160,8 @@ def test_knowledge_graph_ingestion_and_search(integration_client) -> None:
 def test_graph_and_hybrid_retrieval_return_pages_and_clean_up_on_delete(integration_client) -> None:
     import asyncio
 
-    from db.client import delete_document, get_kg_adapter
+    from data.documents import delete_document
+    from knowledge_graph.service import get_kg_adapter
     from retrieval import retrieve
 
     adapter = get_kg_adapter()

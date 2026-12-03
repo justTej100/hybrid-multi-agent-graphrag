@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import pytest
 
-from db.subscriptions import (
+from data import memory
+from data.documents import create_document
+from data.subscriptions import (
     list_flashcard_offers,
     list_subscriber_emails,
-    reset_memory_subscriptions,
     set_flashcards_open,
     subscribe,
     unsubscribe,
@@ -15,20 +16,12 @@ from db.subscriptions import (
 @pytest.fixture(autouse=True)
 def _memory(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv('DATABASE_URL', '')
-    reset_memory_subscriptions()
-    import db.client as client
-
-    client._memory_documents.clear()
-    client._memory_chunks.clear()
-    client._pool = None
-    client._pool_failed = False
+    memory.reset()
 
 
 @pytest.mark.asyncio
 async def test_subscribe_requires_open_ready_doc() -> None:
-    import db.client as client
-
-    doc_id = await client.create_document('Alg', None, 'ready', 10, 'x.pdf')
+    doc_id = await create_document('Alg', None, 'ready', 10, 'x.pdf')
     with pytest.raises(ValueError, match='not open'):
         await subscribe('guest@example.com', doc_id)
 
@@ -42,9 +35,7 @@ async def test_subscribe_requires_open_ready_doc() -> None:
 
 @pytest.mark.asyncio
 async def test_offers_include_subscription_state() -> None:
-    import db.client as client
-
-    doc_id = await client.create_document('Calc', 'limits', 'ready', 5, 'y.pdf')
+    doc_id = await create_document('Calc', 'limits', 'ready', 5, 'y.pdf')
     await set_flashcards_open(doc_id, True)
     await subscribe('guest@example.com', doc_id)
 

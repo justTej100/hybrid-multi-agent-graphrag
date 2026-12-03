@@ -395,7 +395,7 @@ def _load_demo_graph():
 
 
 def test_anyone_can_browse_the_graph_without_signing_in(client: TestClient) -> None:
-    from db.client import set_kg_adapter
+    from knowledge_graph.service import set_kg_adapter
 
     _load_demo_graph()
     try:
@@ -421,7 +421,7 @@ def test_anyone_can_browse_the_graph_without_signing_in(client: TestClient) -> N
 
 def test_a_concept_shows_short_excerpts_from_every_book_and_its_links(client: TestClient) -> None:
     from api.routers.graph import EXCERPT_CHARS
-    from db.client import set_kg_adapter
+    from knowledge_graph.service import set_kg_adapter
 
     _load_demo_graph()
     try:
@@ -443,7 +443,7 @@ def test_a_concept_shows_short_excerpts_from_every_book_and_its_links(client: Te
 
 def test_the_admin_may_open_the_pdf_behind_an_excerpt(client: TestClient) -> None:
     from api.routers.auth import COOKIE_NAME, issue_session_token
-    from db.client import set_kg_adapter
+    from knowledge_graph.service import set_kg_adapter
 
     _load_demo_graph()
     try:

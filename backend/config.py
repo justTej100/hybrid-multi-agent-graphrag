@@ -5,8 +5,6 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
-
 
 def _load_dotenv() -> None:
     """Load the repo-root .env without overriding variables already set."""
@@ -20,15 +18,12 @@ def _load_dotenv() -> None:
 
 _load_dotenv()
 
-EMBED_MODEL = 'models/gemini-embedding-001'
-VECTOR_SIZE = 3072
 DEFAULT_CHAT_MODEL = 'gemini-3.5-flash-lite'
 DEFAULT_DEEPSEEK_MODEL = 'deepseek-flash'
 DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
 # DeepSeek thinks by default. Every call here wants a short, cheap, direct answer, so turn it off.
 DEEPSEEK_EXTRA_BODY = {'thinking': {'type': 'disabled'}}
 
-_embedder = None
 _generated_secret: str | None = None
 
 # Values that were once the built-in fallback. Anyone can read them in the repo,
@@ -91,33 +86,11 @@ def cors_origins() -> list[str]:
     return [origin for origin in (part.strip().rstrip('/') for part in raw.split(',')) if origin and origin != '*']
 
 
-def set_embedder(embedder) -> None:
-    """Replace the process embedder (tests inject a deterministic stand-in)."""
-    global _embedder
-    _embedder = embedder
-
-
-def get_embedder():
-    """Return the shared embedder, constructing the Gemini client on first use."""
-    global _embedder
-    if _embedder is None:
-        from db.vector.embeddings import GeminiEmbedder
-
-        _embedder = GeminiEmbedder(api_key=gemini_api_key())
-    return _embedder
-
-
-def get_embeddings() -> GoogleGenerativeAIEmbeddings:
-    """Gemini embeddings at 3072 dimensions (matches the vector_chunks column)."""
-    return GoogleGenerativeAIEmbeddings(
-        model=EMBED_MODEL,
-        google_api_key=gemini_api_key(),
-        output_dimensionality=VECTOR_SIZE,
-    )
-
-
-def get_chat_model(*, temperature: float = 0.4, json_mode: bool = False) -> ChatGoogleGenerativeAI:
+def get_chat_model(*, temperature: float = 0.4, json_mode: bool = False):
     """Gemini chat model for tutor answers. Override the model with GEMINI_MODEL."""
+    # Imported here because it is slow to load and the ingestion queue check does not need it.
+    from langchain_google_genai import ChatGoogleGenerativeAI
+
     kwargs: dict = {
         'model': chat_model(),
         'google_api_key': gemini_api_key(),

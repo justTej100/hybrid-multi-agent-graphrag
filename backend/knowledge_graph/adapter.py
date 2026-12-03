@@ -1,18 +1,15 @@
-# backend/db/KnowledgeGraphAdapter.py
-
 from __future__ import annotations
 
 import logging
 
-from .knowledge_graph.extractor import GraphExtractor
-from .knowledge_graph.resolver import EntityResolver
-from .knowledge_graph.retrieval import (
+from .ranking import (
     DEFAULT_DECAY,
     query_ngrams,
     rank_pages,
     seed_weights,
     spread,
 )
+from .resolver import EntityResolver
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +43,8 @@ class KnowledgeGraphAdapter:
         self.store = store
         # Extraction needs DeepSeek (or an injected extractor). Reading the graph does not.
         if extractor is None and deepseek_api_key:
+            from ingestion.extractor import GraphExtractor
+
             extractor = GraphExtractor(api_key=deepseek_api_key)
         self.extractor = extractor
         self.can_extract = extractor is not None
@@ -227,6 +226,3 @@ class KnowledgeGraphAdapter:
                 }
             )
         return {**entity, 'mentions': mentions, 'links': links}
-
-    def close(self):
-        self.store.close()

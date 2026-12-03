@@ -3,6 +3,8 @@ from __future__ import annotations
 from google import genai
 from google.genai import types
 
+from config import gemini_api_key
+
 VECTOR_SIZE = 3072
 # Gemini limits how many texts one embed request may carry; stay under it.
 BATCH_SIZE = 100
@@ -40,3 +42,20 @@ class GeminiEmbedder:
             )
             vectors.extend(list(embedding.values) for embedding in response.embeddings)
         return vectors
+
+
+_embedder = None
+
+
+def set_embedder(embedder) -> None:
+    """Replace the process embedder (tests inject a deterministic stand-in). None restores the default."""
+    global _embedder
+    _embedder = embedder
+
+
+def get_embedder():
+    """The shared embedder, constructing the Gemini client on first use."""
+    global _embedder
+    if _embedder is None:
+        _embedder = GeminiEmbedder(api_key=gemini_api_key())
+    return _embedder

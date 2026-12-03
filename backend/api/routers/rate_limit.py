@@ -3,7 +3,7 @@ from __future__ import annotations
 """Guest chat rate limits: cooldown between messages + daily cap.
 
 Admins (ADMIN_EMAIL) skip limits. Guests are keyed by lowercased email.
-Persists in Postgres `chat_usage` when DATABASE_URL is set; otherwise memory.
+The counts are stored by data/usage.py.
 """
 
 import os
@@ -12,7 +12,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-_memory_usage: dict[str, dict[str, Any]] = {}
+from data.usage import load_usage, save_usage
 
 
 def guest_cooldown_seconds() -> int:
@@ -40,81 +40,17 @@ def _now_utc() -> datetime:
 
 
 async def get_chat_usage(email: str) -> dict[str, Any]:
-    """Return usage row for email (normalized)."""
+    """Today's usage for one email. A row from an earlier day counts as zero."""
     key = email.strip().lower()
     today = _today_utc()
-
-    from db.client import get_pool
-
-    pool = await get_pool()
-    if pool is None:
-        row = _memory_usage.get(key)
-        if not row:
-            return {'email': key, 'last_chat_at': None, 'day_date': today, 'day_count': 0}
-        day_date = row.get('day_date') or today
-        day_count = int(row.get('day_count') or 0)
-        if day_date != today:
-            day_date = today
-            day_count = 0
-        return {
-            'email': key,
-            'last_chat_at': row.get('last_chat_at'),
-            'day_date': day_date,
-            'day_count': day_count,
-        }
-
-    async with pool.acquire() as conn:
-        row = await conn.fetchrow(
-            """
-            SELECT email, last_chat_at, day_date, day_count
-            FROM chat_usage
-            WHERE email = $1
-            """,
-            key,
-        )
-    if not row:
-        return {'email': key, 'last_chat_at': None, 'day_date': today, 'day_count': 0}
-    day_date = row['day_date'] or today
-    day_count = int(row['day_count'] or 0)
-    if day_date != today:
-        day_date = today
-        day_count = 0
+    row = await load_usage(key) or {}
+    same_day = (row.get('day_date') or today) == today
     return {
         'email': key,
-        'last_chat_at': row['last_chat_at'],
-        'day_date': day_date,
-        'day_count': day_count,
+        'last_chat_at': row.get('last_chat_at'),
+        'day_date': today,
+        'day_count': int(row.get('day_count') or 0) if same_day else 0,
     }
-
-
-async def _save_usage(email: str, last_chat_at: datetime, day_date: date, day_count: int) -> None:
-    key = email.strip().lower()
-    from db.client import get_pool
-
-    pool = await get_pool()
-    if pool is None:
-        _memory_usage[key] = {
-            'last_chat_at': last_chat_at,
-            'day_date': day_date,
-            'day_count': day_count,
-        }
-        return
-
-    async with pool.acquire() as conn:
-        await conn.execute(
-            """
-            INSERT INTO chat_usage (email, last_chat_at, day_date, day_count)
-            VALUES ($1, $2, $3, $4)
-            ON CONFLICT (email) DO UPDATE SET
-                last_chat_at = EXCLUDED.last_chat_at,
-                day_date = EXCLUDED.day_date,
-                day_count = EXCLUDED.day_count
-            """,
-            key,
-            last_chat_at,
-            day_date,
-            day_count,
-        )
 
 
 def usage_status(usage: dict[str, Any], *, is_admin: bool) -> dict[str, Any]:
@@ -199,9 +135,4 @@ async def check_and_record_chat(email: str, *, is_admin: bool) -> None:
         )
 
     now = _now_utc()
-    await _save_usage(email, now, today, day_count + 1)
-
-
-def reset_memory_usage() -> None:
-    """Clear in-memory usage (tests)."""
-    _memory_usage.clear()
+    await save_usage(email.strip().lower(), now, today, day_count + 1)

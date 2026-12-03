@@ -29,7 +29,7 @@ async def test_benchmark_scores_every_question_in_every_mode(demo_library) -> No
 
 
 async def test_graph_modes_refuse_to_run_without_a_graph() -> None:
-    from db.client import reset_memory
+    from data.memory import reset as reset_memory
 
     reset_memory()
     question = Question('q', 'Why?', 'single-fact', [GoldRef('x', [1])], reviewed=True)

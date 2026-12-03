@@ -43,15 +43,11 @@ def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> TestClient:
     from agents.service import set_llm
     from api.ip_limit import reset_ip_limits
     from api.main import app
-    from api.routers.rate_limit import reset_memory_usage
-    from db.client import reset_memory
-    from db.subscriptions import reset_memory_subscriptions
+    from data import memory
     from fakes import FakeChatModel
 
     monkeypatch.setattr(storage, 'LOCAL_UPLOAD_DIR', tmp_path)
-    reset_memory()
-    reset_memory_subscriptions()
-    reset_memory_usage()
+    memory.reset()
     reset_ip_limits()
     set_llm(FakeChatModel())
 
@@ -82,10 +78,11 @@ def admin_and_guest(client: TestClient) -> tuple[TestClient, TestClient]:
 @pytest.fixture
 async def demo_library():
     """The offline demo books, loaded into the in-memory store with an in-memory graph."""
-    from db.client import reset_memory, set_kg_adapter
+    from data import memory
     from evaluation.demo import build_demo_library
+    from knowledge_graph.service import set_kg_adapter
 
     adapter = await build_demo_library()
     yield adapter
     set_kg_adapter(None)
-    reset_memory()
+    memory.reset()

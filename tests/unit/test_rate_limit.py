@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from api.routers.rate_limit import check_and_record_chat, reset_memory_usage
+from api.routers.rate_limit import check_and_record_chat
+from data import memory
 
 
 @pytest.fixture(autouse=True)
@@ -10,7 +11,7 @@ def _limits(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv('DATABASE_URL', '')
     monkeypatch.setenv('GUEST_CHAT_COOLDOWN_SECONDS', '300')
     monkeypatch.setenv('GUEST_CHAT_DAILY_LIMIT', '10')
-    reset_memory_usage()
+    memory.reset()
 
 
 @pytest.mark.asyncio
@@ -36,7 +37,7 @@ async def test_guest_daily_limit(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setenv('GUEST_CHAT_COOLDOWN_SECONDS', '0')
     monkeypatch.setenv('GUEST_CHAT_DAILY_LIMIT', '2')
-    reset_memory_usage()
+    memory.reset()
 
     await check_and_record_chat('guest2@test.com', is_admin=False)
     await check_and_record_chat('guest2@test.com', is_admin=False)

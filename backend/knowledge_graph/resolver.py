@@ -1,10 +1,8 @@
-# backend/db/knowledge_graph/resolver.py
-
 from __future__ import annotations
 
 import re
 
-from .retrieval import entity_key
+from .ranking import entity_key
 
 
 class EntityResolver:

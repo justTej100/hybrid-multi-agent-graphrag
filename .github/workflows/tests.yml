@@ -37,7 +37,7 @@ jobs:
             python:
               - *ci
               - backend/**/*.py
-              - backend/**/*.sql
+              - database/**
               - backend/requirements.txt
               - tests/**
               - frontend/worker/**
@@ -46,10 +46,12 @@ jobs:
             integration:
               # Code the Postgres tests reach: storage, routes, ingestion, retrieval and the agents.
               - *ci
-              - backend/db/**
+              - database/**
+              - backend/data/**
+              - backend/ingestion/**
+              - backend/knowledge_graph/**
               - backend/api/**
               - backend/agents/**
-              - backend/jobs.py
               - backend/retrieval.py
               - backend/storage.py
               - backend/config.py

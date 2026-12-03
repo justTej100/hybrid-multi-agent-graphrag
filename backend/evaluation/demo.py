@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import re
 
-from db.knowledge_graph.memory import MemoryGraph
-from db.KnowledgeGraphAdapter import KnowledgeGraphAdapter
+from data.graph_memory import MemoryGraph
+from knowledge_graph.adapter import KnowledgeGraphAdapter
 
 INTRO = [
     'The mean of a sample is the sum of the observations divided by n. Variance measures how far observations '
@@ -80,9 +80,12 @@ class GlossaryExtractor:
 
 async def build_demo_library() -> KnowledgeGraphAdapter:
     """Load the demo books into the in-memory store and graph. Returns the graph adapter."""
-    from db.client import add_chunks, create_document, reset_memory, set_kg_adapter, update_document_status
+    from data import memory
+    from data.chunks import add_chunks
+    from data.documents import create_document, update_document_status
+    from knowledge_graph.service import set_kg_adapter
 
-    reset_memory()
+    memory.reset()
     adapter = KnowledgeGraphAdapter(MemoryGraph(), extractor=GlossaryExtractor())
     for title, pages in BOOKS.items():
         document_id = await create_document(title=title, status='processing')

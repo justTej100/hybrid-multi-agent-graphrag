@@ -7,7 +7,7 @@ from fastapi.responses import Response as FastAPIResponse
 
 from api.routers.auth import get_session_email, is_admin_email, require_admin, require_session
 from api.schemas import BulkDeleteRequest, FlashcardOpenRequest, SharedRequest
-from db.client import (
+from data.documents import (
     create_document,
     delete_document,
     get_document,
@@ -15,8 +15,8 @@ from db.client import (
     set_document_shared,
     update_document_status,
 )
-from db.subscriptions import set_flashcards_open
-from jobs import schedule_ingestion
+from data.subscriptions import set_flashcards_open
+from ingestion.jobs import schedule_ingestion
 from storage import delete_pdf, download_pdf, upload_pdf
 
 router = APIRouter(prefix='/documents', tags=['Documents'])

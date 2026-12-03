@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from db.vector.chunking import chunk_pages
-from jobs import looks_like_scan
+from ingestion.chunking import chunk_pages
+from ingestion.jobs import looks_like_scan
 
 
 def test_chunk_pages_keeps_page_and_ids() -> None:

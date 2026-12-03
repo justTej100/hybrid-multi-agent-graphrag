@@ -4,7 +4,7 @@ This folder answers one study request. `api/routers/chat.py` calls `run_study` i
 
 The loop is refiner, then query, then response, then eval. A failed evaluation returns to the refiner. The loop ends after two retries.
 
-Retrieval goes through `db.client`. With `DATABASE_URL` set, that is pgvector. Without it, overlap between the query words and the chunk text is enough for tests. Graph search runs only when the knowledge graph is enabled, and a graph error becomes an empty graph result so the answer can still be written from the textbook chunks.
+Retrieval goes through `retrieval.py`, which reads from `data/`. With `DATABASE_URL` set, that is pgvector. Without it, overlap between the query words and the chunk text is enough for tests. Graph search runs only when the knowledge graph is enabled, and a graph error becomes an empty graph result so the answer can still be written from the textbook chunks.
 
 `LLM_PROVIDER` set to `gemini`, the default, uses `GEMINI_MODEL`. Set to `deepseek`, it uses the DeepSeek key. Tests pass a fake chat model into `build_pipeline` and never call a live model.
 

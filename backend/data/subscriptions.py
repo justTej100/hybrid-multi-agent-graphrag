@@ -4,14 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from db.client import get_document, get_pool, list_documents
-
-_memory_subscriptions: set[tuple[str, str]] = set()
-
-
-def reset_memory_subscriptions() -> None:
-    """Clear in-memory subscriptions (tests)."""
-    _memory_subscriptions.clear()
+from data import memory
+from data.connection import get_pool
+from data.documents import get_document, list_documents
 
 
 async def set_flashcards_open(document_id: str, enabled: bool) -> dict | None:
@@ -51,7 +46,7 @@ async def subscribe(email: str, document_id: str) -> None:
 
     pool = await get_pool()
     if pool is None:
-        _memory_subscriptions.add((key, document_id))
+        memory.subscriptions.add((key, document_id))
         return
     async with pool.acquire() as conn:
         await conn.execute(
@@ -70,7 +65,7 @@ async def unsubscribe(email: str, document_id: str) -> None:
     key = email.strip().lower()
     pool = await get_pool()
     if pool is None:
-        _memory_subscriptions.discard((key, document_id))
+        memory.subscriptions.discard((key, document_id))
         return
     async with pool.acquire() as conn:
         await conn.execute(
@@ -87,7 +82,7 @@ async def list_subscriber_emails(document_id: str) -> list[str]:
     """Emails subscribed to a document."""
     pool = await get_pool()
     if pool is None:
-        return sorted(email for email, doc_id in _memory_subscriptions if doc_id == document_id)
+        return sorted(email for email, doc_id in memory.subscriptions if doc_id == document_id)
     async with pool.acquire() as conn:
         rows = await conn.fetch(
             """
@@ -104,7 +99,7 @@ async def is_subscribed(email: str, document_id: str) -> bool:
     key = email.strip().lower()
     pool = await get_pool()
     if pool is None:
-        return (key, document_id) in _memory_subscriptions
+        return (key, document_id) in memory.subscriptions
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
             """
@@ -136,9 +131,3 @@ async def list_flashcard_offers(email: str | None) -> list[dict[str, Any]]:
             }
         )
     return offers
-
-
-async def delete_subscriptions_for_document(document_id: str) -> None:
-    """Drop in-memory subscriptions when a document is deleted. Postgres cascades."""
-    global _memory_subscriptions
-    _memory_subscriptions = {(email, doc_id) for email, doc_id in _memory_subscriptions if doc_id != document_id}

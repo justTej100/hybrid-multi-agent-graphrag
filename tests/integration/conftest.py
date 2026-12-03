@@ -30,15 +30,13 @@ def integration_client(monkeypatch: pytest.MonkeyPatch, tmp_path) -> TestClient:
     from agents.service import set_llm
     from api.main import app
     from api.routers.auth import COOKIE_NAME, issue_session_token
-    from api.routers.rate_limit import reset_memory_usage
-    from db.client import reset_memory, set_embedder, set_kg_extractor
-    from db.subscriptions import reset_memory_subscriptions
+    from data import memory
     from fakes import FakeChatModel, FakeGraphExtractor, HashEmbedder
+    from ingestion.embeddings import set_embedder
+    from knowledge_graph.service import set_kg_extractor
 
     monkeypatch.setattr(storage, 'LOCAL_UPLOAD_DIR', tmp_path)
-    reset_memory()
-    reset_memory_subscriptions()
-    reset_memory_usage()
+    memory.reset()
     set_embedder(HashEmbedder())
     set_kg_extractor(FakeGraphExtractor())
     set_llm(FakeChatModel())

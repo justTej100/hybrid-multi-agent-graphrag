@@ -20,7 +20,9 @@ from fastapi.responses import FileResponse
 
 from api.ip_limit import limit_public_graph
 from api.routers.auth import get_session_email, is_admin_email
-from db.client import get_kg_adapter, get_page_chunks, list_documents
+from data.chunks import get_page_chunks
+from data.documents import list_documents
+from knowledge_graph.service import get_kg_adapter
 
 router = APIRouter(tags=['Graph'])
 

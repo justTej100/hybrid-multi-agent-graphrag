@@ -8,7 +8,7 @@ from agents.service import LLMError, run_study
 from api.routers.auth import get_session_email, is_admin_email, require_admin, require_session
 from api.routers.rate_limit import check_and_record_chat
 from api.schemas import ChatRequest, EvalResponse, StudyResponse
-from db.client import (
+from data.sessions import (
     append_study_message,
     create_study_session,
     get_study_session,

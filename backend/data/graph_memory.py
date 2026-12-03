@@ -1,4 +1,3 @@
-# backend/db/knowledge_graph/memory.py
 """In-memory graph store with the same method names as PostgresGraph.
 
 Used by tests and by `python -m evaluation demo` so the graph logic can run
@@ -15,12 +14,6 @@ class MemoryGraph:
         self.entities: dict[str, dict] = {}
         self.edges: dict[tuple[str, str, str], dict] = {}
         self.mentions_by_entity: dict[str, set[tuple[str, int]]] = defaultdict(set)
-
-    def close(self) -> None:
-        return None
-
-    def ensure_schema(self) -> None:
-        return None
 
     def upsert_entity(self, key: str, name: str, entity_type: str, description: str) -> None:
         current = self.entities.get(key)

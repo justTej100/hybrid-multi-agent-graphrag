@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from db.knowledge_graph.extractor import parse_graph_json
-from db.knowledge_graph.memory import MemoryGraph
-from db.knowledge_graph.retrieval import entity_key, query_ngrams, rank_pages, seed_weights, spread
-from db.KnowledgeGraphAdapter import KnowledgeGraphAdapter
+from ingestion.extractor import parse_graph_json
+from data.graph_memory import MemoryGraph
+from knowledge_graph.ranking import entity_key, query_ngrams, rank_pages, seed_weights, spread
+from knowledge_graph.adapter import KnowledgeGraphAdapter
 
 
 class ScriptedExtractor:

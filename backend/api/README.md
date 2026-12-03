@@ -2,7 +2,7 @@
 
 This folder is the FastAPI application. `main.py` builds the app. `schemas.py` holds the request and response models the routers share. `routers` holds one module per area of the product.
 
-The process starts here. On startup the lifespan calls `db.client.init_schema`, which creates tables when Postgres is configured. On shutdown it closes pools. Middleware allows credentialed browser calls and signed session cookies. Each router is mounted with no extra path prefix, so routes such as `/chat` and `/documents` are the public URLs.
+The process starts here. On startup the lifespan calls `data.connection.init_schema`, which creates tables when Postgres is configured. On shutdown it closes pools. Middleware adds signed session cookies. Other sites get no CORS access unless `CORS_ALLOWED_ORIGINS` lists them. Each router is mounted with no extra path prefix, so routes such as `/chat` and `/documents` are the public URLs.
 
 When `DATABASE_URL` is unset, document, subscription, usage, and session calls stay in memory. When it is set, those calls go to Postgres. The knowledge graph needs a database to read and `DEEPSEEK_API_KEY` to build.
 

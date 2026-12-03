@@ -15,7 +15,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 import config  # loads the repo-root .env
 from api.routers import admin, auth, chat, documents, flashcards, graph
-from db.client import init_schema, shutdown
+from data.connection import init_schema, shutdown
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / 'frontend' / 'dist'
 

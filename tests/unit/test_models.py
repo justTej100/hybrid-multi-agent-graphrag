@@ -34,7 +34,7 @@ def test_answers_from_deepseek_use_the_shared_model_without_thinking(monkeypatch
 def test_graph_extraction_uses_the_shared_model_without_thinking(monkeypatch: pytest.MonkeyPatch) -> None:
     from types import SimpleNamespace
 
-    from db.knowledge_graph.extractor import GraphExtractor
+    from ingestion.extractor import GraphExtractor
 
     monkeypatch.delenv('DEEPSEEK_MODEL', raising=False)
     seen: dict = {}

@@ -41,7 +41,7 @@ async def test_hybrid_falls_back_to_vector_when_the_question_names_no_known_enti
 
 
 async def test_document_scope_is_respected_by_every_mode(demo_library) -> None:
-    from db.client import list_documents
+    from data.documents import list_documents
 
     documents = await list_documents()
     regression = next(d for d in documents if d['title'] == 'Regression Notes')
@@ -53,7 +53,9 @@ async def test_document_scope_is_respected_by_every_mode(demo_library) -> None:
 
 
 async def test_missing_graph_is_quiet_in_the_app_and_loud_in_the_benchmark() -> None:
-    from db.client import add_chunks, create_document, reset_memory, update_document_status
+    from data.chunks import add_chunks
+    from data.documents import create_document, update_document_status
+    from data.memory import reset as reset_memory
 
     reset_memory()
     document_id = await create_document('Book', status='processing')
@@ -73,7 +75,7 @@ async def test_unknown_mode_is_rejected() -> None:
 
 
 async def test_empty_library_returns_nothing() -> None:
-    from db.client import reset_memory
+    from data.memory import reset as reset_memory
 
     reset_memory()
     result = await retrieve('anything', {'type': 'library'}, 'vector')

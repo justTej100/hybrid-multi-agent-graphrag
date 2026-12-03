@@ -1,6 +1,6 @@
 """Postgres storage for the knowledge graph (works on Supabase).
 
-Tables (created by db/schema.sql):
+Tables (created by database/schema.sql):
     kg_entities  (key, name, type, description)       one row per concept
     kg_mentions  (entity_key, document_id, page_number) where a concept appears
     kg_edges     (source_key, target_key, relationship, evidence, document_id, page_number)
@@ -17,43 +17,41 @@ mentions.
 from __future__ import annotations
 
 import re
-from typing import Any
 
-import psycopg
-from psycopg.rows import dict_row
+from data.connection import connect, execute, fetch_all, using_postgres
 
 _REL_TYPE = re.compile(r'^[A-Z][A-Z_]*$')
 
 
+_store_override = None
+
+
+def set_store(store) -> None:
+    """Use this graph store instead of Postgres (tests and the offline demo). None restores the default."""
+    global _store_override
+    _store_override = store
+
+
+def get_store():
+    """Where the graph lives: Postgres, or None when there is no database."""
+    if _store_override is not None:
+        return _store_override
+    return PostgresGraph() if using_postgres() else None
+
+
+def delete_unused_entities(conn) -> None:
+    """Drop concepts that no page mentions any more."""
+    conn.execute(
+        'DELETE FROM kg_entities e WHERE NOT EXISTS (SELECT 1 FROM kg_mentions m WHERE m.entity_key = e.key)'
+    )
+
+
 class PostgresGraph:
-    def __init__(self, database_url: str):
-        self.database_url = database_url
-
-    def _connect(self):
-        return psycopg.connect(self.database_url, row_factory=dict_row)
-
-    def _rows(self, sql: str, params: tuple | dict = ()) -> list[dict[str, Any]]:
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute(sql, params)
-                return [dict(row) for row in cur.fetchall()]
-
-    def _execute(self, sql: str, params: tuple | dict = ()) -> None:
-        with self._connect() as conn:
-            conn.execute(sql, params)
-            conn.commit()
-
-    def close(self) -> None:
-        return None
-
-    def ensure_schema(self) -> None:
-        """The tables come from db/schema.sql, applied at startup."""
-        return None
 
     # ------------------------------------------------------------------ writes
 
     def upsert_entity(self, key: str, name: str, entity_type: str, description: str) -> None:
-        self._execute(
+        execute(
             """
             INSERT INTO kg_entities (key, name, type, description)
             VALUES (%s, %s, %s, %s)
@@ -67,7 +65,7 @@ class PostgresGraph:
         )
 
     def add_mention(self, key: str, book_id: str, page_number: int) -> None:
-        self._execute(
+        execute(
             """
             INSERT INTO kg_mentions (entity_key, document_id, page_number)
             VALUES (%s, %s, %s)
@@ -87,7 +85,7 @@ class PostgresGraph:
     ) -> None:
         if not _REL_TYPE.match(relationship_type):
             raise ValueError(f'Invalid relationship type: {relationship_type!r}')
-        self._execute(
+        execute(
             """
             INSERT INTO kg_edges (source_key, target_key, relationship, evidence, document_id, page_number)
             VALUES (%s, %s, %s, %s, %s, %s)
@@ -101,30 +99,26 @@ class PostgresGraph:
 
     def delete_book(self, book_id: str) -> None:
         book_id = str(book_id)
-        with self._connect() as conn:
+        with connect() as conn:
             conn.execute('DELETE FROM kg_edges WHERE document_id = %s', (book_id,))
             conn.execute('DELETE FROM kg_mentions WHERE document_id = %s', (book_id,))
-            conn.execute(
-                'DELETE FROM kg_entities e WHERE NOT EXISTS '
-                '(SELECT 1 FROM kg_mentions m WHERE m.entity_key = e.key)'
-            )
-            conn.commit()
+            delete_unused_entities(conn)
 
     # ------------------------------------------------------------------- reads
 
     def find_entities(self, keys: list[str]) -> list[dict]:
         if not keys:
             return []
-        return self._rows('SELECT key, name FROM kg_entities WHERE key = ANY(%s)', (list(keys),))
+        return fetch_all('SELECT key, name FROM kg_entities WHERE key = ANY(%s)', (list(keys),))
 
     def get_entity(self, key: str) -> dict | None:
-        rows = self._rows('SELECT key, name, type, description FROM kg_entities WHERE key = %s', (key,))
+        rows = fetch_all('SELECT key, name, type, description FROM kg_entities WHERE key = %s', (key,))
         return rows[0] if rows else None
 
     def neighbours(self, keys: list[str]) -> list[dict]:
         if not keys:
             return []
-        return self._rows(
+        return fetch_all(
             """
             SELECT source_key AS source, target_key AS target, relationship,
                    evidence, document_id::text AS book_id, page_number
@@ -141,7 +135,7 @@ class PostgresGraph:
         if book_ids is not None and not book_ids:
             return []
         if book_ids is None:
-            return self._rows(
+            return fetch_all(
                 """
                 SELECT entity_key AS key, document_id::text AS book_id, page_number
                 FROM kg_mentions WHERE entity_key = ANY(%s)
@@ -149,7 +143,7 @@ class PostgresGraph:
                 """,
                 (list(keys),),
             )
-        return self._rows(
+        return fetch_all(
             """
             SELECT entity_key AS key, document_id::text AS book_id, page_number
             FROM kg_mentions
@@ -161,7 +155,7 @@ class PostgresGraph:
 
     def list_entities(self, limit: int) -> list[dict]:
         """The most-mentioned concepts first, each with its first page."""
-        return self._rows(
+        return fetch_all(
             """
             SELECT e.key, e.name, e.type, e.description,
                    count(m.*)::int AS mention_count,
@@ -179,7 +173,7 @@ class PostgresGraph:
     def list_edges(self, limit: int, keys: list[str] | None = None) -> list[dict]:
         """Edges with names resolved. With `keys`, only edges between those concepts."""
         where = 'WHERE r.source_key = ANY(%(keys)s) AND r.target_key = ANY(%(keys)s)' if keys is not None else ''
-        return self._rows(
+        return fetch_all(
             f"""
             SELECT r.source_key, r.target_key, a.name AS source, r.relationship, b.name AS target,
                    r.evidence, r.document_id::text AS book_id, r.page_number
@@ -194,7 +188,7 @@ class PostgresGraph:
         )
 
     def counts(self) -> dict[str, int]:
-        rows = self._rows(
+        rows = fetch_all(
             'SELECT (SELECT count(*) FROM kg_entities)::int AS entities, '
             '(SELECT count(*) FROM kg_edges)::int AS edges'
         )

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 Set STORAGE_BACKEND=supabase for cloud storage (requires SUPABASE_URL +
 SUPABASE_SERVICE_KEY). Production defaults to supabase when ENVIRONMENT=production.
-Supabase uploads go through db.storage.PDFStorage.
 """
 
 import logging
@@ -85,21 +84,25 @@ def _warn_if_publishable_key_configured() -> None:
         )
 
 
-def _pdf_storage():
-    from db.storage import PDFStorage
+def _bucket():
+    """The bucket's file API, from a client that holds the service key."""
+    return _client().storage.from_(_bucket_name())
+
+
+def _client():
+    from supabase import create_client
 
     _require_supabase_config()
-    return PDFStorage(os.environ['SUPABASE_URL'], supabase_write_key() or '', bucket=_bucket_name())
+    return create_client(os.environ['SUPABASE_URL'], supabase_write_key() or '')
 
 
-def _ensure_bucket(client) -> str:
+def _ensure_bucket() -> None:
     """Create the storage bucket if it does not exist yet."""
-    bucket = _bucket_name()
+    storage = _client().storage
     try:
-        client.storage.get_bucket(bucket)
+        storage.get_bucket(_bucket_name())
     except Exception:
-        client.storage.create_bucket(bucket)
-    return bucket
+        storage.create_bucket(_bucket_name())
 
 
 def _upload_local(document_id: str, data: bytes) -> str:
@@ -112,9 +115,9 @@ def _upload_local(document_id: str, data: bytes) -> str:
 def _upload_supabase(document_id: str, filename: str, data: bytes) -> str:
     safe_name = Path(filename).name or f'{document_id}.pdf'
     storage_path = f'documents/{document_id}/{safe_name}'
-    store = _pdf_storage()
-    _ensure_bucket(store.client)
-    return store.upload_bytes(data, storage_path)
+    _ensure_bucket()
+    _bucket().upload(storage_path, data, {'content-type': 'application/pdf', 'upsert': 'true'})
+    return storage_path
 
 
 def upload_pdf(document_id: str, filename: str, data: bytes) -> str:
@@ -141,8 +144,7 @@ def download_pdf(storage_path: str) -> bytes:
     if storage_backend() == 'local' and not supabase_write_key():
         raise FileNotFoundError(storage_path)
 
-    store = _pdf_storage()
-    return store.download_bytes(storage_path)
+    return _bucket().download(storage_path)
 
 
 def delete_pdf(storage_path: str) -> None:
@@ -161,8 +163,7 @@ def delete_pdf(storage_path: str) -> None:
         return
 
     try:
-        store = _pdf_storage()
-        store.delete(storage_path)
+        _bucket().remove([storage_path])
     except StorageError:
         if _use_supabase_storage():
             raise

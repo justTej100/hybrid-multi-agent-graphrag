@@ -6,8 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from api.routers.auth import get_session_email, require_admin, require_session
 from api.schemas import FlashcardBroadcastRequest, FlashcardEmailRequest, FlashcardSubscribeRequest
-from db.client import get_document
-from db.subscriptions import (
+from data.documents import get_document
+from data.subscriptions import (
     list_flashcard_offers,
     list_subscriber_emails,
     subscribe as subscribe_flashcards,

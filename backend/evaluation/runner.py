@@ -47,7 +47,8 @@ async def run_benchmark(
     concurrency: int = 1,
 ) -> Run:
     """Retrieve `depth` pages per question and mode, using the app's own retrieval code."""
-    from db.client import get_kg_adapter, list_documents
+    from data.documents import list_documents
+    from knowledge_graph.service import get_kg_adapter
 
     unknown = [mode for mode in modes if mode not in MODES]
     if unknown:
