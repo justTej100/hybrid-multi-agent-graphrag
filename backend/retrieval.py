@@ -82,8 +82,9 @@ async def search_chunks(query: str, document_ids: list[str], limit: int = 12) ->
         return await keyword_search(query, document_ids, limit)
     from ingestion.embeddings import get_embedder
 
-    vector = await asyncio.to_thread(get_embedder().embed_text, query)
-    return await nearest_chunks(vector, document_ids, limit)
+    embedder = get_embedder()
+    vector = await asyncio.to_thread(embedder.embed_query, query)
+    return await nearest_chunks(vector, embedder.model, document_ids, limit)
 
 
 async def _context_chunks(

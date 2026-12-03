@@ -21,7 +21,7 @@ def _counts(document_id: str) -> tuple[int, int]:
         with conn.cursor() as cur:
             cur.execute('SELECT COUNT(*) AS n FROM chunks WHERE document_id = %s', (document_id,))
             chunks = int(cur.fetchone()['n'])
-            cur.execute('SELECT COUNT(*) AS n FROM vector_chunks WHERE document_id = %s', (document_id,))
+            cur.execute('SELECT COUNT(*) AS n FROM chunk_embeddings WHERE document_id = %s', (document_id,))
             vectors = int(cur.fetchone()['n'])
     return chunks, vectors
 

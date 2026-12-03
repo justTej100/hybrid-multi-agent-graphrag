@@ -10,9 +10,9 @@ from uuid import uuid4
 
 from data.chunks import add_chunks
 from data.connection import using_postgres
-from data.documents import update_document_status
+from data.documents import get_document, update_document_status
 from ingestion.chunking import chunk_pages
-from ingestion.embeddings import get_embedder
+from ingestion.embeddings import MAX_BATCH, get_embedder
 from ingestion.pdf import extract_pages
 from knowledge_graph.service import get_kg_adapter
 from storage import download_pdf
@@ -32,6 +32,7 @@ def looks_like_scan(pages: list[dict]) -> bool:
 async def _ingest(document_id: str, storage_path: str) -> None:
     temp_path: str | None = None
     try:
+        title = (await get_document(document_id) or {}).get('title') or ''
         payload = await asyncio.to_thread(download_pdf, storage_path)
         temp_dir = Path(os.environ.get('TEMP') or os.environ.get('TMP') or '/tmp')
         temp_dir.mkdir(parents=True, exist_ok=True)
@@ -45,10 +46,14 @@ async def _ingest(document_id: str, storage_path: str) -> None:
 
         warning = looks_like_scan(pages)
         chunks = chunk_pages(pages)
-        vectors = None
+        vectors = model = None
         if using_postgres():
-            vectors = await asyncio.to_thread(get_embedder().embed_texts, [chunk['content'] for chunk in chunks])
-        await add_chunks(document_id, chunks, vectors)
+            embedder = get_embedder()
+            model, vectors = embedder.model, []
+            for start in range(0, len(chunks), MAX_BATCH):
+                texts = [chunk['content'] for chunk in chunks[start : start + MAX_BATCH]]
+                vectors += await asyncio.to_thread(embedder.embed_documents, texts, title)
+        await add_chunks(document_id, chunks, vectors, model)
 
         kg = get_kg_adapter()
         if kg is not None and kg.can_extract:

@@ -31,14 +31,23 @@ CREATE TABLE IF NOT EXISTS chunks (
     content TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS vector_chunks (
+-- One embedding per chunk, with the model that made it. Vectors from different
+-- models cannot be compared, so every search asks for one model by name.
+--
+-- Databases created before December 2026 also have a vector_chunks table with
+-- 3072-dimension vectors from gemini-embedding-001. Nothing reads it now and
+-- nothing here deletes it. "python -m ingestion reembed" fills this table from
+-- the chunk text, and its --drop-old flag then removes the old one.
+CREATE TABLE IF NOT EXISTS chunk_embeddings (
     chunk_id TEXT PRIMARY KEY
         REFERENCES chunks(chunk_id)
         ON DELETE CASCADE,
     document_id UUID NOT NULL
         REFERENCES documents(id)
         ON DELETE CASCADE,
-    embedding vector(3072)
+    model TEXT NOT NULL,
+    embedding halfvec(768) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS flashcard_subscriptions (
@@ -60,14 +69,15 @@ CREATE TABLE IF NOT EXISTS chat_usage (
 CREATE INDEX IF NOT EXISTS chunks_document_idx
 ON chunks(document_id);
 
-CREATE INDEX IF NOT EXISTS vector_chunks_document_idx
-ON vector_chunks(document_id);
+CREATE INDEX IF NOT EXISTS chunk_embeddings_document_idx
+ON chunk_embeddings(document_id);
 
--- pgvector refuses HNSW indexes on vector columns above 2000 dimensions.
--- Index the halfvec cast instead, and use the same expression in search.
-CREATE INDEX IF NOT EXISTS vector_chunks_embedding_idx
-ON vector_chunks
-USING hnsw ((embedding::halfvec(3072)) halfvec_cosine_ops);
+CREATE INDEX IF NOT EXISTS chunk_embeddings_created_idx
+ON chunk_embeddings(created_at);
+
+CREATE INDEX IF NOT EXISTS chunk_embeddings_embedding_idx
+ON chunk_embeddings
+USING hnsw (embedding halfvec_cosine_ops);
 
 CREATE TABLE IF NOT EXISTS study_sessions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -147,7 +157,7 @@ ON kg_edges(document_id);
 -- that door. The backend connects as the table owner, which RLS does not restrict.
 ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chunks ENABLE ROW LEVEL SECURITY;
-ALTER TABLE vector_chunks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE chunk_embeddings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE flashcard_subscriptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chat_usage ENABLE ROW LEVEL SECURITY;
 ALTER TABLE study_sessions ENABLE ROW LEVEL SECURITY;

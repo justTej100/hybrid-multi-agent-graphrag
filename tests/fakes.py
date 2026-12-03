@@ -162,9 +162,10 @@ class FakeChatModel(Runnable):
 class HashEmbedder:
     """Bag-of-tokens embedding so pgvector retrieval works without Gemini."""
 
-    dim = 3072
+    dim = 768
+    model = 'hash-embedder'
 
-    def embed_text(self, text: str) -> list[float]:
+    def embed_query(self, text: str) -> list[float]:
         vector = [0.0] * self.dim
         for token in re.findall(r'[a-z0-9]+', text.lower()):
             digest = hashlib.md5(token.encode()).hexdigest()
@@ -172,8 +173,8 @@ class HashEmbedder:
         norm = math.sqrt(sum(value * value for value in vector)) or 1.0
         return [value / norm for value in vector]
 
-    def embed_texts(self, texts: list[str]) -> list[list[float]]:
-        return [self.embed_text(text) for text in texts]
+    def embed_documents(self, texts: list[str], title: str = '') -> list[list[float]]:
+        return [self.embed_query(text) for text in texts]
 
 
 class FakeGraphExtractor:

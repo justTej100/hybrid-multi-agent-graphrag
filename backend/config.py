@@ -66,6 +66,23 @@ def deepseek_api_key() -> str:
     return os.environ.get('DEEPSEEK_API_KEY', '').strip()
 
 
+def _whole_number(name: str, default: int, minimum: int = 0) -> int:
+    try:
+        return max(minimum, int(os.environ.get(name, '').strip() or default))
+    except ValueError:
+        return default
+
+
+def embed_per_minute() -> int:
+    """Texts ingestion may embed per minute (INGEST_EMBED_PER_MINUTE, 0 for no limit)."""
+    return _whole_number('INGEST_EMBED_PER_MINUTE', 80)
+
+
+def embed_per_day() -> int:
+    """Texts ingestion may embed per day (INGEST_EMBED_PER_DAY, 0 for no limit). The rest is left for live questions."""
+    return _whole_number('INGEST_EMBED_PER_DAY', 900)
+
+
 def chat_model() -> str:
     """The Gemini model that answers guests. Override with GEMINI_MODEL."""
     return os.environ.get('GEMINI_MODEL', '').strip() or DEFAULT_CHAT_MODEL

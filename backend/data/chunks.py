@@ -30,49 +30,70 @@ def _public(row: dict[str, Any], **extra) -> dict[str, Any]:
     }
 
 
-def _insert(document_id: str, chunks: list[dict[str, Any]], vectors: list[list[float]]) -> None:
-    with connect() as conn, conn.cursor() as cur:
-        for chunk, vector in zip(chunks, vectors, strict=True):
-            cur.execute(
-                """
-                INSERT INTO chunks (document_id, chunk_id, page_number, content)
-                VALUES (%s, %s, %s, %s)
-                ON CONFLICT (chunk_id) DO UPDATE SET
-                    content = EXCLUDED.content,
-                    page_number = EXCLUDED.page_number
-                """,
-                (document_id, chunk['chunk_id'], chunk['page_number'], _text(chunk)),
-            )
-            cur.execute(
-                """
-                INSERT INTO vector_chunks (chunk_id, document_id, embedding)
-                VALUES (%s, %s, %s::vector)
-                ON CONFLICT (chunk_id) DO UPDATE SET embedding = EXCLUDED.embedding
-                """,
-                (chunk['chunk_id'], document_id, _vector_literal(vector)),
-            )
+def insert_chunks(conn, document_id: str, chunks: list[dict[str, Any]], vectors: list[list[float]], model: str) -> None:
+    """Write chunks and their embeddings inside the caller's transaction."""
+    with conn.cursor() as cur:
+        cur.executemany(
+            """
+            INSERT INTO chunks (document_id, chunk_id, page_number, content)
+            VALUES (%s, %s, %s, %s)
+            ON CONFLICT (chunk_id) DO UPDATE SET
+                content = EXCLUDED.content,
+                page_number = EXCLUDED.page_number
+            """,
+            [(document_id, chunk['chunk_id'], chunk['page_number'], _text(chunk)) for chunk in chunks],
+        )
+        cur.executemany(
+            """
+            INSERT INTO chunk_embeddings (chunk_id, document_id, model, embedding)
+            VALUES (%s, %s, %s, %s::halfvec)
+            ON CONFLICT (chunk_id) DO UPDATE SET
+                model = EXCLUDED.model,
+                embedding = EXCLUDED.embedding,
+                created_at = NOW()
+            """,
+            [
+                (chunk['chunk_id'], document_id, model, _vector_literal(vector))
+                for chunk, vector in zip(chunks, vectors, strict=True)
+            ],
+        )
+
+
+def _insert(document_id: str, chunks: list[dict[str, Any]], vectors: list[list[float]], model: str) -> None:
+    with connect() as conn:
+        insert_chunks(conn, document_id, chunks, vectors, model)
+
+
+def remember_chunks(document_id: str, chunks: list[dict[str, Any]]) -> None:
+    """Keep chunk text in memory, replacing any chunk with the same id."""
+    ids = {chunk['chunk_id'] for chunk in chunks}
+    memory.chunks[:] = [chunk for chunk in memory.chunks if chunk['chunk_id'] not in ids]
+    memory.chunks.extend(
+        {
+            'chunk_id': chunk['chunk_id'],
+            'document_id': str(document_id),
+            'page_number': chunk['page_number'],
+            'content': _text(chunk),
+        }
+        for chunk in chunks
+    )
 
 
 async def add_chunks(
-    document_id: str, chunks: list[dict[str, Any]], vectors: list[list[float]] | None = None
+    document_id: str,
+    chunks: list[dict[str, Any]],
+    vectors: list[list[float]] | None = None,
+    model: str | None = None,
 ) -> None:
     """Save chunk text with its embeddings, one vector per chunk. Without a database only the text is kept."""
     if not chunks:
         return
     if not using_postgres():
-        memory.chunks.extend(
-            {
-                'chunk_id': chunk['chunk_id'],
-                'document_id': str(document_id),
-                'page_number': chunk['page_number'],
-                'content': _text(chunk),
-            }
-            for chunk in chunks
-        )
+        remember_chunks(document_id, chunks)
         return
-    if vectors is None:
-        raise ValueError('Chunks stored in Postgres need their embeddings.')
-    await asyncio.to_thread(_insert, document_id, chunks, vectors)
+    if vectors is None or not model:
+        raise ValueError('Chunks stored in Postgres need their embeddings and the model that made them.')
+    await asyncio.to_thread(_insert, document_id, chunks, vectors, model)
 
 
 def _in_memory(document_id: str) -> list[dict[str, Any]]:
@@ -93,8 +114,10 @@ async def keyword_search(query: str, document_ids: list[str], limit: int = 12) -
     return [_public(chunk, similarity=score) for score, chunk in scored[:limit]]
 
 
-async def nearest_chunks(vector: list[float], document_ids: list[str], limit: int = 12) -> list[dict[str, Any]]:
-    """The chunks whose embeddings are closest to `vector`, best first."""
+async def nearest_chunks(
+    vector: list[float], model: str, document_ids: list[str], limit: int = 12
+) -> list[dict[str, Any]]:
+    """The chunks whose embeddings are closest to `vector`, best first. Only vectors made by `model` count."""
     if not document_ids:
         return []
     literal = _vector_literal(vector)
@@ -102,14 +125,14 @@ async def nearest_chunks(vector: list[float], document_ids: list[str], limit: in
         fetch_all,
         """
         SELECT c.chunk_id, c.document_id, c.page_number, c.content,
-               1 - (v.embedding::halfvec(3072) <=> %s::halfvec(3072)) AS similarity
-        FROM vector_chunks v
+               1 - (v.embedding <=> %s::halfvec) AS similarity
+        FROM chunk_embeddings v
         JOIN chunks c ON c.chunk_id = v.chunk_id
-        WHERE v.document_id = ANY(%s)
-        ORDER BY v.embedding::halfvec(3072) <=> %s::halfvec(3072)
+        WHERE v.document_id = ANY(%s) AND v.model = %s
+        ORDER BY v.embedding <=> %s::halfvec
         LIMIT %s
         """,
-        (literal, [uuid.UUID(str(document_id)) for document_id in document_ids], literal, limit),
+        (literal, [uuid.UUID(str(document_id)) for document_id in document_ids], model, literal, limit),
     )
     return [_public(row, similarity=float(row['similarity'] or 0.0)) for row in rows]
 
@@ -146,8 +169,99 @@ async def count_vectors(document_id: str | None = None) -> int:
         return len(_in_memory(document_id)) if document_id else len(memory.chunks)
     if document_id:
         row = await asyncio.to_thread(
-            fetch_one, 'SELECT COUNT(*) AS n FROM vector_chunks WHERE document_id = %s', (document_id,)
+            fetch_one, 'SELECT COUNT(*) AS n FROM chunk_embeddings WHERE document_id = %s', (document_id,)
         )
     else:
-        row = await asyncio.to_thread(fetch_one, 'SELECT COUNT(*) AS n FROM vector_chunks')
+        row = await asyncio.to_thread(fetch_one, 'SELECT COUNT(*) AS n FROM chunk_embeddings')
     return int(row['n'])
+
+
+async def embedded_today() -> int:
+    """Chunks embedded since midnight Pacific time, which is when Gemini's daily quota starts again."""
+    if not using_postgres():
+        return 0
+    row = await asyncio.to_thread(
+        fetch_one,
+        """
+        SELECT COUNT(*) AS n FROM chunk_embeddings
+        WHERE created_at >= date_trunc('day', NOW() AT TIME ZONE 'America/Los_Angeles')
+                            AT TIME ZONE 'America/Los_Angeles'
+        """,
+    )
+    return int(row['n'])
+
+
+# ------------------------------------------------------------- changing the model
+
+_MISSING = """
+    FROM chunks c
+    LEFT JOIN chunk_embeddings v ON v.chunk_id = c.chunk_id AND v.model = %s
+    WHERE v.chunk_id IS NULL
+"""
+
+
+async def embedding_status(model: str) -> dict[str, Any]:
+    """How many chunks `model` has not embedded yet, and whether the old 3072-dimension table is still there."""
+    if not using_postgres():
+        return {'model': None, 'missing': 0, 'old_vectors': False}
+    row = await asyncio.to_thread(
+        fetch_one,
+        f"SELECT (SELECT COUNT(*) {_MISSING}) AS missing, to_regclass('public.vector_chunks') IS NOT NULL AS old_vectors",
+        (model,),
+    )
+    return {'model': model, 'missing': int(row['missing']), 'old_vectors': bool(row['old_vectors'])}
+
+
+async def next_unembedded(model: str, limit: int) -> list[dict[str, Any]]:
+    """The next chunks `model` still has to embed, all from one book, with the book's title."""
+    return await asyncio.to_thread(
+        fetch_all,
+        f"""
+        WITH missing AS (SELECT c.chunk_id, c.document_id, c.page_number, c.content {_MISSING})
+        SELECT m.chunk_id, m.document_id, m.page_number, m.content, d.title
+        FROM missing m
+        JOIN documents d ON d.id = m.document_id
+        WHERE m.document_id = (SELECT document_id FROM missing ORDER BY document_id LIMIT 1)
+        ORDER BY m.page_number, m.chunk_id
+        LIMIT %s
+        """,
+        (model, limit),
+    )
+
+
+def _save_embeddings(chunks: list[dict[str, Any]], vectors: list[list[float]], model: str) -> None:
+    with connect() as conn, conn.cursor() as cur:
+        # Selecting from chunks skips any that were deleted while the model was working.
+        cur.executemany(
+            """
+            INSERT INTO chunk_embeddings (chunk_id, document_id, model, embedding)
+            SELECT chunk_id, document_id, %s, %s::halfvec FROM chunks WHERE chunk_id = %s
+            ON CONFLICT (chunk_id) DO UPDATE SET
+                model = EXCLUDED.model,
+                embedding = EXCLUDED.embedding,
+                created_at = NOW()
+            """,
+            [
+                (model, _vector_literal(vector), chunk['chunk_id'])
+                for chunk, vector in zip(chunks, vectors, strict=True)
+            ],
+        )
+
+
+async def save_embeddings(chunks: list[dict[str, Any]], vectors: list[list[float]], model: str) -> None:
+    """Store new embeddings for chunks that already exist."""
+    await asyncio.to_thread(_save_embeddings, chunks, vectors, model)
+
+
+def _drop_old_vectors(model: str) -> bool:
+    with connect() as conn:
+        missing = conn.execute(f'SELECT COUNT(*) AS n {_MISSING}', (model,)).fetchone()['n']
+        if missing:
+            return False
+        conn.execute('DROP TABLE IF EXISTS vector_chunks')
+    return True
+
+
+async def drop_old_vectors(model: str) -> bool:
+    """Delete the old 3072-dimension table. Refuses (False) while any chunk still lacks a new embedding."""
+    return await asyncio.to_thread(_drop_old_vectors, model)

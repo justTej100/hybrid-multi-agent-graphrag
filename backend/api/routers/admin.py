@@ -5,8 +5,9 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from api.routers.auth import require_admin
-from data.chunks import count_vectors, list_chunks
+from data.chunks import count_vectors, embedding_status, list_chunks
 from data.documents import get_document, list_documents
+from ingestion.embeddings import EMBED_MODEL
 from storage import supabase_dashboard_urls
 
 router = APIRouter(prefix='/admin', tags=['Admin'], dependencies=[Depends(require_admin)])
@@ -42,6 +43,8 @@ async def admin_stats() -> dict:
         'document_count': len(docs),
         'total_vectors': total_vectors,
         'documents': per_doc,
+        # Chunks without a vector from the current model cannot be found by search.
+        'embedding': await embedding_status(EMBED_MODEL),
     }
 
 

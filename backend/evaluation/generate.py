@@ -18,7 +18,7 @@ from typing import Callable
 
 from evaluation.dataset import GoldRef, Question
 
-SINGLE_PROMPT = """You are writing study questions for a statistics textbook.
+SINGLE_PROMPT = """You are writing study questions for a textbook.
 
 Read the passage and write ONE question about the underlying concept that the passage explains.
 
@@ -33,7 +33,7 @@ Passage:
 
 Return only JSON: {{"question": "..."}}"""
 
-PAIR_PROMPT = """You are writing study questions for statistics textbooks.
+PAIR_PROMPT = """You are writing study questions for textbooks.
 
 Below are two passages, A and B. Write ONE question whose full answer needs information from BOTH.
 

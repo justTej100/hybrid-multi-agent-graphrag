@@ -20,6 +20,9 @@ logger = logging.getLogger(__name__)
 
 SCHEMA_FILE = Path(__file__).resolve().parents[2] / 'database' / 'schema.sql'
 
+# Any fixed number will do, as long as nothing else locks on it.
+SCHEMA_LOCK = 7_301_001
+
 _pool = None
 _pool_failed = False
 
@@ -67,6 +70,8 @@ async def init_schema() -> None:
 
     def _apply() -> None:
         with psycopg.connect(url, autocommit=True) as conn:
+            # The API and an ingestion run may start together. The lock ends with the connection.
+            conn.execute('SELECT pg_advisory_lock(%s)', (SCHEMA_LOCK,))
             for statement in statements:
                 conn.execute(statement)
 
