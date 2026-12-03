@@ -28,13 +28,16 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title='Argus Study Buddy', version='3.0.0', lifespan=lifespan)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=['*'],
-    allow_methods=['*'],
-    allow_headers=['*'],
-    allow_credentials=True,
-)
+# The browser only ever sees one origin (the Cloudflare Worker, or Vite's proxy in
+# development), so no other site needs access unless CORS_ALLOWED_ORIGINS names it.
+if config.cors_origins():
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=config.cors_origins(),
+        allow_methods=['*'],
+        allow_headers=['*'],
+        allow_credentials=True,
+    )
 app.add_middleware(SessionMiddleware, secret_key=config.secret_key())
 
 app.include_router(auth.router)

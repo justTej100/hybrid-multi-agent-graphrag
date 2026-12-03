@@ -620,3 +620,35 @@ def test_page_addresses_load_the_app(client: TestClient, path: str) -> None:
     response = client.get(path, headers={'Accept': 'text/html'})
     assert response.status_code != 404
     assert response.headers['content-type'].startswith('text/html') or response.status_code == 503
+
+
+def test_concept_lookups_are_limited_per_visitor(client: TestClient, monkeypatch) -> None:
+    monkeypatch.setenv('GRAPH_RATE_LIMIT_PER_MINUTE', '3')
+    monkeypatch.setenv('PROXY_SECRET', 'shared')
+
+    def lookup(ip: str, secret: str = 'shared'):
+        return client.get(
+            '/graph/concepts/variance', headers={'X-Argus-Client-IP': ip, 'X-Argus-Proxy-Secret': secret}
+        )
+
+    assert [lookup('203.0.113.1').status_code for _ in range(4)] == [404, 404, 404, 429]
+    limited = lookup('203.0.113.1')
+    assert int(limited.headers['retry-after']) > 0
+    assert lookup('203.0.113.2').status_code == 404  # another visitor through the Worker
+    # Going around the Worker, a new made-up address each time still shares one allowance.
+    assert [lookup(f'198.51.100.{n}', 'wrong').status_code for n in range(4)] == [404, 404, 404, 429]
+    assert client.get('/graph/data').status_code == 200
+
+
+def test_no_other_site_may_call_the_api_by_default(client: TestClient) -> None:
+    response = client.get('/health', headers={'Origin': 'https://evil.example'})
+    assert not [name for name in response.headers if name.startswith('access-control-')]
+
+
+def test_cors_takes_an_explicit_list_and_never_a_wildcard(monkeypatch) -> None:
+    from config import cors_origins
+
+    monkeypatch.delenv('CORS_ALLOWED_ORIGINS', raising=False)
+    assert cors_origins() == []
+    monkeypatch.setenv('CORS_ALLOWED_ORIGINS', '*, https://a.example/ ,')
+    assert cors_origins() == ['https://a.example']

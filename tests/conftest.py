@@ -41,6 +41,7 @@ def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> TestClient:
 
     import storage
     from agents.service import set_llm
+    from api.ip_limit import reset_ip_limits
     from api.main import app
     from api.routers.rate_limit import reset_memory_usage
     from db.client import reset_memory
@@ -51,6 +52,7 @@ def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> TestClient:
     reset_memory()
     reset_memory_subscriptions()
     reset_memory_usage()
+    reset_ip_limits()
     set_llm(FakeChatModel())
 
     with TestClient(app) as test_client:

@@ -15,9 +15,10 @@ import asyncio
 import re
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 
+from api.ip_limit import limit_public_graph
 from api.routers.auth import get_session_email, is_admin_email
 from db.client import get_kg_adapter, get_page_chunks, list_documents
 
@@ -104,7 +105,7 @@ def _spread_mentions(mentions: list[dict], limit: int) -> list[dict]:
     return picked
 
 
-@router.get('/graph/concepts/{key}')
+@router.get('/graph/concepts/{key}', dependencies=[Depends(limit_public_graph)])
 async def concept(key: str, request: Request) -> dict:
     """One concept: what it is, short excerpts from the pages that mention it, and its links."""
     adapter = get_kg_adapter()
