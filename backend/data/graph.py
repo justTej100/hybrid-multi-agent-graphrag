@@ -3,7 +3,7 @@
 Tables (created by database/schema.sql):
     kg_entities  (key, name, type, description)       one row per concept
     kg_mentions  (entity_key, document_id, page_number) where a concept appears
-    kg_edges     (source_key, target_key, relationship, evidence, document_id, page_number)
+    kg_edges     (source_key, target_key, relationship, evidence, document_id, page_number) one row per page that says so
 
 `key` is the normalised entity name, so the same concept found in different
 books is one row, tied to each book's pages through kg_mentions. The method
@@ -16,12 +16,8 @@ mentions.
 
 from __future__ import annotations
 
-import re
 
-from data.connection import connect, execute, fetch_all, using_postgres
-
-_REL_TYPE = re.compile(r'^[A-Z][A-Z_]*$')
-
+from data.connection import connect, fetch_all, using_postgres
 
 _store_override = None
 
@@ -39,19 +35,34 @@ def get_store():
     return PostgresGraph() if using_postgres() else None
 
 
+# Saving a page adds concepts and then their mentions. Deleting unused concepts in
+# between would remove one that is about to be mentioned, so savers share this
+# lock and the clean-up takes it alone. It ends with the transaction.
+_GRAPH_LOCK = 7_301_002
+
+
 def delete_unused_entities(conn) -> None:
     """Drop concepts that no page mentions any more."""
+    conn.execute('SELECT pg_advisory_xact_lock(%s)', (_GRAPH_LOCK,))
     conn.execute(
         'DELETE FROM kg_entities e WHERE NOT EXISTS (SELECT 1 FROM kg_mentions m WHERE m.entity_key = e.key)'
     )
 
 
-class PostgresGraph:
+def delete_pages(conn, document_id: str, pages: list[int]) -> None:
+    """Remove what these pages added. Concepts and relationships that other pages state stay."""
+    for table in ('kg_edges', 'kg_mentions'):
+        conn.execute(f'DELETE FROM {table} WHERE document_id = %s AND page_number = ANY(%s)', (document_id, pages))
+    delete_unused_entities(conn)
 
-    # ------------------------------------------------------------------ writes
 
-    def upsert_entity(self, key: str, name: str, entity_type: str, description: str) -> None:
-        execute(
+def write_page(conn, document_id: str, page_number: int, entities: list[dict], edges: list[dict]) -> None:
+    """Add one page's concepts and relationships inside the caller's transaction. Safe to repeat."""
+    conn.execute('SELECT pg_advisory_xact_lock_shared(%s)', (_GRAPH_LOCK,))
+    with conn.cursor() as cur:
+        # Sorted, so two workers saving the same concepts lock them in the same order.
+        entities = sorted(entities, key=lambda entity: entity['key'])
+        cur.executemany(
             """
             INSERT INTO kg_entities (key, name, type, description)
             VALUES (%s, %s, %s, %s)
@@ -61,47 +72,36 @@ class PostgresGraph:
                 ELSE kg_entities.description
             END
             """,
-            (key, name, entity_type or 'concept', description or ''),
+            [(e['key'], e['name'], e['type'] or 'concept', e['description'] or '') for e in entities],
         )
-
-    def add_mention(self, key: str, book_id: str, page_number: int) -> None:
-        execute(
+        cur.executemany(
             """
             INSERT INTO kg_mentions (entity_key, document_id, page_number)
             VALUES (%s, %s, %s)
             ON CONFLICT DO NOTHING
             """,
-            (key, str(book_id), int(page_number)),
+            [(e['key'], document_id, page_number) for e in entities],
         )
-
-    def upsert_relationship(
-        self,
-        source_key: str,
-        target_key: str,
-        relationship_type: str,
-        evidence: str,
-        book_id: str,
-        page_number: int,
-    ) -> None:
-        if not _REL_TYPE.match(relationship_type):
-            raise ValueError(f'Invalid relationship type: {relationship_type!r}')
-        execute(
+        cur.executemany(
             """
             INSERT INTO kg_edges (source_key, target_key, relationship, evidence, document_id, page_number)
             VALUES (%s, %s, %s, %s, %s, %s)
-            ON CONFLICT (source_key, target_key, relationship) DO UPDATE
-            SET evidence = EXCLUDED.evidence,
-                document_id = EXCLUDED.document_id,
-                page_number = EXCLUDED.page_number
+            ON CONFLICT (source_key, target_key, relationship, document_id, page_number)
+            DO UPDATE SET evidence = EXCLUDED.evidence
             """,
-            (source_key, target_key, relationship_type, evidence or '', str(book_id), int(page_number)),
+            [(e['source'], e['target'], e['type'], e['evidence'], document_id, page_number) for e in edges],
         )
 
-    def delete_book(self, book_id: str) -> None:
-        book_id = str(book_id)
+
+class PostgresGraph:
+    def save_page(self, book_id: str, page_number: int, entities: list[dict], edges: list[dict]) -> None:
         with connect() as conn:
-            conn.execute('DELETE FROM kg_edges WHERE document_id = %s', (book_id,))
-            conn.execute('DELETE FROM kg_mentions WHERE document_id = %s', (book_id,))
+            write_page(conn, str(book_id), int(page_number), entities, edges)
+
+    def delete_book(self, book_id: str) -> None:
+        with connect() as conn:
+            conn.execute('DELETE FROM kg_edges WHERE document_id = %s', (str(book_id),))
+            conn.execute('DELETE FROM kg_mentions WHERE document_id = %s', (str(book_id),))
             delete_unused_entities(conn)
 
     # ------------------------------------------------------------------- reads
@@ -116,6 +116,7 @@ class PostgresGraph:
         return rows[0] if rows else None
 
     def neighbours(self, keys: list[str]) -> list[dict]:
+        """Every page's statement of every relationship that touches these concepts."""
         if not keys:
             return []
         return fetch_all(
@@ -124,7 +125,7 @@ class PostgresGraph:
                    evidence, document_id::text AS book_id, page_number
             FROM kg_edges
             WHERE source_key = ANY(%(keys)s) OR target_key = ANY(%(keys)s)
-            ORDER BY source_key, target_key, relationship
+            ORDER BY source_key, target_key, relationship, document_id, page_number
             """,
             {'keys': list(keys)},
         )
@@ -175,13 +176,14 @@ class PostgresGraph:
         where = 'WHERE r.source_key = ANY(%(keys)s) AND r.target_key = ANY(%(keys)s)' if keys is not None else ''
         return fetch_all(
             f"""
-            SELECT r.source_key, r.target_key, a.name AS source, r.relationship, b.name AS target,
+            SELECT DISTINCT ON (r.source_key, r.target_key, r.relationship)
+                   r.source_key, r.target_key, a.name AS source, r.relationship, b.name AS target,
                    r.evidence, r.document_id::text AS book_id, r.page_number
             FROM kg_edges r
             JOIN kg_entities a ON a.key = r.source_key
             JOIN kg_entities b ON b.key = r.target_key
             {where}
-            ORDER BY r.source_key, r.target_key, r.relationship
+            ORDER BY r.source_key, r.target_key, r.relationship, r.document_id, r.page_number
             LIMIT %(limit)s
             """,
             {'keys': list(keys or []), 'limit': int(limit)},
@@ -190,6 +192,6 @@ class PostgresGraph:
     def counts(self) -> dict[str, int]:
         rows = fetch_all(
             'SELECT (SELECT count(*) FROM kg_entities)::int AS entities, '
-            '(SELECT count(*) FROM kg_edges)::int AS edges'
+            '(SELECT count(*) FROM (SELECT DISTINCT source_key, target_key, relationship FROM kg_edges) e)::int AS edges'
         )
         return rows[0] if rows else {'entities': 0, 'edges': 0}

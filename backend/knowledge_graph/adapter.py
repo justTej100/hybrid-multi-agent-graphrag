@@ -9,21 +9,10 @@ from .ranking import (
     seed_weights,
     spread,
 )
+from .relationships import RELATIONSHIPS
 from .resolver import EntityResolver
 
 logger = logging.getLogger(__name__)
-
-ALLOWED_RELATIONSHIPS = {
-    'IS_A',
-    'USED_FOR',
-    'EXTENDS',
-    'REQUIRES',
-    'RELATED_TO',
-    'ESTIMATES',
-    'ASSUMES',
-    'COMPARED_WITH',
-    'APPLIED_TO',
-}
 
 # Hub entities such as "data" touch hundreds of others. Cap how many
 # neighbours each hop may add so one hub cannot swamp the ranking.
@@ -31,21 +20,12 @@ MAX_NEIGHBOURS_PER_HOP = 40
 
 
 class KnowledgeGraphAdapter:
-    def __init__(
-        self,
-        store,
-        deepseek_api_key: str | None = None,
-        extractor=None,
-        hops: int = 2,
-        decay: float = DEFAULT_DECAY,
-    ):
-        """`store` is PostgresGraph in the app, MemoryGraph in tests and the offline demo."""
-        self.store = store
-        # Extraction needs DeepSeek (or an injected extractor). Reading the graph does not.
-        if extractor is None and deepseek_api_key:
-            from ingestion.extractor import GraphExtractor
+    def __init__(self, store, extractor=None, hops: int = 2, decay: float = DEFAULT_DECAY):
+        """`store` is PostgresGraph in the app, MemoryGraph in tests and the offline demo.
 
-            extractor = GraphExtractor(api_key=deepseek_api_key)
+        Without an `extractor` the graph can be read but not added to.
+        """
+        self.store = store
         self.extractor = extractor
         self.can_extract = extractor is not None
         self.resolver = EntityResolver()
@@ -54,47 +34,47 @@ class KnowledgeGraphAdapter:
 
     # ------------------------------------------------------------------ ingest
 
-    def extract_and_store(self, text: str, book_id: str, page_number: int) -> dict:
+    def read_page(self, text: str, title: str = '') -> dict:
+        """Ask the extractor about one page and tidy its answer, without saving anything.
+
+        Returns {'entities': [{key, name, type, description}], 'edges': [{source, target, type, evidence}],
+                 'listed': how many of the entities the model named itself}.
+        """
         if self.extractor is None:
             raise RuntimeError('Graph extraction needs DEEPSEEK_API_KEY.')
-        graph = self.extractor.extract(text) or {}
+        graph = self.extractor.extract(text, title) or {}
         entities = self.resolver.resolve_entities(graph.get('entities') or [])
+        listed = len(entities)
         known = {entity['key'] for entity in entities}
-
-        for entity in entities:
-            self._store_entity(entity['key'], entity['name'], entity['type'], entity['description'], book_id, page_number)
-
-        stored: list[dict] = []
+        edges: dict[tuple[str, str, str], dict] = {}
         for relationship in graph.get('relationships') or []:
             if not isinstance(relationship, dict):
                 continue
-            relationship_type = str(relationship.get('type') or '').strip().upper().replace(' ', '_')
-            if relationship_type not in ALLOWED_RELATIONSHIPS:
+            kind = str(relationship.get('type') or '').strip().upper().replace(' ', '_')
+            if kind not in RELATIONSHIPS:
                 continue
-            source_name = str(relationship.get('source') or '').strip()
-            target_name = str(relationship.get('target') or '').strip()
-            source_key = self.resolver.key(source_name)
-            target_key = self.resolver.key(target_name)
-            if len(source_key) < 2 or len(target_key) < 2 or source_key == target_key:
+            names = [str(relationship.get(end) or '').strip() for end in ('source', 'target')]
+            source, target = (self.resolver.key(name) for name in names)
+            if len(source) < 2 or len(target) < 2 or source == target:
                 continue
             # The model sometimes names an endpoint it did not list as an entity.
-            for key, name in ((source_key, source_name), (target_key, target_name)):
+            for key, name in zip((source, target), names):
                 if key not in known:
-                    self._store_entity(key, name, 'concept', '', book_id, page_number)
+                    entities.append({'key': key, 'name': name, 'type': 'concept', 'description': ''})
                     known.add(key)
-            evidence = str(relationship.get('evidence') or '').strip()
-            self.store.upsert_relationship(
-                source_key, target_key, relationship_type, evidence, str(book_id), int(page_number)
-            )
-            stored.append(
-                {'source': source_name, 'target': target_name, 'type': relationship_type, 'evidence': evidence}
-            )
+            edges[(source, target, kind)] = {
+                'source': source,
+                'target': target,
+                'type': kind,
+                'evidence': str(relationship.get('evidence') or '').strip(),
+            }
+        return {'entities': entities, 'edges': list(edges.values()), 'listed': listed}
 
-        return {'entities': entities, 'relationships': stored}
-
-    def _store_entity(self, key, name, entity_type, description, book_id, page_number) -> None:
-        self.store.upsert_entity(key, name, entity_type, description)
-        self.store.add_mention(key, str(book_id), int(page_number))
+    def extract_and_store(self, text: str, book_id: str, page_number: int, title: str = '') -> dict:
+        """Read one page and save what it says."""
+        page = self.read_page(text, title)
+        self.store.save_page(str(book_id), int(page_number), page['entities'], page['edges'])
+        return {'entities': page['entities'][: page['listed']], 'relationships': page['edges']}
 
     def delete_book(self, book_id: str) -> None:
         self.store.delete_book(str(book_id))
@@ -211,7 +191,13 @@ class KnowledgeGraphAdapter:
         others = sorted({row['target'] if row['source'] == key else row['source'] for row in rows})
         names = {row['key']: row['name'] for row in self.store.find_entities(others)}
         links = []
+        seen: set[tuple] = set()
         for row in rows:
+            # Several pages may state the same relationship. Show it once, from the first.
+            marker = (row['source'], row['relationship'], row['target'])
+            if marker in seen:
+                continue
+            seen.add(marker)
             outgoing = row['source'] == key
             other = row['target'] if outgoing else row['source']
             links.append(

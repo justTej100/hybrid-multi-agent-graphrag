@@ -14,6 +14,9 @@ logger = logging.getLogger(__name__)
 
 LOCAL_UPLOAD_DIR = Path(__file__).parent / 'uploaded_pdfs'
 DEFAULT_BUCKET = 'argus-pdfs'
+# Supabase's free plan refuses larger files: https://supabase.com/docs/guides/storage/uploads/file-limits
+MAX_PDF_MB = 50
+MAX_PDF_BYTES = MAX_PDF_MB * 1024 * 1024
 _PUBLISHABLE_KEY_WARNING_EMITTED = False
 
 
@@ -97,12 +100,15 @@ def _client():
 
 
 def _ensure_bucket() -> None:
-    """Create the storage bucket if it does not exist yet."""
+    """Create the storage bucket if it does not exist yet: private, PDFs only, with a size limit."""
     storage = _client().storage
     try:
         storage.get_bucket(_bucket_name())
     except Exception:
-        storage.create_bucket(_bucket_name())
+        storage.create_bucket(
+            _bucket_name(),
+            options={'public': False, 'file_size_limit': MAX_PDF_BYTES, 'allowed_mime_types': ['application/pdf']},
+        )
 
 
 def _upload_local(document_id: str, data: bytes) -> str:
@@ -118,6 +124,27 @@ def _upload_supabase(document_id: str, filename: str, data: bytes) -> str:
     _ensure_bucket()
     _bucket().upload(storage_path, data, {'content-type': 'application/pdf', 'upsert': 'true'})
     return storage_path
+
+
+def create_upload_url(document_id: str) -> tuple[str, str]:
+    """A private address the browser may send one PDF to, and where the file will be. Supabase keeps it open for 2 hours."""
+    storage_path = f'documents/{document_id}/book.pdf'
+    _ensure_bucket()
+    return _bucket().create_signed_upload_url(storage_path)['signed_url'], storage_path
+
+
+def stored_size(storage_path: str) -> int | None:
+    """The size in bytes of a file in Supabase Storage, or None when it is not there."""
+    try:
+        info = _bucket().info(storage_path)
+    except StorageError:
+        raise
+    except Exception as exc:
+        # Supabase answers 400 as well as 404 for a missing object.
+        if str(getattr(exc, 'status', '')) in {'400', '404'}:
+            return None
+        raise StorageError('Supabase Storage did not answer.') from exc
+    return int(info.get('size') or 0)
 
 
 def upload_pdf(document_id: str, filename: str, data: bytes) -> str:

@@ -12,7 +12,7 @@ class ScriptedExtractor:
     def __init__(self, *graphs: dict):
         self.graphs = list(graphs)
 
-    def extract(self, text: str) -> dict:
+    def extract(self, text: str, title: str = '') -> dict:
         return self.graphs.pop(0)
 
 
@@ -161,7 +161,7 @@ def test_the_graph_can_be_read_without_a_deepseek_key() -> None:
     store = MemoryGraph()
     store.upsert_entity('variance', 'variance', 'concept', '')
     store.add_mention('variance', 'book-1', 3)
-    reader = KnowledgeGraphAdapter(store, deepseek_api_key='')
+    reader = KnowledgeGraphAdapter(store)
     assert reader.can_extract is False
     assert [node['key'] for node in reader.list_graph()['nodes']] == ['variance']
     assert reader.concept('variance')['mentions'] == [{'book_id': 'book-1', 'page_number': 3}]

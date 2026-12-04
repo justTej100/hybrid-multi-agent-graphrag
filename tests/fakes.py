@@ -180,7 +180,7 @@ class HashEmbedder:
 class FakeGraphExtractor:
     """Returns a fixed statistics graph so ingestion can fill the graph without DeepSeek."""
 
-    def extract(self, text: str) -> dict:
+    def extract(self, text: str, title: str = '') -> dict:
         return {
             'entities': [
                 {'name': 'variance', 'type': 'concept', 'description': 'spread of data'},
@@ -197,10 +197,16 @@ class FakeGraphExtractor:
         }
 
 
-def make_pdf(text: str) -> bytes:
+def word(number: int) -> str:
+    """A made-up word for each number. Sample pages that differ only by digits would look like page footers."""
+    return ''.join('bdfgklmnpr'[int(digit)] + 'aeiou'[int(digit) % 5] for digit in str(number))
+
+
+def make_pdf(*pages: str) -> bytes:
+    """A PDF with one page per text."""
     document = fitz.open()
-    page = document.new_page()
-    page.insert_text((72, 72), text)
+    for text in pages:
+        document.new_page().insert_text((72, 72), text)
     payload = document.tobytes()
     document.close()
     return payload

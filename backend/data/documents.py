@@ -31,6 +31,7 @@ def _normalize(row: dict[str, Any]) -> dict[str, Any]:
     document.setdefault('flashcards_open', False)
     document.setdefault('shared', False)
     document.setdefault('error_message', None)
+    document.setdefault('ingest_note', None)
     return document
 
 
@@ -52,6 +53,8 @@ async def create_document(
             'storage_path': storage_path,
             'has_scan_warning': False,
             'error_message': None,
+            'ingest_note': None,
+            'ingest_tries': 0,
             'flashcards_open': False,
             'shared': False,
             'uploaded_at': datetime.now(timezone.utc),
@@ -142,6 +145,7 @@ async def delete_document(document_id: str) -> None:
     if store is not None:
         store.delete_book(document_id)
     memory.documents.pop(document_id, None)
+    memory.pages.pop(document_id, None)
     memory.chunks[:] = [chunk for chunk in memory.chunks if str(chunk['document_id']) != document_id]
     for entry in [entry for entry in memory.subscriptions if entry[1] == document_id]:
         memory.subscriptions.discard(entry)

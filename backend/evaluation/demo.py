@@ -58,7 +58,7 @@ GLOSSARY = [
 class GlossaryExtractor:
     """Finds glossary terms on a page and links terms that share a sentence."""
 
-    def extract(self, text: str) -> dict:
+    def extract(self, text: str, title: str = '') -> dict:
         sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', text) if s.strip()]
         found: list[str] = []
         relationships = []
@@ -81,7 +81,7 @@ class GlossaryExtractor:
 async def build_demo_library() -> KnowledgeGraphAdapter:
     """Load the demo books into the in-memory store and graph. Returns the graph adapter."""
     from data import memory
-    from data.chunks import add_chunks
+    from data.chunks import remember_chunks
     from data.documents import create_document, update_document_status
     from knowledge_graph.service import set_kg_adapter
 
@@ -98,7 +98,7 @@ async def build_demo_library() -> KnowledgeGraphAdapter:
             }
             for number, text in enumerate(pages, start=1)
         ]
-        await add_chunks(document_id, chunks)
+        remember_chunks(document_id, chunks)
         for number, text in enumerate(pages, start=1):
             adapter.extract_and_store(text, document_id, number)
         await update_document_status(document_id, status='ready', total_pages=len(pages))

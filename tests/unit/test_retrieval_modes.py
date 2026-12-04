@@ -53,13 +53,13 @@ async def test_document_scope_is_respected_by_every_mode(demo_library) -> None:
 
 
 async def test_missing_graph_is_quiet_in_the_app_and_loud_in_the_benchmark() -> None:
-    from data.chunks import add_chunks
+    from data.chunks import remember_chunks
     from data.documents import create_document, update_document_status
     from data.memory import reset as reset_memory
 
     reset_memory()
     document_id = await create_document('Book', status='processing')
-    await add_chunks(document_id, [{'chunk_id': 'c1', 'document_id': document_id, 'page_number': 1, 'content': 'variance and spread'}])
+    remember_chunks(document_id, [{'chunk_id': 'c1', 'document_id': document_id, 'page_number': 1, 'content': 'variance and spread'}])
     await update_document_status(document_id, 'ready')
 
     quiet = await retrieve('variance', {'type': 'library'}, 'hybrid')

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import socket
 import sys
 from pathlib import Path
 
@@ -11,12 +12,27 @@ from fastapi.testclient import TestClient
 os.environ['ARGUS_SKIP_DOTENV'] = '1'
 os.environ['DATABASE_URL'] = ''
 os.environ['DEEPSEEK_API_KEY'] = ''
+os.environ['GEMINI_API_KEY'] = os.environ['GOOGLE_API_KEY'] = ''
 os.environ.setdefault('SECRET_KEY', 'test-secret-key')
 os.environ.setdefault('ADMIN_EMAIL', 'admin@test.com')
 
 _TESTS = Path(__file__).resolve().parent
 if str(_TESTS) not in sys.path:
     sys.path.insert(0, str(_TESTS))
+
+
+_real_connect = socket.socket.connect
+
+
+def _local_only(self, address):
+    """No test may reach a real service, whatever keys or mistakes are around."""
+    host = address[0] if isinstance(address, tuple) else 'localhost'
+    if host not in {'127.0.0.1', '::1', 'localhost'}:
+        raise AssertionError(f'A test tried to connect to {host}.')
+    return _real_connect(self, address)
+
+
+socket.socket.connect = _local_only
 
 
 def _session(client: TestClient, email: str) -> TestClient:

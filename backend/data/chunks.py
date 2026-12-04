@@ -59,13 +59,8 @@ def insert_chunks(conn, document_id: str, chunks: list[dict[str, Any]], vectors:
         )
 
 
-def _insert(document_id: str, chunks: list[dict[str, Any]], vectors: list[list[float]], model: str) -> None:
-    with connect() as conn:
-        insert_chunks(conn, document_id, chunks, vectors, model)
-
-
 def remember_chunks(document_id: str, chunks: list[dict[str, Any]]) -> None:
-    """Keep chunk text in memory, replacing any chunk with the same id."""
+    """Without a database: keep chunk text in memory, replacing any chunk with the same id. There are no vectors."""
     ids = {chunk['chunk_id'] for chunk in chunks}
     memory.chunks[:] = [chunk for chunk in memory.chunks if chunk['chunk_id'] not in ids]
     memory.chunks.extend(
@@ -77,23 +72,6 @@ def remember_chunks(document_id: str, chunks: list[dict[str, Any]]) -> None:
         }
         for chunk in chunks
     )
-
-
-async def add_chunks(
-    document_id: str,
-    chunks: list[dict[str, Any]],
-    vectors: list[list[float]] | None = None,
-    model: str | None = None,
-) -> None:
-    """Save chunk text with its embeddings, one vector per chunk. Without a database only the text is kept."""
-    if not chunks:
-        return
-    if not using_postgres():
-        remember_chunks(document_id, chunks)
-        return
-    if vectors is None or not model:
-        raise ValueError('Chunks stored in Postgres need their embeddings and the model that made them.')
-    await asyncio.to_thread(_insert, document_id, chunks, vectors, model)
 
 
 def _in_memory(document_id: str) -> list[dict[str, Any]]:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ChatMessage(BaseModel):
@@ -50,6 +50,31 @@ class FlashcardBroadcastRequest(BaseModel):
     topic: str
     items: list[dict]
     sources: list[dict] = []
+
+
+class UploadRequest(BaseModel):
+    """What the browser says about a PDF before sending it. Where it is stored is never the browser's choice."""
+
+    model_config = ConfigDict(extra='forbid')
+
+    title: str = Field(min_length=1, max_length=300)
+    description: str | None = Field(default=None, max_length=2000)
+    shared: bool = False
+    filename: str = Field(max_length=500)
+    size: int = Field(gt=0)
+
+
+class CompleteUploadRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    page_count: int = Field(gt=0, le=10_000)
+    skipped_pages: list[int] = Field(default=[], max_length=10_000)
+
+
+class PagesRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    skipped_pages: list[int] = Field(max_length=10_000)
 
 
 class BulkDeleteRequest(BaseModel):

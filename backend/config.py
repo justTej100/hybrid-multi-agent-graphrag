@@ -83,6 +83,24 @@ def embed_per_day() -> int:
     return _whole_number('INGEST_EMBED_PER_DAY', 900)
 
 
+def ingest_concurrency() -> int:
+    """Pages sent to DeepSeek at the same time (INGEST_CONCURRENCY)."""
+    return min(32, _whole_number('INGEST_CONCURRENCY', 8, minimum=1))
+
+
+def ingest_runner() -> str:
+    """Who processes uploads: 'local' (inside the API) or 'github' (GitHub Actions). Set with INGEST_RUNNER.
+
+    Production uses GitHub by default: a free Render service sleeps after 15 quiet
+    minutes, which would stop a book halfway.
+    """
+    value = os.environ.get('INGEST_RUNNER', '').strip().lower()
+    if value in {'local', 'github'}:
+        return value
+    production = os.environ.get('ENVIRONMENT', '').strip().lower() in {'prod', 'production'}
+    return 'github' if production else 'local'
+
+
 def chat_model() -> str:
     """The Gemini model that answers guests. Override with GEMINI_MODEL."""
     return os.environ.get('GEMINI_MODEL', '').strip() or DEFAULT_CHAT_MODEL

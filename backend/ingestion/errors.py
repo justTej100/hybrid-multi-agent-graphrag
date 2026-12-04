@@ -39,6 +39,8 @@ def status_code(exc: BaseException) -> int | None:
 
 def describe(exc: BaseException) -> str:
     """The error's type and status code, and nothing else."""
+    while isinstance(exc, BaseExceptionGroup):
+        exc = exc.exceptions[0]
     if isinstance(exc, ServiceBlocked):
         return str(exc)
     code = status_code(exc)

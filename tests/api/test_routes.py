@@ -24,7 +24,7 @@ def _upload(client: TestClient, title: str, text: str, description: str | None =
     assert response.status_code == 200, response.text
     body = response.json()
     assert body['status'] == 'processing'
-    assert body['job_id'].startswith('ingest-')
+    assert body['worker'] == 'running'
     return body['id']
 
 

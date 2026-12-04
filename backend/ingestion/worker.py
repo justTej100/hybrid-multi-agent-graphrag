@@ -1,0 +1,383 @@
+from __future__ import annotations
+
+"""Works through the page queue: embed every page, then read each one for the concept graph.
+
+Embedding goes first so a book can be searched early. It is held back by
+Gemini's quota, not by this machine, so the graph is built alongside it, several
+pages at a time (INGEST_CONCURRENCY), for whichever pages are already embedded.
+
+Everything is saved page by page (data/pages.py), so the worker may stop
+anywhere: out of time, at a rate limit, or killed. The next run carries on, and
+only the pages that were in progress at a kill are done again.
+"""
+
+import asyncio
+import logging
+import time
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+
+from config import ingest_concurrency, ingest_runner
+from data.connection import using_postgres
+from data.documents import get_document
+from data.pages import (
+    Claim,
+    EmbeddedPage,
+    book_failed,
+    books_to_open,
+    claim_pages,
+    fail_page,
+    mark_graph_not_built,
+    release_pages,
+    save_embedded,
+    save_graph,
+    seconds_until_due,
+    set_note,
+    set_pages,
+    settle,
+)
+from data.uploads import forget_upload, stale_uploads
+from ingestion.chunking import chunk_pages
+from ingestion.embeddings import MAX_BATCH, get_embedder
+from ingestion.errors import ServiceBlocked, as_blocked, describe, is_outage
+from ingestion.furniture import strip_page_furniture
+from ingestion.pacing import EmbeddingBudget
+from ingestion.pdf import UnreadablePdf, extract_pages, looks_like_scan
+from knowledge_graph.service import get_kg_adapter
+from storage import delete_pdf, download_pdf
+
+logger = logging.getLogger(__name__)
+
+# Longer than any one page should take, so a live worker never loses its lease.
+LEASE_SECONDS = 15 * 60
+EMBED_PAGES = 32
+RETRY_SECONDS = 30
+# Failures in a row, with no success between them, that mean the service is down rather than the page bad.
+OUTAGE = 3
+BOOKS_IN_MEMORY = 3
+
+
+@dataclass
+class Book:
+    title: str
+    pages: dict[int, str]
+
+
+class _Service:
+    """Decides what a failure means for one service: this page's fault, or a reason to stop using it this run."""
+
+    def __init__(self, name: str, stage: str, held: dict[Claim, str], retry_seconds: float):
+        self.name = name
+        self.stage = stage
+        self.blocked: ServiceBlocked | None = None
+        self._held = held
+        self._retry_seconds = retry_seconds
+        # Pages that failed while the service may have been down. Not counted against them until we know.
+        self._suspects: list[tuple[Claim, str]] = []
+
+    async def _fail(self, claim: Claim, message: str) -> None:
+        self._held.pop(claim, None)
+        await fail_page(claim, self.stage, message, self._retry_seconds)
+        logger.info('Page %d: %s failed (%s)', claim.page_number, self.stage, message)
+
+    async def judge_suspects(self) -> bool:
+        """The service works, so these pages really failed. False when there were none."""
+        suspects, self._suspects = self._suspects, []
+        for claim, message in suspects:
+            await self._fail(claim, message)
+        return bool(suspects)
+
+    async def block(self, reason: ServiceBlocked) -> None:
+        """Stop using the service for this run. No page loses a try over it."""
+        if self.blocked:
+            return
+        self.blocked = reason
+        await self.give_back([claim for claim, _ in self._suspects])
+        self._suspects = []
+        then = 'It carries on by itself within the hour.' if ingest_runner() == 'github' else 'Press Resume to carry on.'
+        await set_note(f'Paused. {reason}. {then}', self.stage)
+        logger.info('Pausing the %s step. %s', self.stage, reason)
+
+    async def give_back(self, claims: list[Claim]) -> None:
+        for claim in claims:
+            self._held.pop(claim, None)
+        await release_pages(claims, self.stage)
+
+    async def failed(self, claim: Claim, exc: Exception) -> None:
+        reason = as_blocked(self.name, exc)
+        if reason:
+            await self.give_back([claim])
+            await self.block(reason)
+        elif self.blocked:
+            await self.give_back([claim])
+        elif is_outage(exc):
+            self._suspects.append((claim, describe(exc)))
+            if len(self._suspects) >= OUTAGE:
+                await self.block(ServiceBlocked(self.name, 'the service is not answering'))
+        else:
+            await self._fail(claim, describe(exc))
+
+
+class Worker:
+    def __init__(
+        self,
+        seconds: float,
+        *,
+        budget: EmbeddingBudget | None = None,
+        concurrency: int | None = None,
+        retry_seconds: float = RETRY_SECONDS,
+        clock=time.monotonic,
+    ):
+        self._clock = clock
+        self._deadline = clock() + seconds
+        self._concurrency = concurrency or ingest_concurrency()
+        self._budget = budget or EmbeddingBudget()
+        self._held: dict[Claim, str] = {}
+        self._embedding = _Service('Gemini', 'embed', self._held, retry_seconds)
+        self._graph = _Service('DeepSeek', 'graph', self._held, retry_seconds)
+        self._embed_done = asyncio.Event()
+        self._books: OrderedDict[str, Book | None] = OrderedDict()
+        self._opening = asyncio.Lock()
+        self._unusable: set[str] = set()
+        self._threads = ThreadPoolExecutor(self._concurrency, thread_name_prefix='graph')
+        self.embedded = 0
+        self.graphed = 0
+
+    def _out_of_time(self) -> bool:
+        return self._clock() >= self._deadline
+
+    async def run(self) -> None:
+        """Do everything there is to do, or as much as time and quotas allow."""
+        try:
+            await set_note(None)
+            await settle()
+            await self._clear_stale_uploads()
+            for document_id in await books_to_open():
+                if not self._out_of_time():
+                    await self._book(document_id)
+            async with asyncio.TaskGroup() as group:
+                group.create_task(self._embed_all())
+                group.create_task(self._graph_all())
+        finally:
+            self._threads.shutdown(wait=False, cancel_futures=True)
+            for stage in ('embed', 'graph'):
+                await release_pages([claim for claim, held_for in self._held.items() if held_for == stage], stage)
+            self._held.clear()
+            await settle()
+        logger.info('Finished: %d pages embedded, %d pages read for the graph', self.embedded, self.graphed)
+
+    async def _clear_stale_uploads(self) -> None:
+        for upload in await stale_uploads():
+            try:
+                await asyncio.to_thread(delete_pdf, upload['storage_path'])
+                await forget_upload(upload['id'])
+            except Exception as exc:
+                logger.info('An abandoned upload could not be deleted (%s)', describe(exc))
+
+    # ---------------------------------------------------------------- books
+
+    async def _book(self, document_id: str) -> Book | None:
+        """The book's cleaned text, read once per run. None if it was deleted or cannot be opened."""
+        async with self._opening:
+            if document_id in self._books:
+                self._books.move_to_end(document_id)
+                return self._books[document_id]
+            if document_id in self._unusable:
+                return None
+            book = await self._open(document_id)
+            if book is None:
+                self._unusable.add(document_id)
+                return None
+            self._books[document_id] = book
+            while len(self._books) > BOOKS_IN_MEMORY:
+                self._books.popitem(last=False)
+            return book
+
+    async def _open(self, document_id: str) -> Book | None:
+        document = await get_document(document_id)
+        if not document:
+            return None
+        try:
+            data = await asyncio.to_thread(download_pdf, document.get('storage_path') or '')
+            pages = await asyncio.to_thread(extract_pages, data, document_id)
+        except Exception as exc:
+            final = isinstance(exc, (UnreadablePdf, FileNotFoundError))
+            message = str(exc) if isinstance(exc, UnreadablePdf) else f'The PDF could not be loaded ({describe(exc)}).'
+            await book_failed(document_id, message, final)
+            logger.info('A book could not be opened (%s)', describe(exc))
+            return None
+        # The browser counted the pages. This count is the one that matters.
+        if not await set_pages(document_id, len(pages), scan_warning=looks_like_scan(pages)):
+            return None
+        logger.info('Opened a book of %d pages', len(pages))
+        clean = await asyncio.to_thread(strip_page_furniture, pages)
+        return Book(document['title'], {page['page_number']: page['text'].strip() for page in clean})
+
+    async def _claim(self, stage: str, limit: int) -> list[Claim]:
+        claims = await claim_pages(stage, limit, LEASE_SECONDS, self._unusable)
+        self._held.update(dict.fromkeys(claims, stage))
+        return claims
+
+    async def _texts(self, service: _Service, claims: list[Claim]) -> list[tuple[Claim, Book]]:
+        """The claims whose book can be read. The others are given back."""
+        found = []
+        for claim in claims:
+            book = await self._book(claim.document_id)
+            if book is None:
+                await service.give_back([claim])
+            else:
+                found.append((claim, book))
+        return found
+
+    async def _more_later(self, service: _Service) -> bool:
+        """Nothing can be claimed now. Wait for a page that is held or resting; False when there is none."""
+        if await service.judge_suspects():
+            return True
+        seconds = await seconds_until_due(service.stage, self._unusable)
+        if seconds is None:
+            return False
+        await asyncio.sleep(min(max(seconds, 0) + 0.05, 15))
+        return True
+
+    # ---------------------------------------------------------------- embedding
+
+    async def _embed_all(self) -> None:
+        try:
+            embedder = None
+            if using_postgres():  # without a database there is nowhere to keep vectors
+                try:
+                    embedder = get_embedder()
+                except Exception:
+                    await self._embedding.block(ServiceBlocked('Gemini', 'GEMINI_API_KEY is not set'))
+            while not self._out_of_time() and not self._embedding.blocked:
+                claims = await self._claim('embed', EMBED_PAGES)
+                if claims:
+                    await self._embed(embedder, claims)
+                    await settle()
+                elif not await self._more_later(self._embedding):
+                    break
+            await settle()
+        finally:
+            self._embed_done.set()
+
+    async def _embed(self, embedder, claims: list[Claim]) -> None:
+        batch_size = min(MAX_BATCH, self._budget.per_minute or MAX_BATCH)
+        batches: list[tuple[str, list[EmbeddedPage]]] = []
+        size = 0
+        for claim, book in await self._texts(self._embedding, claims):
+            page = {
+                'document_id': claim.document_id,
+                'page_number': claim.page_number,
+                'text': book.pages.get(claim.page_number, ''),
+            }
+            chunks = chunk_pages([page])
+            # One request covers many pages, but whole pages of one book, so each is saved complete.
+            same_book = batches and batches[-1][1][-1].claim.document_id == claim.document_id
+            if not same_book or size + len(chunks) > batch_size:
+                batches.append((book.title, []))
+                size = 0
+            batches[-1][1].append(EmbeddedPage(claim, chunks))
+            size += len(chunks)
+
+        for title, pages in batches:
+            if self._embedding.blocked or self._out_of_time():
+                await self._embedding.give_back([page.claim for page in pages])
+                continue
+            try:
+                await self._add_vectors(embedder, title, pages, batch_size)
+            except Exception as exc:
+                if as_blocked('Gemini', exc) or len(pages) == 1:
+                    await self._embedding.failed(pages[0].claim, exc)
+                    await self._embedding.give_back([page.claim for page in pages[1:]])
+                    continue
+                # Something in the batch is bad. Go one page at a time to find it.
+                for page in pages:
+                    if self._embedding.blocked:
+                        await self._embedding.give_back([page.claim])
+                        continue
+                    try:
+                        await self._add_vectors(embedder, title, [page], batch_size)
+                    except Exception as page_exc:
+                        await self._embedding.failed(page.claim, page_exc)
+                    else:
+                        await self._save_embedded(embedder, [page])
+            else:
+                await self._save_embedded(embedder, pages)
+
+    async def _add_vectors(self, embedder, title: str, pages: list[EmbeddedPage], batch_size: int) -> None:
+        texts = [chunk['content'] for page in pages for chunk in page.chunks]
+        if embedder is None or not texts:
+            return
+        vectors: list[list[float]] = []
+        for start in range(0, len(texts), batch_size):
+            part = texts[start : start + batch_size]
+            await self._budget.take(len(part))
+            vectors += await asyncio.to_thread(embedder.embed_documents, part, title)
+        await self._embedding.judge_suspects()
+        for page in pages:
+            page.vectors, vectors = vectors[: len(page.chunks)], vectors[len(page.chunks) :]
+
+    async def _save_embedded(self, embedder, pages: list[EmbeddedPage]) -> None:
+        self.embedded += await save_embedded(pages, embedder.model if embedder else None)
+        for page in pages:
+            self._held.pop(page.claim, None)
+
+    # ---------------------------------------------------------------- the concept graph
+
+    async def _graph_all(self) -> None:
+        kg = get_kg_adapter()
+        if kg is None or not kg.can_extract:
+            await self._embed_done.wait()
+            if count := await mark_graph_not_built():
+                logger.info('No concept graph for %d pages: DEEPSEEK_API_KEY is not set', count)
+            return
+        running: set[asyncio.Task] = set()
+        try:
+            while True:
+                stop = self._out_of_time() or self._graph.blocked
+                room = self._concurrency - len(running)
+                claims = [] if stop or not room else await self._claim('graph', room)
+                running |= {asyncio.create_task(self._read_page(kg, claim)) for claim in claims}
+                if running:
+                    # Wake now and then to pick up pages that were embedded in the meantime.
+                    finished, running = await asyncio.wait(running, timeout=2, return_when=asyncio.FIRST_COMPLETED)
+                    for task in finished:
+                        task.result()
+                elif stop:
+                    break
+                elif self._embed_done.is_set():
+                    if not await self._more_later(self._graph):
+                        break
+                else:
+                    try:
+                        await asyncio.wait_for(self._embed_done.wait(), timeout=1)
+                    except TimeoutError:
+                        pass
+        finally:
+            for task in running:
+                task.cancel()
+
+    async def _read_page(self, kg, claim: Claim) -> None:
+        for _, book in await self._texts(self._graph, [claim]):
+            text = book.pages.get(claim.page_number, '')
+            try:
+                page = await asyncio.get_running_loop().run_in_executor(
+                    self._threads, kg.read_page, text, book.title
+                )
+            except Exception as exc:
+                await self._graph.failed(claim, exc)
+                return
+            await self._graph.judge_suspects()
+            # This answer has been paid for, so a hiccup in the database should not lose it.
+            for attempt in range(3):
+                try:
+                    self.graphed += await save_graph(claim, page['entities'], page['edges'])
+                    break
+                except Exception as exc:
+                    if attempt == 2 or not is_outage(exc):
+                        raise
+                    await asyncio.sleep(2**attempt)
+            self._held.pop(claim, None)
+            if self.graphed % 25 == 0 and self.graphed:
+                logger.info('%d pages read for the graph', self.graphed)

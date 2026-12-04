@@ -12,7 +12,8 @@ from collections import defaultdict
 class MemoryGraph:
     def __init__(self) -> None:
         self.entities: dict[str, dict] = {}
-        self.edges: dict[tuple[str, str, str], dict] = {}
+        # (source, target, type) -> {(book, page): evidence}
+        self.edges: dict[tuple[str, str, str], dict[tuple[str, int], str]] = {}
         self.mentions_by_entity: dict[str, set[tuple[str, int]]] = defaultdict(set)
 
     def upsert_entity(self, key: str, name: str, entity_type: str, description: str) -> None:
@@ -25,23 +26,36 @@ class MemoryGraph:
     def add_mention(self, key: str, book_id: str, page_number: int) -> None:
         self.mentions_by_entity[key].add((str(book_id), int(page_number)))
 
-    def upsert_relationship(
-        self,
-        source_key: str,
-        target_key: str,
-        relationship_type: str,
-        evidence: str,
-        book_id: str,
-        page_number: int,
-    ) -> None:
-        self.edges[(source_key, target_key, relationship_type)] = {
-            'source': source_key,
-            'target': target_key,
-            'type': relationship_type,
-            'evidence': evidence,
-            'book_id': str(book_id),
-            'page_number': int(page_number),
-        }
+    def save_page(self, book_id: str, page_number: int, entities: list[dict], edges: list[dict]) -> None:
+        for entity in entities:
+            self.upsert_entity(entity['key'], entity['name'], entity['type'], entity['description'])
+            self.add_mention(entity['key'], book_id, page_number)
+        for edge in edges:
+            pages = self.edges.setdefault((edge['source'], edge['target'], edge['type']), {})
+            pages[(str(book_id), int(page_number))] = edge['evidence']
+
+    def delete_pages(self, book_id: str, pages: list[int] | None = None) -> None:
+        """Remove what these pages (or the whole book) added, keeping what other pages also state."""
+
+        def gone(place: tuple[str, int]) -> bool:
+            return place[0] == str(book_id) and (pages is None or place[1] in pages)
+
+        for key in list(self.mentions_by_entity):
+            left = {place for place in self.mentions_by_entity[key] if not gone(place)}
+            if left:
+                self.mentions_by_entity[key] = left
+            else:
+                del self.mentions_by_entity[key]
+                self.entities.pop(key, None)
+        for triple in list(self.edges):
+            left_edges = {place: text for place, text in self.edges[triple].items() if not gone(place)}
+            if left_edges:
+                self.edges[triple] = left_edges
+            else:
+                del self.edges[triple]
+
+    def delete_book(self, book_id: str) -> None:
+        self.delete_pages(book_id)
 
     def find_entities(self, keys: list[str]) -> list[dict]:
         return [self.entities[key] for key in keys if key in self.entities]
@@ -49,16 +63,18 @@ class MemoryGraph:
     def neighbours(self, keys: list[str]) -> list[dict]:
         wanted = set(keys)
         rows = []
-        for (source, target, rel), edge in self.edges.items():
-            if source in wanted or target in wanted:
+        for (source, target, rel), pages in sorted(self.edges.items()):
+            if source not in wanted and target not in wanted:
+                continue
+            for (book_id, page), evidence in sorted(pages.items()):
                 rows.append(
                     {
                         'source': source,
                         'target': target,
                         'relationship': rel,
-                        'evidence': edge['evidence'],
-                        'book_id': edge['book_id'],
-                        'page_number': edge['page_number'],
+                        'evidence': evidence,
+                        'book_id': book_id,
+                        'page_number': page,
                     }
                 )
         return rows
@@ -71,16 +87,6 @@ class MemoryGraph:
                 if allowed is None or book_id in allowed:
                     rows.append({'key': key, 'book_id': book_id, 'page_number': page})
         return rows
-
-    def delete_book(self, book_id: str) -> None:
-        book_id = str(book_id)
-        for key in list(self.mentions_by_entity):
-            self.mentions_by_entity[key] = {m for m in self.mentions_by_entity[key] if m[0] != book_id}
-        for edge_key in [k for k, e in self.edges.items() if e['book_id'] == book_id]:
-            del self.edges[edge_key]
-        for key in [k for k, m in self.mentions_by_entity.items() if not m]:
-            self.entities.pop(key, None)
-            del self.mentions_by_entity[key]
 
     def get_entity(self, key: str) -> dict | None:
         entity = self.entities.get(key)
@@ -116,7 +122,7 @@ class MemoryGraph:
         for (source, target, rel) in sorted(self.edges):
             if wanted is not None and (source not in wanted or target not in wanted):
                 continue
-            edge = self.edges[(source, target, rel)]
+            (book_id, page), evidence = min(self.edges[(source, target, rel)].items())
             rows.append(
                 {
                     'source_key': source,
@@ -124,9 +130,9 @@ class MemoryGraph:
                     'source': self.entities.get(source, {}).get('name', source),
                     'relationship': rel,
                     'target': self.entities.get(target, {}).get('name', target),
-                    'evidence': edge['evidence'],
-                    'book_id': edge['book_id'],
-                    'page_number': edge['page_number'],
+                    'evidence': evidence,
+                    'book_id': book_id,
+                    'page_number': page,
                 }
             )
         return rows[:limit]

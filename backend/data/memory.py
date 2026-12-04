@@ -9,12 +9,14 @@ chunks: list[dict[str, Any]] = []
 sessions: dict[str, dict[str, Any]] = {}
 subscriptions: set[tuple[str, str]] = set()
 usage: dict[str, dict[str, Any]] = {}
+uploads: dict[str, dict[str, Any]] = {}
+pages: dict[str, dict[int, dict[str, Any]]] = {}  # document id -> page number -> row
 
 
 def reset() -> None:
     """Clear everything (tests and the offline demo)."""
     from data.connection import forget_pool_failure
 
-    for table in (documents, chunks, sessions, subscriptions, usage):
+    for table in (documents, chunks, sessions, subscriptions, usage, uploads, pages):
         table.clear()
     forget_pool_failure()

@@ -9,10 +9,12 @@ run with no database.
 
 import asyncio
 import logging
+import threading
 from pathlib import Path
 
 import psycopg
 from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
 
 from config import database_url
 
@@ -23,6 +25,14 @@ SCHEMA_FILE = Path(__file__).resolve().parents[2] / 'database' / 'schema.sql'
 # Any fixed number will do, as long as nothing else locks on it.
 SCHEMA_LOCK = 7_301_001
 
+# Supabase's session pooler allows about 15 connections on the free plan. The API
+# holds at most 4 + 3 and an ingestion run 4 more, so both can run at once.
+SYNC_CONNECTIONS = 4
+ASYNC_CONNECTIONS = 3
+
+_sync_pool: ConnectionPool | None = None
+_sync_url: str | None = None
+_sync_lock = threading.Lock()
 _pool = None
 _pool_failed = False
 
@@ -31,12 +41,34 @@ def using_postgres() -> bool:
     return bool(database_url())
 
 
-def connect():
-    """A psycopg connection whose rows are dicts. Use it as a context manager: it commits on success."""
+def _connections() -> ConnectionPool:
+    global _sync_pool, _sync_url
     url = database_url()
     if not url:
         raise RuntimeError('DATABASE_URL is not set.')
-    return psycopg.connect(url, row_factory=dict_row)
+    with _sync_lock:
+        if _sync_pool is not None and _sync_url != url:
+            _sync_pool.close()
+            _sync_pool = None
+        if _sync_pool is None:
+            _sync_pool = ConnectionPool(
+                url,
+                kwargs={'row_factory': dict_row},
+                min_size=0,
+                max_size=SYNC_CONNECTIONS,
+                max_idle=60,
+                timeout=30,
+                # Supabase closes idle connections. Check one before handing it out.
+                check=ConnectionPool.check_connection,
+                open=True,
+            )
+            _sync_url = url
+        return _sync_pool
+
+
+def connect():
+    """Borrow a connection whose rows are dicts, for one `with` block: one transaction, committed on success."""
+    return _connections().connection()
 
 
 def fetch_all(sql: str, params=()) -> list[dict]:
@@ -90,7 +122,7 @@ async def get_pool():
         import asyncpg
 
         dsn = url.replace('postgres://', 'postgresql://', 1)
-        _pool = await asyncpg.create_pool(dsn, min_size=1, max_size=5)
+        _pool = await asyncpg.create_pool(dsn, min_size=1, max_size=ASYNC_CONNECTIONS)
         return _pool
     except Exception:
         logger.warning('asyncpg pool unavailable; falling back where possible', exc_info=True)
@@ -107,7 +139,10 @@ def forget_pool_failure() -> None:
 
 async def shutdown() -> None:
     """Close pooled connections opened during the process lifetime."""
-    global _pool
+    global _pool, _sync_pool
     if _pool is not None:
         await _pool.close()
         _pool = None
+    if _sync_pool is not None:
+        pool, _sync_pool = _sync_pool, None
+        await asyncio.to_thread(pool.close)

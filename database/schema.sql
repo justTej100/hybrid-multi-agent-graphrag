@@ -22,6 +22,45 @@ ALTER TABLE documents ADD COLUMN IF NOT EXISTS flashcards_open BOOLEAN NOT NULL 
 -- Whether guests may open this book's PDF. Off by default: existing books stay private until you share them.
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS shared BOOLEAN NOT NULL DEFAULT false;
 
+-- Ingestion problems that concern the whole book: how often opening the PDF
+-- failed, and why work is paused (a rate limit, a missing key).
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS ingest_tries INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS ingest_note TEXT;
+
+-- Uploads the browser has been given an address for but has not confirmed yet.
+-- They become documents only once the PDF has arrived.
+CREATE TABLE IF NOT EXISTS pending_uploads (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    title TEXT NOT NULL,
+    description TEXT,
+    shared BOOLEAN NOT NULL DEFAULT false,
+    storage_path TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- The ingestion queue: one row per PDF page. A worker claims pages with
+-- FOR UPDATE SKIP LOCKED and holds them until lease_until. If it dies, the lease
+-- runs out and another worker takes them. After a failure lease_until is the
+-- earliest time to try again, with no lease_token.
+--   embed_status: pending, done, failed, skipped (left out by the admin)
+--   graph_status: the same, plus not_built (no DeepSeek key when it was its turn)
+CREATE TABLE IF NOT EXISTS ingestion_pages (
+    document_id UUID NOT NULL
+        REFERENCES documents(id)
+        ON DELETE CASCADE,
+    page_number INTEGER NOT NULL CHECK (page_number > 0),
+    embed_status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (embed_status IN ('pending', 'done', 'failed', 'skipped')),
+    graph_status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (graph_status IN ('pending', 'done', 'failed', 'skipped', 'not_built')),
+    embed_tries INTEGER NOT NULL DEFAULT 0,
+    graph_tries INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    lease_token UUID,
+    lease_until TIMESTAMPTZ,
+    PRIMARY KEY (document_id, page_number)
+);
+
 CREATE TABLE IF NOT EXISTS chunks (
     chunk_id TEXT PRIMARY KEY,
     document_id UUID NOT NULL
@@ -68,6 +107,9 @@ CREATE TABLE IF NOT EXISTS chat_usage (
 
 CREATE INDEX IF NOT EXISTS chunks_document_idx
 ON chunks(document_id);
+
+CREATE INDEX IF NOT EXISTS chunks_page_idx
+ON chunks(document_id, page_number);
 
 CREATE INDEX IF NOT EXISTS chunk_embeddings_document_idx
 ON chunk_embeddings(document_id);
@@ -142,20 +184,29 @@ CREATE TABLE IF NOT EXISTS kg_edges (
     document_id UUID
         REFERENCES documents(id)
         ON DELETE CASCADE,
-    page_number INTEGER,
-    PRIMARY KEY (source_key, target_key, relationship)
+    page_number INTEGER
 );
+
+-- One row per page that states a relationship, so removing a page or a book
+-- leaves the relationship in place when another page also states it. Older
+-- databases kept a single row per relationship, under this primary key.
+ALTER TABLE kg_edges DROP CONSTRAINT IF EXISTS kg_edges_pkey;
+
+CREATE UNIQUE INDEX IF NOT EXISTS kg_edges_page_idx
+ON kg_edges(source_key, target_key, relationship, document_id, page_number);
 
 CREATE INDEX IF NOT EXISTS kg_edges_target_idx
 ON kg_edges(target_key);
 
 CREATE INDEX IF NOT EXISTS kg_edges_document_idx
-ON kg_edges(document_id);
+ON kg_edges(document_id, page_number);
 
 -- Supabase exposes tables in the public schema through its REST API to anyone
 -- holding the project's anon key. Row-level security with no policies closes
 -- that door. The backend connects as the table owner, which RLS does not restrict.
 ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE pending_uploads ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ingestion_pages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chunks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chunk_embeddings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE flashcard_subscriptions ENABLE ROW LEVEL SECURITY;
