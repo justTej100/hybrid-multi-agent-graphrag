@@ -1,7 +1,7 @@
 /**
  * Builds the UI demo into one self-contained file, docs/ui/index.html, that
  * opens from disk with no server: `npm run build:demo`.
- * The app is unchanged; only the entry (src/demo/main.tsx) and the PDF viewer differ.
+ * The app is unchanged; only the entry (src/demo/main.tsx) and the code that reads PDFs differ.
  */
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
@@ -9,16 +9,20 @@ import react from '@vitejs/plugin-react';
 
 const demoDir = path.resolve(__dirname, 'src/demo');
 
-/** The sample books are not real PDFs, so the app's PdfViewer is swapped for a stand-in. */
-function demoPdfViewer(): Plugin {
+/** The sample books are not real PDFs, so the two modules that read PDFs are swapped for stand-ins. */
+const STAND_INS: [RegExp, string][] = [
+  [/(^|\/)PdfViewer$/, 'DemoPdfViewer.tsx'],
+  [/(^|\/)pdfSource$/, 'demoPdfSource.ts'],
+];
+
+function demoPdfs(): Plugin {
   return {
-    name: 'demo-pdf-viewer',
+    name: 'demo-pdfs',
     enforce: 'pre',
     resolveId(source, importer) {
-      if (/(^|\/)PdfViewer$/.test(source) && importer && !importer.startsWith(demoDir)) {
-        return path.join(demoDir, 'DemoPdfViewer.tsx');
-      }
-      return null;
+      if (!importer || path.normalize(importer).startsWith(demoDir)) return null;
+      const standIn = STAND_INS.find(([name]) => name.test(source));
+      return standIn ? path.join(demoDir, standIn[1]) : null;
     },
   };
 }
@@ -50,7 +54,7 @@ function singleFile(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [demoPdfViewer(), react(), singleFile()],
+  plugins: [demoPdfs(), react(), singleFile()],
   base: './',
   build: {
     outDir: '../docs/ui',

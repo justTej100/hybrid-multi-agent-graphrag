@@ -1,19 +1,24 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   bulkDeleteDocuments,
+  continueIngestion,
   deleteDocument,
-  getDocumentStatus,
+  getDocumentPages,
+  getPdf,
   listDocuments,
   listFlashcardOffers,
+  setDocumentPages,
   setDocumentShared,
   setFlashcardsOpen,
   subscribeFlashcards,
   unsubscribeFlashcards,
-  uploadDocument,
 } from '../../api';
 import ConfirmDeleteModal from '../ConfirmDeleteModal';
+import PagePicker from '../../pagePicker/PagePicker';
 import PdfViewer from '../PdfViewer';
+import IngestionStatus from './IngestionStatus';
+import UploadPanel from './UploadPanel';
 import { useMe } from '../../me';
 import type { Document, FlashcardOffer } from '../../types';
 
@@ -21,6 +26,16 @@ function StatusBadge({ status }: { status: string }) {
   const cls =
     status === 'ready' ? 'status-ready' : status === 'error' ? 'status-error' : 'status-processing';
   return <span className={`status ${cls}`}>{status}</span>;
+}
+
+/** How often to ask for progress while a book is being processed. */
+const POLL_MS = 4000;
+
+/** Pages are waiting and nothing says the work is paused, so the numbers will change soon. */
+function inProgress(doc: Document): boolean {
+  const state = doc.ingestion;
+  if (doc.status === 'error' || doc.ingest_note) return false;
+  return state ? state.embed_left > 0 || state.graph_left > 0 : doc.status === 'processing';
 }
 
 type DeleteTarget = { ids: string[]; titles: string[]; label: string };
@@ -38,24 +53,18 @@ export default function BookManager({ manage = false }: Props) {
   const [loading, setLoading] = useState(true);
   const [searchFilter, setSearchFilter] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [uploading, setUploading] = useState(false);
-  const [uploadMsg, setUploadMsg] = useState('');
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [shareOnUpload, setShareOnUpload] = useState(false);
-  const [previewFile, setPreviewFile] = useState<File | null>(null);
-  const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [choosing, setChoosing] = useState<{ doc: Document; file: Blob; skipped: number[] } | null>(null);
   const [previewDocId, setPreviewDocId] = useState<string | null>(null);
   const [previewPage, setPreviewPage] = useState(1);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [offers, setOffers] = useState<FlashcardOffer[]>([]);
-  const [subBusy, setSubBusy] = useState<string | null>(null);
+  const [busyDoc, setBusyDoc] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
+  const refresh = useCallback(async (quietly = false) => {
+    if (!quietly) setLoading(true);
     try {
       const [list, offerList] = await Promise.all([listDocuments(), listFlashcardOffers()]);
       setDocs(list);
@@ -65,7 +74,7 @@ export default function BookManager({ manage = false }: Props) {
         return new Set([...prev].filter((id) => ids.has(id)));
       });
     } catch (e) {
-      setUploadMsg(e instanceof Error ? e.message : 'Failed to load');
+      setError(e instanceof Error ? e.message : 'Failed to load');
     } finally {
       setLoading(false);
     }
@@ -75,11 +84,15 @@ export default function BookManager({ manage = false }: Props) {
     refresh();
   }, [refresh]);
 
+  // A new timer after every answer, so slow answers never pile up.
   useEffect(() => {
-    return () => {
-      if (previewBlobUrl) URL.revokeObjectURL(previewBlobUrl);
-    };
-  }, [previewBlobUrl]);
+    if (!managing || !docs.some(inProgress)) return;
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState === 'visible') listDocuments().then(setDocs).catch(() => setDocs((prev) => [...prev]));
+      else setDocs((prev) => [...prev]);
+    }, POLL_MS);
+    return () => window.clearTimeout(timer);
+  }, [managing, docs]);
 
   const filteredDocs = useMemo(() => {
     const q = searchFilter.trim().toLowerCase();
@@ -91,67 +104,40 @@ export default function BookManager({ manage = false }: Props) {
     );
   }, [docs, searchFilter]);
 
-  const pollUntilReady = async (id: string) => {
-    for (let i = 0; i < 120; i++) {
-      const st = await getDocumentStatus(id);
-      if (st.status === 'ready' || st.status === 'error') {
-        return st;
-      }
-      await new Promise((r) => setTimeout(r, 2000));
-    }
-    return null;
-  };
-
-  const handleFileChange = () => {
-    const file = fileRef.current?.files?.[0] ?? null;
-    if (previewBlobUrl) URL.revokeObjectURL(previewBlobUrl);
-    if (file) {
-      setPreviewFile(file);
-      setPreviewBlobUrl(URL.createObjectURL(file));
-      setPreviewDocId(null);
-      setPreviewPage(1);
-    } else {
-      setPreviewFile(null);
-      setPreviewBlobUrl(null);
-    }
-  };
-
-  const handleUpload = async () => {
-    const file = fileRef.current?.files?.[0];
-    if (!file) {
-      setUploadMsg('Choose a PDF first.');
-      return;
-    }
-    setUploading(true);
-    setUploadMsg('Uploading…');
+  /** Run one admin action on a book, then show the new state. */
+  const act = async (id: string, action: () => Promise<unknown>, problem: string) => {
+    setBusyDoc(id);
+    setError('');
     try {
-      const docTitle = title.trim() || file.name;
-      const { id } = await uploadDocument(file, docTitle, description.trim() || undefined, shareOnUpload);
-      setPreviewDocId(id);
-      setPreviewFile(null);
-      if (previewBlobUrl) {
-        URL.revokeObjectURL(previewBlobUrl);
-        setPreviewBlobUrl(null);
-      }
-      setPreviewPage(1);
-      setUploadMsg('Processing PDF…');
-      const result = await pollUntilReady(id);
-      if (result?.status === 'ready') {
-        setUploadMsg('Ready to study.');
-        setTitle('');
-        setDescription('');
-        setShareOnUpload(false);
-        if (fileRef.current) fileRef.current.value = '';
-      } else {
-        setUploadMsg(result?.error_message || 'Processing failed.');
-      }
-      await refresh();
+      await action();
+      await refresh(true);
     } catch (e) {
-      setUploadMsg(e instanceof Error ? e.message : 'Upload failed');
+      setError(e instanceof Error ? e.message : problem);
     } finally {
-      setUploading(false);
+      setBusyDoc(null);
     }
   };
+
+  const openPages = (doc: Document) =>
+    act(
+      doc.id,
+      async () => {
+        const [{ skipped_pages }, file] = await Promise.all([getDocumentPages(doc.id), getPdf(doc.id)]);
+        setPreviewDocId(null);
+        setChoosing({ doc, file, skipped: skipped_pages });
+      },
+      'Could not open the pages',
+    );
+
+  const savePages = (id: string, skipped: number[]) =>
+    act(
+      id,
+      async () => {
+        await setDocumentPages(id, skipped);
+        setChoosing(null);
+      },
+      'Could not change the pages',
+    );
 
   const toggle = (id: string) => {
     setSelected((prev) => {
@@ -202,42 +188,18 @@ export default function BookManager({ manage = false }: Props) {
     }
   };
 
-  const toggleShared = async (doc: Document) => {
-    setSubBusy(doc.id);
-    try {
-      await setDocumentShared(doc.id, !doc.shared);
-      await refresh();
-    } catch (e) {
-      setUploadMsg(e instanceof Error ? e.message : 'Failed to update sharing');
-    } finally {
-      setSubBusy(null);
-    }
-  };
+  const toggleShared = (doc: Document) =>
+    act(doc.id, () => setDocumentShared(doc.id, !doc.shared), 'Failed to update sharing');
 
-  const toggleFlashcardsOpen = async (doc: Document) => {
-    setSubBusy(doc.id);
-    try {
-      await setFlashcardsOpen(doc.id, !doc.flashcards_open);
-      await refresh();
-    } catch (e) {
-      setUploadMsg(e instanceof Error ? e.message : 'Failed to update signup');
-    } finally {
-      setSubBusy(null);
-    }
-  };
+  const toggleFlashcardsOpen = (doc: Document) =>
+    act(doc.id, () => setFlashcardsOpen(doc.id, !doc.flashcards_open), 'Failed to update signup');
 
-  const toggleSubscribe = async (documentId: string, subscribed: boolean) => {
-    setSubBusy(documentId);
-    try {
-      if (subscribed) await unsubscribeFlashcards(documentId);
-      else await subscribeFlashcards(documentId);
-      await refresh();
-    } catch (e) {
-      setUploadMsg(e instanceof Error ? e.message : 'Subscription update failed');
-    } finally {
-      setSubBusy(null);
-    }
-  };
+  const toggleSubscribe = (documentId: string, subscribed: boolean) =>
+    act(
+      documentId,
+      () => (subscribed ? unsubscribeFlashcards(documentId) : subscribeFlashcards(documentId)),
+      'Subscription update failed',
+    );
 
   return (
     <div>
@@ -255,65 +217,34 @@ export default function BookManager({ manage = false }: Props) {
       {managing && <h2 className="section-title">Manage books</h2>}
       <p className="page-sub">
         {managing
-          ? 'Upload a PDF to embed it and add its concepts to the graph. Deleting a book removes its pages, vectors and graph entries.'
+          ? 'Upload a PDF, choose its pages, and Argus makes it searchable and adds its concepts to the graph. Deleting a book removes its pages, vectors and graph entries.'
           : 'Study a book with the tutor, preview the PDFs you can open, or sign up for flashcards by email.'}
       </p>
 
-      {managing && (
-      <div className="upload-compact panel">
-        <p className="section-label">Upload</p>
-        <div className="upload-row">
-          <input
-            id="title"
-            className="upload-input"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Title (defaults to filename)"
-          />
-          <label className="btn btn-ghost upload-file-btn">
-            {previewFile ? previewFile.name : 'Choose PDF'}
-            <input
-              id="pdf"
-              ref={fileRef}
-              type="file"
-              accept=".pdf,application/pdf"
-              hidden
-              onChange={handleFileChange}
-            />
-          </label>
-          <button type="button" className="btn btn-primary" disabled={uploading} onClick={handleUpload}>
-            {uploading ? 'Working…' : 'Upload'}
-          </button>
-        </div>
-        <textarea
-          id="description"
-          className="upload-description"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Description (optional)"
-          rows={2}
-        />
-        <label className="doc-meta" style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-          <input type="checkbox" checked={shareOnUpload} onChange={(e) => setShareOnUpload(e.target.checked)} />
-          Let guests open this PDF (only tick this if you may share the book)
-        </label>
-        {uploadMsg && <p className={uploadMsg.includes('Ready') ? 'doc-meta upload-msg' : 'login-error upload-msg'}>{uploadMsg}</p>}
-        <div className="upload-preview">
-          <PdfViewer
-            file={previewBlobUrl ?? previewFile ?? undefined}
-            documentId={previewBlobUrl || previewFile ? null : previewDocId}
-            page={previewPage}
-            onPageChange={setPreviewPage}
+      {managing && <UploadPanel onUploaded={() => refresh(true)} />}
+
+      {choosing && (
+        <div className="panel book-pages">
+          <p className="section-label">{choosing.doc.title}</p>
+          <PagePicker
+            key={choosing.doc.id}
+            file={choosing.file}
+            initialSkipped={choosing.skipped}
+            busy={busyDoc === choosing.doc.id}
+            confirmLabel={() => 'Save pages'}
+            onConfirm={(_count, skipped) => savePages(choosing.doc.id, skipped)}
+            onCancel={() => setChoosing(null)}
           />
         </div>
-      </div>
       )}
 
-      {!managing && previewDocId && (
-        <div className="panel" style={{ marginBottom: '1rem' }}>
+      {previewDocId && (
+        <div className="panel book-pages">
           <PdfViewer documentId={previewDocId} page={previewPage} onPageChange={setPreviewPage} />
         </div>
       )}
+
+      {error && <p className="login-error" role="alert">{error}</p>}
 
       <div style={{ marginTop: managing ? '1.5rem' : 0 }}>
         <p className="section-label">Books</p>
@@ -324,7 +255,7 @@ export default function BookManager({ manage = false }: Props) {
             onChange={(e) => setSearchFilter(e.target.value)}
             style={{ padding: '0.4rem 0.6rem', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6 }}
           />
-          <button type="button" className="btn btn-ghost" onClick={refresh}>
+          <button type="button" className="btn btn-ghost" onClick={() => refresh()}>
             Refresh
           </button>
           {managing && (
@@ -357,7 +288,15 @@ export default function BookManager({ manage = false }: Props) {
                   <StatusBadge status={doc.status} />
                   {doc.shared ? ' · PDF shared' : ' · PDF private'}
                   {doc.flashcards_open ? ' · Flashcard signup open' : ''}
+                  {doc.ingestion?.skipped ? ` · ${doc.ingestion.skipped} pages skipped` : ''}
                 </div>
+                {managing && (
+                  <IngestionStatus
+                    doc={doc}
+                    busy={busyDoc === doc.id}
+                    onContinue={(action) => act(doc.id, () => continueIngestion(doc.id, action), 'Could not continue')}
+                  />
+                )}
               </div>
             </div>
             <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
@@ -368,12 +307,8 @@ export default function BookManager({ manage = false }: Props) {
               )}
               {(isAdmin || doc.shared) && (
               <button type="button" className="btn btn-ghost" onClick={() => {
+                setChoosing(null);
                 setPreviewDocId(doc.id);
-                setPreviewFile(null);
-                if (previewBlobUrl) {
-                  URL.revokeObjectURL(previewBlobUrl);
-                  setPreviewBlobUrl(null);
-                }
                 setPreviewPage(1);
               }}>
                 Preview
@@ -383,17 +318,22 @@ export default function BookManager({ manage = false }: Props) {
                 <button
                   type="button"
                   className="btn btn-ghost"
-                  disabled={subBusy === doc.id}
+                  disabled={busyDoc === doc.id}
                   onClick={() => toggleShared(doc)}
                 >
                   {doc.shared ? 'Stop sharing PDF' : 'Share PDF'}
+                </button>
+              )}
+              {managing && doc.ingestion && (
+                <button type="button" className="btn btn-ghost" disabled={busyDoc === doc.id} onClick={() => openPages(doc)}>
+                  Choose pages
                 </button>
               )}
               {managing && doc.status === 'ready' && (
                 <button
                   type="button"
                   className="btn btn-ghost"
-                  disabled={subBusy === doc.id}
+                  disabled={busyDoc === doc.id}
                   onClick={() => toggleFlashcardsOpen(doc)}
                 >
                   {doc.flashcards_open ? 'Close flashcard signup' : 'Open flashcard signup'}
@@ -430,7 +370,7 @@ export default function BookManager({ manage = false }: Props) {
               <button
                 type="button"
                 className={offer.subscribed ? 'btn btn-ghost' : 'btn btn-primary'}
-                disabled={subBusy === offer.document_id}
+                disabled={busyDoc === offer.document_id}
                 onClick={() => toggleSubscribe(offer.document_id, offer.subscribed)}
               >
                 {offer.subscribed ? 'Unsubscribe' : 'Subscribe'}

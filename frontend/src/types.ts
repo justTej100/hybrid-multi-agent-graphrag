@@ -8,6 +8,24 @@ export type Document = {
   error_message?: string | null;
   flashcards_open?: boolean;
   shared?: boolean;
+  /** Why work on this book is paused. Admin only. */
+  ingest_note?: string | null;
+  /** Page-by-page progress. Admin only, and null for books added before pages were tracked. */
+  ingestion?: Ingestion | null;
+};
+
+/** Counts leave out skipped pages. */
+export type Ingestion = {
+  pages: number;
+  skipped: number;
+  embedded: number;
+  embed_left: number;
+  graph_built: number;
+  graph_left: number;
+  graph_not_built: number;
+  failed: number;
+  failed_pages: { page_number: number; step: 'embedding' | 'graph'; error: string | null }[];
+  active: boolean;
 };
 
 export type FlashcardOffer = {

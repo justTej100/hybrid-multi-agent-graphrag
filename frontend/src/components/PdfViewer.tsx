@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Document, Page, pdfjs } from 'react-pdf';
+import { Document, Page } from 'react-pdf';
 import { pdfUrl } from '../api';
-
-// Worker must match react-pdf's bundled pdfjs-dist version (see package.json).
-pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-  'pdfjs-dist/build/pdf.worker.min.mjs',
-  import.meta.url,
-).toString();
+import '../pdfWorker';
 
 type Props = {
   documentId?: string | null;

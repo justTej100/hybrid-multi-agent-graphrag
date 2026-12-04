@@ -4,7 +4,24 @@
  * answers. None of it comes from a real book.
  */
 import type { AdminStats, ConceptDetail, GraphEdge, GraphNode, StudySession } from '../api';
-import type { Document, FlashcardOffer, MeResponse, Source } from '../types';
+import type { Document, FlashcardOffer, Ingestion, MeResponse, Source } from '../types';
+
+/** A finished book's progress, with changes for the ones that are not. */
+export function ingestion(pages: number, changes: Partial<Ingestion> = {}): Ingestion {
+  return {
+    pages,
+    skipped: 0,
+    embedded: pages,
+    embed_left: 0,
+    graph_built: pages,
+    graph_left: 0,
+    graph_not_built: 0,
+    failed: 0,
+    failed_pages: [],
+    active: false,
+    ...changes,
+  };
+}
 
 export const BOOKS: Document[] = [
   {
@@ -15,6 +32,7 @@ export const BOOKS: Document[] = [
     total_pages: 412,
     shared: true,
     flashcards_open: true,
+    ingestion: ingestion(374, { skipped: 38 }),
   },
   {
     id: 'book-plants',
@@ -24,15 +42,32 @@ export const BOOKS: Document[] = [
     total_pages: 168,
     shared: true,
     flashcards_open: false,
+    ingestion: ingestion(157, {
+      skipped: 11,
+      graph_built: 156,
+      failed: 1,
+      failed_pages: [{ page_number: 73, step: 'graph', error: 'UnusableAnswer' }],
+    }),
   },
   {
     id: 'book-genetics',
     title: 'Genetics Lecture Pack',
-    description: 'Still being read and embedded',
-    status: 'processing',
+    description: 'Genes, inheritance and genomes',
+    status: 'ready',
     total_pages: 96,
     shared: false,
     flashcards_open: false,
+    ingestion: ingestion(90, { skipped: 6, graph_built: 48, graph_left: 42, active: true }),
+  },
+  {
+    id: 'book-ecology',
+    title: 'Field Ecology Handbook',
+    description: 'Just uploaded',
+    status: 'processing',
+    total_pages: 512,
+    shared: false,
+    flashcards_open: false,
+    ingestion: ingestion(474, { skipped: 38, embedded: 212, embed_left: 262, graph_built: 0, graph_left: 212, active: true }),
   },
 ];
 
@@ -306,11 +341,13 @@ export const LAST_SESSION: StudySession = {
 };
 
 export const ADMIN_STATS: AdminStats = {
-  document_count: 3,
-  total_vectors: 1874,
+  document_count: 4,
+  total_vectors: 2762,
+  embedding: { model: 'gemini-embedding-2', missing: 0, old_vectors: false },
   documents: [
-    { id: 'book-bio', title: 'Foundations of Biology', status: 'ready', total_pages: 412, storage_path: 'books/book-bio.pdf', chunk_count: 1310 },
-    { id: 'book-plants', title: 'Plant Physiology Notes', status: 'ready', total_pages: 168, storage_path: 'books/book-plants.pdf', chunk_count: 564 },
-    { id: 'book-genetics', title: 'Genetics Lecture Pack', status: 'processing', total_pages: 96, storage_path: 'books/book-genetics.pdf', chunk_count: 0 },
+    { id: 'book-bio', title: 'Foundations of Biology', status: 'ready', total_pages: 412, storage_path: 'documents/book-bio/book.pdf', chunk_count: 1310 },
+    { id: 'book-plants', title: 'Plant Physiology Notes', status: 'ready', total_pages: 168, storage_path: 'documents/book-plants/book.pdf', chunk_count: 564 },
+    { id: 'book-genetics', title: 'Genetics Lecture Pack', status: 'ready', total_pages: 96, storage_path: 'documents/book-genetics/book.pdf', chunk_count: 270 },
+    { id: 'book-ecology', title: 'Field Ecology Handbook', status: 'processing', total_pages: 512, storage_path: 'documents/book-ecology/book.pdf', chunk_count: 618 },
   ],
 };

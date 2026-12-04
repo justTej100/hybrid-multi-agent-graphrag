@@ -18,6 +18,7 @@ import {
   TUTOR_REPLIES,
   TUTOR_SOURCES,
   conceptDetail,
+  ingestion,
   pageText,
 } from './sampleData';
 
@@ -34,9 +35,12 @@ export function setRole(role: Role) {
   localStorage.setItem(ROLE_KEY, role);
 }
 
-const books: Document[] = BOOKS.map((book) => ({ ...book }));
+const books: Document[] = BOOKS.map((book) => structuredClone(book));
 const offers = OFFERS.map((offer) => ({ ...offer }));
 let nextId = 1;
+/** demoPdfSource.ts shows this many pages for any file. */
+const DEMO_PDF_PAGES = 64;
+const skippedPages = new Map<string, number[]>();
 
 function json(body: unknown, status = 200): Response {
   return new Response(status === 204 ? null : JSON.stringify(body), {
@@ -55,6 +59,21 @@ function adminOnly(): Response {
 
 function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Move an unfinished book along a little each time the list is asked for. */
+function workOn(book: Document) {
+  const state = book.ingestion;
+  if (!state?.active) return;
+  const read = Math.min(3, state.embed_left);
+  state.embedded += read;
+  state.embed_left -= read;
+  state.graph_left += read;
+  const built = Math.min(2, state.graph_left);
+  state.graph_built += built;
+  state.graph_left -= built;
+  if (!state.embed_left) book.status = 'ready';
+  state.active = state.embed_left + state.graph_left > 0;
 }
 
 type ChatBody = { messages: ChatMessage[]; mode: StudyMode };
@@ -94,7 +113,9 @@ async function route(method: string, path: string, params: URLSearchParams, init
     return json({ ...detail, excerpts: detail.excerpts.map((item) => ({ ...item, can_open_pdf: signedIn })) });
   }
   if (path === '/documents' && method === 'GET') {
-    return json(signedIn ? books : books.filter((book) => book.shared));
+    books.forEach(workOn);
+    if (!admin) return json(books.filter((book) => signedIn || book.shared).map(({ ingestion: _hidden, ...book }) => book));
+    return json(books);
   }
   if ((match = path.match(/^\/documents\/([^/]+)\/file$/))) {
     if (!signedIn) return notSignedIn();
@@ -123,26 +144,49 @@ async function route(method: string, path: string, params: URLSearchParams, init
   if (path === '/flashcards/email') return json(null, 204);
   if ((match = path.match(/^\/documents\/([^/]+)\/status$/))) {
     const book = books.find((item) => item.id === match![1]);
-    if (book && book.status === 'processing' && book.id.startsWith('upload-')) book.status = 'ready';
     return book ? json(book) : json({ detail: 'Not found' }, 404);
   }
 
   if (!admin) return adminOnly();
 
   if (path === '/flashcards/broadcast') return json({ sent: offers[0]?.subscriber_count ?? 0, failed: 0 });
+  if (path === '/documents/uploads') return json({ mode: 'direct' });
+  if ((match = path.match(/^\/documents\/([^/]+)\/pages$/))) {
+    const book = books.find((item) => item.id === match![1]);
+    if (!book) return json({ detail: 'Not found' }, 404);
+    if (method === 'PUT') {
+      skippedPages.set(book.id, body.skipped_pages);
+      const skipped = body.skipped_pages.length;
+      book.ingestion = ingestion(DEMO_PDF_PAGES - skipped, { skipped });
+      return json({ worker: 'running' });
+    }
+    return json({ page_count: DEMO_PDF_PAGES, skipped_pages: skippedPages.get(book.id) ?? [1, 2, 3, 4, 5] });
+  }
+  if ((match = path.match(/^\/documents\/([^/]+)\/ingestion\/(retry|resume)$/))) {
+    const state = books.find((item) => item.id === match![1])?.ingestion;
+    if (state && match[2] === 'retry') {
+      state.graph_left += state.failed;
+      Object.assign(state, { failed: 0, failed_pages: [], active: true });
+    }
+    return json({ worker: 'running' });
+  }
   if (path === '/documents' && method === 'POST') {
     const form = init?.body as FormData;
     const id = `upload-${nextId++}`;
+    const skipped = String(form.get('skipped_pages') || '').split(',').filter(Boolean).map(Number);
+    skippedPages.set(id, skipped);
+    const pages = DEMO_PDF_PAGES - skipped.length;
     books.push({
       id,
       title: String(form.get('title') || 'Untitled'),
       description: (form.get('description') as string) || null,
       status: 'processing',
-      total_pages: 24,
+      total_pages: DEMO_PDF_PAGES,
+      ingestion: ingestion(pages, { skipped: skipped.length, embedded: 0, embed_left: pages, graph_built: 0, active: true }),
       shared: form.get('shared') === 'true',
       flashcards_open: false,
     });
-    return json({ id });
+    return json({ id, worker: 'running' });
   }
   if ((match = path.match(/^\/documents\/([^/]+)\/shared$/))) {
     const book = books.find((item) => item.id === match![1]);

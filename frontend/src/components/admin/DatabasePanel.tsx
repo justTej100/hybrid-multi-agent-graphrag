@@ -73,6 +73,18 @@ export default function DatabasePanel() {
             </div>
           </div>
 
+          {stats.embedding.missing > 0 && (
+            <p className="login-error">
+              {stats.embedding.missing} chunks have no vector from {stats.embedding.model}, so search cannot find them. Run the Ingest
+              books workflow with the task reembed.
+            </p>
+          )}
+          {stats.embedding.old_vectors && stats.embedding.missing === 0 && (
+            <p className="page-sub">
+              Vectors from the previous model are still stored. Run the workflow with reembed and delete old vectors to remove them.
+            </p>
+          )}
+
           <div className="panel">
             <table className="admin-table">
               <thead>

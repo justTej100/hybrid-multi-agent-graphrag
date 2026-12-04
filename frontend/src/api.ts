@@ -64,32 +64,75 @@ export function listDocuments(): Promise<Document[]> {
   return request<Document[]>('/documents');
 }
 
-export function getDocumentStatus(id: string): Promise<Document & { error_message?: string }> {
-  return request(`/documents/${id}/status`);
+/** The most Supabase's free plan stores in one file. The server checks it too (backend/storage.py). */
+export const MAX_PDF_MB = 50;
+
+type Worker = 'running' | 'waiting';
+type UploadDetails = { title: string; description: string; shared: boolean; pageCount: number; skippedPages: number[] };
+type UploadStart = { mode: 'direct' } | { mode: 'signed'; id: string; upload_url: string };
+
+/** Send a file straight to storage, reporting progress from 0 to 1. fetch cannot report upload progress. */
+function putFile(url: string, file: File, onProgress: (sent: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+    xhr.setRequestHeader('Content-Type', 'application/pdf');
+    xhr.upload.onprogress = (event) => event.lengthComputable && onProgress(event.loaded / event.total);
+    xhr.onload = () =>
+      xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`Storage refused the PDF (${xhr.status}). Try again.`));
+    xhr.onerror = () => reject(new Error('The upload was interrupted. Check the connection and try again.'));
+    xhr.send(file);
+  });
 }
 
-export async function uploadDocument(
+/** Upload a book with the chosen pages: straight to storage, or through the API when it keeps files locally. */
+export async function uploadBook(
   file: File,
-  title: string,
-  description?: string,
-  shared = false,
-): Promise<{ id: string }> {
+  { title, description, shared, pageCount, skippedPages }: UploadDetails,
+  onProgress: (sent: number) => void,
+): Promise<{ id: string; worker: Worker }> {
+  const start = await request<UploadStart>('/documents/uploads', {
+    method: 'POST',
+    body: JSON.stringify({ title, description: description || null, shared, filename: file.name, size: file.size }),
+  });
+  if (start.mode === 'signed') {
+    await putFile(start.upload_url, file, onProgress);
+    return request(`/documents/uploads/${start.id}/complete`, {
+      method: 'POST',
+      body: JSON.stringify({ page_count: pageCount, skipped_pages: skippedPages }),
+    });
+  }
   const form = new FormData();
   form.append('file', file);
   form.append('title', title);
   if (description) form.append('description', description);
-  if (shared) form.append('shared', 'true');
-
-  const res = await fetch('/documents', {
-    method: 'POST',
-    credentials: 'include',
-    body: form,
-  });
+  form.append('shared', String(shared));
+  form.append('skipped_pages', skippedPages.join(','));
+  const res = await fetch('/documents', { method: 'POST', credentials: 'include', body: form });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(formatDetail(body.detail, 'Upload failed'));
   }
   return res.json();
+}
+
+export function getDocumentPages(id: string): Promise<{ page_count: number; skipped_pages: number[] }> {
+  return request(`/documents/${id}/pages`);
+}
+
+export function setDocumentPages(id: string, skippedPages: number[]): Promise<{ worker: Worker }> {
+  return request(`/documents/${id}/pages`, { method: 'PUT', body: JSON.stringify({ skipped_pages: skippedPages }) });
+}
+
+export async function getPdf(id: string): Promise<Blob> {
+  const res = await fetch(pdfUrl(id), { credentials: 'include' });
+  if (!res.ok) throw new Error(`The PDF could not be loaded (${res.status}).`);
+  return res.blob();
+}
+
+/** 'resume' carries on with waiting pages. 'retry' also gives failed pages another go. */
+export function continueIngestion(id: string, action: 'retry' | 'resume'): Promise<{ worker: Worker }> {
+  return request(`/documents/${id}/ingestion/${action}`, { method: 'POST' });
 }
 
 export function deleteDocument(id: string): Promise<void> {
@@ -283,6 +326,8 @@ export type AdminStats = {
     storage_path?: string;
     chunk_count: number;
   }[];
+  /** Chunks that search cannot find until they are embedded again with the current model. */
+  embedding: { model: string | null; missing: number; old_vectors: boolean };
 };
 
 export type AdminConfig = {
@@ -339,8 +384,4 @@ export function findSource(sources: Source[], citation: Citation): Source | unde
     );
   }
   return sources.find((s) => s.page_number === citation.page) ?? sources[0];
-}
-
-export function extractPages(text: string): number[] {
-  return [...new Set(extractCitations(text).map((c) => c.page))];
 }
