@@ -91,12 +91,6 @@ def parse_citation_tag(tag: str) -> tuple[str | None, int] | None:
     return refs[0] if refs else None
 
 
-# Backward-compatible alias
-def extract_citations(text: str) -> list[tuple[int, int]]:
-    """Legacy API — returns (page, 0) pairs for page-only citations."""
-    return [(page, 0) for page in extract_page_citations(text)]
-
-
 def resolve_document_id(page: int, sources: list[dict], sentence: int = 0, label: str | None = None) -> str | None:
     """Pick the document a citation points to among the retrieved sources.
 
@@ -124,44 +118,3 @@ def resolve_document_id(page: int, sources: list[dict], sentence: int = 0, label
 def pdf_href(document_id: str, page: int) -> str:
     """Build a viewer URL for one page."""
     return f'/pdf/{quote(document_id, safe="")}?page={page}'
-
-
-def linkify_citations(text: str, sources: list[dict]) -> str:
-    """Turn citation tags into markdown links to the PDF viewer."""
-    if not text or not sources:
-        return text
-
-    def link(label: str | None, page: int, original: str) -> str:
-        document_id = resolve_document_id(page, sources, label=label)
-        if not document_id:
-            return original
-        return f'{citation_tag(label, page)}({pdf_href(document_id, page)})'
-
-    text = LEGACY_CITATION_PATTERN.sub(lambda m: link(None, int(m.group(1)), m.group(0)), text)
-    text = BOOK_CITATION_PATTERN.sub(lambda m: link(m.group(1).lower(), int(m.group(2)), m.group(0)), text)
-    return PAGE_CITATION_PATTERN.sub(lambda m: link(None, int(m.group(1)), m.group(0)), text)
-
-
-def citation_links(pages: list[int], sources: list[dict]) -> list[dict]:
-    """Build structured page citation metadata for UI chips."""
-    links: list[dict] = []
-    seen: set[tuple[str, int]] = set()
-    for page in pages:
-        document_id = resolve_document_id(page, sources)
-        if not document_id:
-            continue
-        key = (document_id, page)
-        if key in seen:
-            continue
-        seen.add(key)
-        title = next((s.get('document_title') for s in sources if s.get('document_id') == document_id), 'Textbook')
-        links.append(
-            {
-                'document_id': document_id,
-                'document_title': title,
-                'page': page,
-                'label': f'{title} · p{page}',
-                'href': pdf_href(document_id, page),
-            }
-        )
-    return links

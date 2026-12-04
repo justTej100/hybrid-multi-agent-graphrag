@@ -7,7 +7,6 @@ from citations import (
     extract_citation_refs,
     extract_page_citations,
     is_citation_only,
-    linkify_citations,
     parse_citation_tag,
     resolve_document_id,
     strip_citation_tags,
@@ -75,13 +74,10 @@ def test_bare_tags_are_fine_when_only_one_book_was_retrieved() -> None:
     assert _verify_citations('claim [p42]', [_chunk('doc-a', 42)]) == []
 
 
-def test_resolution_and_links_use_the_book_label() -> None:
+def test_resolution_uses_the_book_label() -> None:
     sources = [
         {'document_id': 'doc-a', 'book_label': 'b1', 'page_number': 42},
         {'document_id': 'doc-b', 'book_label': 'b2', 'page_number': 42},
     ]
     assert resolve_document_id(42, sources, label='b2') == 'doc-b'
     assert resolve_document_id(42, sources, label='b9') is None
-    linked = linkify_citations('A [b1 p42] B [b2 p42]', sources)
-    assert '[b1 p42](/pdf/doc-a?page=42)' in linked
-    assert '[b2 p42](/pdf/doc-b?page=42)' in linked

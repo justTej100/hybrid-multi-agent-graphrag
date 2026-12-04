@@ -95,23 +95,6 @@ async def list_subscriber_emails(document_id: str) -> list[str]:
     return [row['email'] for row in rows]
 
 
-async def is_subscribed(email: str, document_id: str) -> bool:
-    key = email.strip().lower()
-    pool = await get_pool()
-    if pool is None:
-        return (key, document_id) in memory.subscriptions
-    async with pool.acquire() as conn:
-        row = await conn.fetchrow(
-            """
-            SELECT 1 FROM flashcard_subscriptions
-            WHERE email = $1 AND document_id = $2::uuid
-            """,
-            key,
-            document_id,
-        )
-    return row is not None
-
-
 async def list_flashcard_offers(email: str | None) -> list[dict[str, Any]]:
     """Ready textbooks open for signup, with subscription state for the viewer."""
     docs = await list_documents()

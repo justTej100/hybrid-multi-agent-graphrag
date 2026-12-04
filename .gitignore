@@ -18,11 +18,14 @@ __pycache__/
 *.pyd
 .Python
 *.egg-info/
+.pytest_cache/
 # ========================
 # Frontend
 # ========================
 frontend/node_modules/
-frontend/node_modules/
+*.tsbuildinfo
+.wrangler/
+.dev.vars
 backend/uploaded_pdfs/
 
 # Python packaging
@@ -31,7 +34,6 @@ build/
 .venv/
 venv/
 env/
-.python-version
 
 # Secrets / keys that might be in Python files
 *.pem

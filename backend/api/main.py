@@ -2,7 +2,6 @@ from __future__ import annotations
 
 """FastAPI backend for Argus — API routes + React SPA."""
 
-import os
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path

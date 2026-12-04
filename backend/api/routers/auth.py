@@ -96,16 +96,6 @@ def normalize_login_email(email: str | None) -> str:
     return str(email).strip()
 
 
-def verify_admin_email(email: str | None) -> str:
-    """Return the email when it is an admin; otherwise raise 403.
-
-    Kept for tests and explicit admin checks; login no longer uses this gate.
-    """
-    if not email or email.strip().lower() not in allowed_emails():
-        raise HTTPException(status_code=403, detail='Email is not authorized.')
-    return email.strip()
-
-
 def session_is_valid(request: Request) -> bool:
     """Check whether the request carries a valid login cookie."""
     token = request.cookies.get(COOKIE_NAME)
