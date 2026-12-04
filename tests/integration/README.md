@@ -4,6 +4,8 @@ These tests are marked integration and stay out of `make test`. `make test-integ
 
 `conftest.py` skips the module when Postgres on port 55432 cannot be reached. The fixture points `DATABASE_URL` at the compose database, truncates documents, chat usage, study sessions and the graph tables, and signs in as the admin. Embeddings use the hash embedder. Graph extraction uses the fake extractor. The chat model is still the fake, so the test checks wiring and retrieval rather than a live Gemini answer.
 
+`test_queue.py` checks the page queue on real Postgres: two workers never get the same page, an expired claim is taken over, and changing the skipped pages updates search and the graph.
+
 `test_end_to_end.py` has three stories. Schema setup and an uploaded PDF produce chunks and vectors, a scoped chat cites that book, and deleting the document removes the chunks. Subscriptions and the guest usage counter survive in Postgres. Ingestion writes concepts and edges to the Postgres graph tables and a later graph search returns the related fact. Graph and hybrid retrieval return pages, and deleting the book empties the graph. A visitor with no session can read `/graph/data` and a concept's excerpts. Every app table has row-level security on.
 
-This is the check that `schema.sql`, the halfvec index, the ingestion job, and the optional graph path work on real databases. The fast suite cannot see those SQL and Cypher details.
+This is the check that `schema.sql`, the halfvec index, the ingestion job, and the optional graph path work on real databases. The fast suite cannot see those SQL details.

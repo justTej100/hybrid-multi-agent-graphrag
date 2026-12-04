@@ -29,7 +29,8 @@ Taken from the demo at 1440 × 900. The visitor's Home and the Admin page are fu
 | Tutor: Quiz, one right and one wrong answer | Guest | [![Tutor, Quiz tab](screenshots/06-tutor-quiz.png)](screenshots/06-tutor-quiz.png) |
 | Tutor: Flashcards, second card flipped | Guest | [![Tutor, Flashcards tab](screenshots/07-tutor-flashcards.png)](screenshots/07-tutor-flashcards.png) |
 | Tutor: Books | Guest | [![Tutor, Books tab](screenshots/08-tutor-books.png)](screenshots/08-tutor-books.png) |
-| Admin: manage books and the database | Admin | [![Admin page](screenshots/09-admin.png)](screenshots/09-admin.png) |
+| Admin: manage books and the database. One book is being embedded, one is building its graph and one has a failed page | Admin | [![Admin page](screenshots/09-admin.png)](screenshots/09-admin.png) |
+| Admin: choosing pages before an upload | Admin | [![Choosing pages](screenshots/10-admin-choose-pages.png)](screenshots/10-admin-choose-pages.png) |
 
 ## How it is built
 
@@ -41,6 +42,7 @@ The demo uses the app's own `App`, pages, components and stylesheet. Only these 
 | `mockApi.ts` | Replaces `fetch` and answers each API path the way FastAPI would, by role: `/me` returns 401 for a visitor, admin routes return 403 for a guest |
 | `sampleData.ts` | The sample books, a 22-concept graph about photosynthesis and respiration, and the canned tutor, quiz and flashcard answers |
 | `DemoPdfViewer.tsx` | Stands in for `PdfViewer`, swapped in at build time |
+| `demoPdfSource.ts` | Stands in for the PDF reader behind the page chooser: any file you choose turns into the same invented 64-page book |
 
 `frontend/vite.demo.config.ts` builds it and puts the script and styles inside the HTML: browsers refuse to load module scripts from a `file://` address.
 
@@ -51,4 +53,4 @@ cd frontend
 npm run build:demo
 ```
 
-The only thing loaded from the internet is the IBM Plex Sans font. Offline, the page falls back to the system font.
+The only thing loaded from the internet is the Inter font. Offline, the page falls back to the system font.

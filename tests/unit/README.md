@@ -16,7 +16,13 @@ These tests import backend modules directly. They do not start the HTTP server. 
 
 `test_chunking.py` checks that page text becomes chunks with ids, document ids, and page numbers.
 
-`test_embeddings.py` checks the hash embedder shape and that the Gemini embedder is asked for 3072 dimensions.
+`test_embeddings.py` checks the text format, size and batching sent to Gemini, with a fake client.
+
+`test_worker.py` and `test_runner.py` check the page queue: skipped pages, retries, used-up limits, carrying on after a stop, and how work is started. `test_reembed.py` checks moving to a new embedding model.
+
+`test_extractor.py` and `test_furniture.py` check the graph prompt and the removal of headers and page numbers.
+
+`test_public_logs.py` checks that ingestion logs hold no titles, text or secrets. `test_ingest_workflow.py` checks the GitHub workflow file. `test_layout.py` checks that SQL stays in the data layer.
 
 `test_pipeline.py` runs the LangGraph loop with the fake model. It covers a passing evaluation, a retry, and stopping at the retry limit.
 

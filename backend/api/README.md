@@ -2,7 +2,7 @@
 
 This folder is the FastAPI application. `main.py` builds the app. `schemas.py` holds the request and response models the routers share. `routers` holds one module per area of the product.
 
-The process starts here. On startup the lifespan calls `data.connection.init_schema`, which creates tables when Postgres is configured. On shutdown it closes pools. Middleware adds signed session cookies. Other sites get no CORS access unless `CORS_ALLOWED_ORIGINS` lists them. Each router is mounted with no extra path prefix, so routes such as `/chat` and `/documents` are the public URLs.
+The process starts here. On startup the lifespan calls `data.connection.init_schema`, which creates tables when Postgres is configured. On shutdown it closes pools. Middleware adds signed session cookies. Other sites get no CORS access unless `CORS_ALLOWED_ORIGINS` lists them. If books were left half processed and this process does the ingestion, startup carries on with them. Each router is mounted with no extra path prefix, so routes such as `/chat` and `/documents` are the public URLs.
 
 When `DATABASE_URL` is unset, document, subscription, usage, and session calls stay in memory. When it is set, those calls go to Postgres. The knowledge graph needs a database to read and `DEEPSEEK_API_KEY` to build.
 
@@ -14,4 +14,4 @@ When `DATABASE_URL` is unset, document, subscription, usage, and session calls s
 
 `schemas.py` defines the chat message, the library or single-document scope, the chat request, and the study response the frontend already expects. The chat request may include a session id so an admin follow-up stays on the same thread. Quiz and flashcard payloads ride along in the structured field of the study response.
 
-Routers import each other as `api.routers` and shared models as `api.schemas`. Database, agents, jobs, storage, mail, and citations are imported as top-level packages because `backend` is the import root.
+Routers import each other as `api.routers` and shared models as `api.schemas`. Data, agents, ingestion, storage, mail, and citations are imported as top-level packages because `backend` is the import root.

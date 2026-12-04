@@ -40,6 +40,7 @@ jobs:
               - database/**
               - backend/requirements.txt
               - tests/**
+              - .github/workflows/ingest.yml
               - frontend/worker/**
               - frontend/wrangler.jsonc
               - pytest.ini

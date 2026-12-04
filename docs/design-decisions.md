@@ -16,12 +16,17 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 | 10 | [Three access levels, and models chosen by role](#10-three-access-levels-and-models-chosen-by-role) | Active, Ollama dropped |
 | 11 | [Signed cookie sessions instead of a hosted auth service](#11-signed-cookie-sessions-instead-of-a-hosted-auth-service) | Active |
 | 12 | [Row-level security on, with no policies](#12-row-level-security-on-with-no-policies) | Active |
-| 13 | [No Redis and no worker process](#13-no-redis-and-no-worker-process) | Active |
+| 13 | [No Redis and no worker process](#13-no-redis-and-no-worker-process) | Replaced by 20 and 21 |
 | 14 | [Three pages](#14-three-pages) | Active |
 | 15 | [Hand-written SVG graph, no chart library](#15-hand-written-svg-graph-no-chart-library) | Active |
 | 16 | [Frontend and API share one origin](#16-frontend-and-api-share-one-origin) | Active |
 | 17 | [CI runs only what a change can break](#17-ci-runs-only-what-a-change-can-break) | Active |
-| 18 | [3072-dimension embeddings, for now](#18-3072-dimension-embeddings-for-now) | To revisit before deploy |
+| 18 | [3072-dimension embeddings, for now](#18-3072-dimension-embeddings-for-now) | Replaced by 19 |
+| 19 | [gemini-embedding-2 at 768 dimensions](#19-gemini-embedding-2-at-768-dimensions) | Active |
+| 20 | [The ingestion queue is a Postgres table, not Redis](#20-the-ingestion-queue-is-a-postgres-table-not-redis) | Active |
+| 21 | [Books are processed on GitHub Actions, not a laptop](#21-books-are-processed-on-github-actions-not-a-laptop) | Active |
+| 22 | [SQL in `database/`, one data layer in front of it](#22-sql-in-database-one-data-layer-in-front-of-it) | Active |
+| 23 | [The admin chooses pages before anything is sent to a model](#23-the-admin-chooses-pages-before-anything-is-sent-to-a-model) | Active |
 
 ---
 
@@ -69,7 +74,9 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 
 **Why.** DeepSeek is cheap for bulk extraction, and keeping models out of the read path means the public graph costs nothing per visitor and works when no API key is set on the server.
 
-**Cost.** A book uploaded without `DEEPSEEK_API_KEY` gets no graph and must be uploaded again. Extraction quality depends on one model.
+**Cost.** Extraction quality depends on one model. A book processed without `DEEPSEEK_API_KEY` is searchable but has no graph; *Build graph* on the Admin page adds it later.
+
+**Any subject.** The prompt and the relationship types are neutral (*is a*, *part of*, *requires*, *alternative to*), so a systems book and a statistics book work the same way. The book's title and page text are passed as data, not as instructions.
 
 ### 5. Cite pages, not chunks
 
@@ -109,9 +116,7 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 
 **Why.** The graph is the best pitch for the project and should need no account. The textbooks may not be ours to republish, so public text is limited to short excerpts and the full books are never public.
 
-**Cost.** The public endpoints have no rate limit yet, so a scraper could page through every concept's excerpts.
-
-**Revisit before** sharing the site widely: add a per-IP limit on `/graph/concepts`.
+**Cost.** Excerpts are public, so a scraper could collect them slowly. Concept lookups are limited to 60 a minute per visitor (`GRAPH_RATE_LIMIT_PER_MINUTE`). The count is kept in memory, so it starts again when the API restarts. Behind Cloudflare the visitor's address is only trusted when it comes with `PROXY_SECRET`.
 
 ### 10. Three access levels, and models chosen by role
 
@@ -139,11 +144,13 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 
 ### 13. No Redis and no worker process
 
+*Replaced by [20](#20-the-ingestion-queue-is-a-postgres-table-not-redis) and [21](#21-books-are-processed-on-github-actions-not-a-laptop). There is still no Redis, but uploads no longer depend on one process staying alive.*
+
 **Decision.** Ingestion runs as a background task in the API process. There is no cache layer.
 
 **Why.** Tutor conversations rarely repeat, so caching answers would seldom hit. The graph snapshot is cheap to read from Postgres. Fewer services means fewer things to keep alive for free.
 
-**Cost.** A big upload competes with requests on one small instance, and an instance that sleeps or restarts kills a running ingestion. That is why ingestion is planned to run from a laptop (see [hosting](hosting.md)).
+**Cost.** A big upload competes with requests on one small instance, and an instance that sleeps or restarts kills a running ingestion. The plan at the time was to run ingestion from a laptop instead.
 
 **Revisit when** the graph endpoint is slow under real traffic. Cache `/graph/data` in memory or Postgres first; Redis only if several instances need a shared cache.
 
@@ -169,7 +176,7 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 
 **Cost.** The frontend host must be able to proxy to another domain. On Cloudflare that takes a small Worker, because Pages' `_redirects` cannot proxy off-site. Every API call then counts toward the Workers free plan's 100,000 requests a day. See [hosting](hosting.md).
 
-**Open issue.** The API currently allows CORS from any origin with credentials. `SameSite=Lax` stops other sites from sending the cookie with `fetch`, but CORS should be narrowed to the site's own origin or removed once the deploy is same-origin.
+**CORS** is off. `CORS_ALLOWED_ORIGINS` can allow a named site if one ever needs it; `*` is ignored.
 
 ### 17. CI runs only what a change can break
 
@@ -181,6 +188,8 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 
 ### 18. 3072-dimension embeddings, for now
 
+*Replaced by [19](#19-gemini-embedding-2-at-768-dimensions).*
+
 **Decision.** `gemini-embedding-001` at 3072 dimensions, searched through an HNSW index on a `halfvec` cast (pgvector cannot index a 3072-dimension `vector` column directly).
 
 **Why.** The highest quality the model offers, and it worked first time.
@@ -188,3 +197,63 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 **Cost.** Each chunk's vector takes about 12 KB, plus about 6 KB in the index. Six books of roughly 500 pages at three chunks a page come to about 9,000 chunks, or roughly 160 MB, a third of Supabase's free 500 MB before any text. These are estimates, not measurements.
 
 **Revisit before** uploading all six books to Supabase. At 768 dimensions the same library needs about a quarter of the space, and Gemini's embeddings are trained to stay useful when shortened. Run the retrieval benchmark at both sizes before switching.
+
+### 19. gemini-embedding-2 at 768 dimensions
+
+**Context.** `gemini-embedding-001` shuts down on [May 14, 2028](https://aistudio.google.com/docs/deprecations). Vectors from two models cannot be compared, so changing model means embedding every book again. That is cheapest before the books are uploaded.
+
+**Decision.** `gemini-embedding-2`, 768 dimensions, stored as `halfvec(768)` with the model's name beside each vector. Books are embedded as `title: … | text: …` and questions as `task: search result | query: …`, the format [Google's guide](https://aistudio.google.com/docs/embeddings) gives. `python -m ingestion reembed` moves old books over from the text already in Postgres.
+
+**Why.** It has a free tier, it is not due to shut down, and 768 dimensions takes about an eighth of the space of the old vectors. A model we host ourselves (Hugging Face) would have no rate limit, but it needs more memory than a free 512 MB service has, and every question needs an embedding too, not only uploads.
+
+**Cost.** The free tier limits how fast a book is embedded, and lets Google use the text to improve its products. 768 against 3072 dimensions has not been measured on our books.
+
+**Revisit when** the benchmark can be run on real books, or Google announces an end date for this model.
+
+### 20. The ingestion queue is a Postgres table, not Redis
+
+**Context.** A book is hundreds of pages, each needing calls to two outside services. Anything can stop halfway: a restart, a rate limit, a failed page.
+
+**Decision.** `ingestion_pages` has one row per page with the state of each step (embedding, graph), its number of tries and its last error. A worker claims a few pages with `FOR UPDATE SKIP LOCKED` and holds them for 15 minutes. If it dies, the claim runs out and another worker takes them. A page's results and its new state are saved in one transaction.
+
+- **Two stages.** Embedding does not wait for the graph. A book becomes `ready` when every chosen page is embedded or has failed three times, and the graph goes on filling in after that.
+- **Several pages at once.** Up to `INGEST_CONCURRENCY` (8) pages are with DeepSeek at the same time. In a test with a fake extractor that takes 0.1 s, 24 pages took 2.46 s one at a time and 0.32 s eight at a time. Real pages have not been timed.
+- **A limit is not a failure.** When a service says a quota is used up or a key is wrong, the worker stops using it for that run and the pages stay queued without losing a try.
+
+**Why not Redis.** Redis would not make this faster: the time goes on waiting for Gemini and DeepSeek, not on the queue. It would be one more service to keep alive, and a second place that could disagree with the database about which pages are done.
+
+**Cost.** Postgres has to be polled, and very high volumes would need a real queue. A few books a month is nowhere near that.
+
+### 21. Books are processed on GitHub Actions, not a laptop
+
+**Context.** Render's free service sleeps after 15 quiet minutes and has 512 MB of memory. Running ingestion from a laptop works, but someone has to remember to do it.
+
+**Decision.** The browser uploads the PDF straight to Supabase with a one-time address. The API then starts a GitHub Actions workflow, which works through the queue. The same workflow runs every hour, so a missed start or an interrupted run is picked up. In development the API does the work itself (`INGEST_RUNNER=local`).
+
+**Why.** It is free for a public repository, has far more memory, and can run for hours. Uploading from the site is one step.
+
+**Cost.** A few minutes before a book starts. The production keys are also stored as GitHub secrets. The logs are public, so they show counts and kinds of error only, and a test checks that. GitHub turns the hourly run off after 60 days without repository activity, though uploads still start one.
+
+**Revisit when** the repository becomes private (Actions minutes are then limited) or there is money for a paid worker.
+
+### 22. SQL in `database/`, one data layer in front of it
+
+**Decision.** `database/` holds the schema and nothing else. `backend/data/` is the only code that opens a connection or contains SQL. Routers, agents and ingestion call its functions. `tests/unit/test_layout.py` fails if SQL or a database driver appears anywhere else.
+
+**Why.** A change to a table touches one folder, and the rest of the app cannot depend on how things are stored. The same functions have an in-memory version, which is what lets the fast tests run without a database.
+
+**Cost.** Two versions of each function to keep in step. The integration tests run the Postgres one.
+
+### 23. The admin chooses pages before anything is sent to a model
+
+**Decision.** After choosing a PDF, the admin sees every page and marks the ones to skip. The browser suggests some: cover, title page, copyright, dedication, acknowledgements, contents, lists of figures, references, index, about the author and nearly empty pages. The suggestions come from plain rules over the page text and the PDF's bookmarks, with no AI. The PDF is stored whole, and the choice can be changed later.
+
+- Prefaces, glossaries, exercises, answers and appendices are never suggested.
+- References at the end of a chapter are suggested only for pages that hold nothing else. The page where the list starts usually ends the chapter's text, so it is kept.
+- Running headers, footers and page numbers are removed from the text of the pages that are used (`backend/ingestion/furniture.py`): only lines at the very top or bottom of a page, and only if they repeat across the book.
+
+**Why.** A reference list or an index matches many questions by keyword and answers none of them. Each skipped page also saves a DeepSeek call and some of the daily embedding limit.
+
+**Cost.** One more step for each upload. The rules are for English books. A repeated line at the top of pages that is real content could be removed as a header.
+
+**Next.** Matching exercises to their solutions, which are often at the back of the book, is not built. This is why answers and exercises are never suggested for skipping.

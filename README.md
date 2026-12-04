@@ -18,7 +18,7 @@ Design notes live in [docs](docs/README.md): [UI design](docs/ui-design.md), [de
 
 1. **Explore the knowledge graph** without signing in: click a concept to read short excerpts from every book that discusses it, and follow its links to related concepts
 2. **Sign in** with Google for the tutor (any account; `ADMIN_EMAIL` gets full access)
-3. **Upload** PDF textbooks (admin) → background ingestion extracts text, chunks by page, embeds with Gemini
+3. **Upload** PDF textbooks (admin) and choose which pages to use → each page is embedded with Gemini and mined for concepts with DeepSeek, with progress on the Admin page
 4. **Study** on the Tutor page: Learn (the Socratic tutor, or plain answers), Quiz, or Flashcards. Answers cite textbook pages (guests: cooldown + daily chat cap)
 5. **Flashcard signup** — admin opens a textbook for signup; guests subscribe/unsubscribe; admin can email a deck to all subscribers
 6. **View** the PDF in-panel; citation chips jump to the right page
@@ -35,7 +35,7 @@ Citations are **page-level**: `[pN]`, or `[bK pN]` when excerpts come from sever
 | Knowledge graph and concept excerpts | ✓ | ✓ | ✓ |
 | Tutor page: Learn (Socratic tutor), Quiz, Flashcards | | ✓ (Gemini, rate-limited) | ✓ (Gemini or DeepSeek) |
 | Open a book's PDF | | shared books only | ✓ |
-| Admin page: upload or delete books, share PDFs, database view | | | ✓ |
+| Admin page: upload books, choose their pages, delete or share them, database view | | | ✓ |
 
 There are three pages: **Home** (where a visitor also signs in), **Graph** and **Tutor**, plus an **Admin** page that only the admin sees.
 
@@ -85,37 +85,38 @@ The graph is one shared graph across books: a concept found in two books is one 
 
 To compare the modes on your own books, see [`backend/evaluation/README.md`](backend/evaluation/README.md). `make eval-demo` runs a small offline example with no keys.
 
-The graph now lives in Postgres (Supabase) next to the documents: `kg_entities`, `kg_mentions` and `kg_edges` in `backend/db/schema.sql`. Graphs built in Neo4j are not carried over. Re-upload the books with `DEEPSEEK_API_KEY` set to rebuild them.
+The graph now lives in Postgres (Supabase) next to the documents: `kg_entities`, `kg_mentions` and `kg_edges` in `database/schema.sql`. Graphs built in Neo4j are not carried over. Upload those books again to rebuild them.
 
 ## Roadmap
 
 The next steps, in order:
 
-1. **Deploy for free:** Render (API), Cloudflare Workers static assets (frontend), Supabase (Postgres, vectors, graph and PDFs), with a scheduled ping so neither sleeps. Run ingestion from a laptop, not on Render's 512 MB instance. Lower embeddings to 768 dimensions before uploading all six books.
+1. **Deploy for free:** Render (API), Cloudflare Workers static assets (frontend), Supabase (Postgres, vectors, graph and PDFs), GitHub Actions (book processing), with a scheduled ping so nothing sleeps. The code is ready; [hosting](docs/hosting.md) has the steps.
 2. **Mastery on the graph:** every tutor exchange updates a per-concept mastery score, and the graph is coloured by it.
 3. **Spaced review, teach-back and a daily plan:** a scheduler picks the concepts that are due, the tutor writes questions on them, and a teach-back mode marks your own explanations against the book. See [Research and sources](#research-and-sources) for why.
-4. A lightweight classifier to route a query to the right book(s) before retrieval runs.
+4. **Exercises matched to their solutions**, which are often at the back of the book, as ready-made practice.
+5. A lightweight classifier to route a query to the right book(s) before retrieval runs.
 
 ## Repo layout
 
 ```
 .
+├── database/                    schema.sql: every table, index and security rule. SQL only
 ├── backend/                     FastAPI app (import root; run uvicorn with --app-dir backend)
 │   ├── api/                     app factory, routers (auth, documents, chat, graph, flashcards, admin), schemas
+│   ├── data/                    the layer between the app and the database: the only code with SQL
+│   ├── ingestion/               book processing: page text, chunks, embeddings, concept extraction, the worker
+│   ├── knowledge_graph/         what the graph means: concept names, relationship types, ranking
 │   ├── agents/                  LangGraph pipeline: Refiner → Query → Response → Eval, plus the Socratic tutor
-│   ├── db/
-│   │   ├── schema.sql           Postgres schema: documents, chunks, vectors, graph tables, row-level security
-│   │   ├── client.py            async data access used by the routers (Postgres or in-memory)
-│   │   ├── KnowledgeGraphAdapter.py  graph ingestion, page-ranked graph retrieval, viewer queries
-│   │   ├── knowledge_graph/     extractor (DeepSeek), resolver, Postgres store, in-memory store, ranking maths
-│   │   └── vector/              chunking and Gemini embeddings
 │   ├── evaluation/              retrieval benchmark (python -m evaluation)
 │   ├── retrieval.py             vector / graph / hybrid retrieval, shared by chat and the benchmark
-│   ├── citations.py, jobs.py, storage.py, config.py, llm_policy.py, mail/
+│   ├── citations.py, storage.py, config.py, llm_policy.py, mail/
 │   └── requirements.txt
-├── frontend/                    React + Vite UI: Home (sign-in), Graph, Tutor (Learn, Quiz, Flashcards, Books), Admin
+├── frontend/                    React + Vite UI: Home (sign-in), Graph, Tutor, Admin
+│   └── worker/                  Cloudflare Worker that forwards API calls to the backend
 ├── tests/                       unit, API and Docker integration tests
 ├── docs/                        UI design, design decisions, hosting plan, UI demo (docs/ui)
+├── .github/workflows/           tests.yml (CI) and ingest.yml (book processing)
 ├── docker-compose.test.yml      Postgres + pgvector for the integration tests
 └── Makefile
 ```
@@ -138,24 +139,29 @@ FastAPI (backend/api/main.py)
     └── /*                        React SPA (frontend/dist)
     │
     ▼
-Postgres / Supabase: documents, chunks, vector_chunks (pgvector), kg_entities, kg_mentions, kg_edges
+backend/data (the only code with SQL)
+    │
+    ▼
+Postgres / Supabase: documents, ingestion_pages (queue), chunks, chunk_embeddings (pgvector), kg_*
 
 Upload flow:
-  PDF → storage.py (Supabase or local) → page text → chunks → Gemini embeddings → vector_chunks
-      → DeepSeek extracts concepts and relationships per page → kg_* tables
+  choose pages in the browser → PDF straight to Supabase Storage → one queue row per page
+      → worker (GitHub Actions in production, inside the API in development)
+          → page text → chunks → Gemini embeddings → chunk_embeddings   (then the book is ready)
+          → DeepSeek extracts concepts and relationships per page → kg_* tables
 
 Question flow:
   Refiner → Query (vector / graph / hybrid / auto) → Response (answer, quiz, flashcards or tutor move)
           → Eval (citations, groundedness, quiz validity, answer-leak check) → JSON → React UI
 ```
 
-**No Redis, no separate worker.** Ingestion runs as a background task in the same process.
+**No Redis.** The queue is a Postgres table with one row per page, so an interrupted book carries on where it stopped. See decisions 20 and 21 in [design decisions](docs/design-decisions.md).
 
 ---
 
 ## Quick start
 
-**Prerequisites:** Python 3.12+, Node 18+, npm
+**Prerequisites:** Python 3.12+, Node 22.18+, npm
 
 ```bash
 cp .env.example .env
@@ -167,7 +173,7 @@ make install          # Python venv + pip
 make app              # builds React + starts http://localhost:8000
 ```
 
-Open http://localhost:8000 → **Sign in with Google** with the address in `ADMIN_EMAIL` → upload a PDF under **Manage books** on the **Admin** page → wait for status **ready** → ask a question or open **Tutor**.
+Open http://localhost:8000 → **Sign in with Google** with the address in `ADMIN_EMAIL` → choose a PDF under **Manage books** on the **Admin** page → check the pages to skip → upload → wait for status **ready** → ask a question or open **Tutor**.
 
 Windows, from the repo root, if you do not have `make`:
 
@@ -177,7 +183,7 @@ py -3 -m venv .venv
 cd frontend
 npm install
 npm run build
-cd ..\..
+cd ..
 .venv\Scripts\python -m uvicorn api.main:app --app-dir backend --reload --port 8000
 ```
 
@@ -223,8 +229,15 @@ Copy `.env.example` to `.env`. Full key setup is below.
 | `GEMINI_MODEL` | Optional | Chat model (default `gemini-3.5-flash-lite`) |
 | `LLM_PROVIDER` | Optional | Model for scripts such as the benchmark: `gemini` (default) or `deepseek`. Chat picks per person: guests always Gemini |
 | `ADMIN_LLM_PROVIDER` | Optional | Model for the admin (default: `deepseek` if its key is set, else `gemini`) |
-| `DEEPSEEK_API_KEY` | Optional | Builds the knowledge graph during upload (one extraction call per page). Also the admin's DeepSeek model. Reading the graph does not need it. |
+| `DEEPSEEK_API_KEY` | Optional | Builds the knowledge graph from uploaded books (one extraction call per page). Also the admin's DeepSeek model. Reading the graph does not need it. |
 | `DEEPSEEK_MODEL` | Optional | DeepSeek model (default `deepseek-flash`, with thinking turned off) |
+| `INGEST_RUNNER` | Optional | Who processes books: `local` (inside the API) or `github`. Default `local`, or `github` in production |
+| `INGEST_CONCURRENCY` | Optional | Pages sent to DeepSeek at once (default `8`, at most `32`) |
+| `INGEST_EMBED_PER_MINUTE` / `INGEST_EMBED_PER_DAY` | Optional | Texts embedded while processing books (default `80` / `900`, `0` for no limit). See [embedding limits](docs/hosting.md#embedding-limits) |
+| `GITHUB_DISPATCH_TOKEN` / `GITHUB_DISPATCH_REPO` | Production | Lets the API start the GitHub workflow right after an upload. Without them books wait for the hourly run. `GITHUB_DISPATCH_REF` picks the branch (default `main`) |
+| `PROXY_SECRET` | Production | The same value as on the Cloudflare Worker, so the API can trust the visitor address it sends |
+| `GRAPH_RATE_LIMIT_PER_MINUTE` | Optional | Concept lookups per visitor per minute (default `60`) |
+| `CORS_ALLOWED_ORIGINS` | Optional | Other sites that may call the API with cookies. Leave empty |
 | `GMAIL_USER` / `GMAIL_APP_PASSWORD` | Optional | Email flashcards to yourself |
 | `APP_BASE_URL` | Optional | Base URL in email citation links |
 
@@ -272,14 +285,14 @@ Guest defaults: 1 chat every 5 minutes and 10 chats/day (`GUEST_CHAT_COOLDOWN_SE
 3. Paste into `.env` as `GEMINI_API_KEY`
 
 Used for:
-- **Embeddings** — `models/gemini-embedding-001` at 3072 dimensions (LangChain)
+- **Embeddings** — `gemini-embedding-2` at 768 dimensions
 - **Chat** — `gemini-3.5-flash-lite` by default (override with `GEMINI_MODEL`)
 
-Free tier has daily limits; if chat fails with 429, wait or switch models in `.env`.
+Free tier has daily limits; if chat fails with 429, wait or switch models in `.env`. On the free tier Google may use what is sent, book text included, to improve its products.
 
 ### DeepSeek (optional, builds the knowledge graph)
 
-Skip this until login, upload, and search already work. The graph is stored in the same Postgres database as everything else, so there is nothing else to install. Without `DEEPSEEK_API_KEY` the graph stays empty: uploads still embed pages for search, but no concepts are extracted. Re-upload a textbook after setting the key. Pages ingested earlier are not mined.
+Skip this until login, upload, and search already work. The graph is stored in the same Postgres database as everything else, so there is nothing else to install. Without `DEEPSEEK_API_KEY` the graph stays empty: uploads still embed pages for search, but no concepts are extracted. After setting the key, press *Build graph* on the book.
 
 1. Open [platform.deepseek.com](https://platform.deepseek.com) and create an API key
 2. Paste it as `DEEPSEEK_API_KEY`
@@ -300,7 +313,7 @@ Create a free project at [supabase.com/dashboard](https://supabase.com/dashboard
 3. Replace `[PASSWORD]` with your database password (URL-encode special chars: `@` → `%40`, `#` → `%23`)
 4. Paste as `DATABASE_URL=...`
 
-On startup Argus runs `backend/db/schema.sql`. The vector column is `vector(3072)` with an HNSW index on the halfvec cast. Supabase Postgres includes the `vector` extension.
+On startup Argus runs `database/schema.sql`. Embeddings are `halfvec(768)` with an HNSW index. Supabase Postgres includes the `vector` extension.
 
 The schema turns on **row-level security** for every table, with no policies. Supabase serves tables in the `public` schema through its REST API to anyone holding the project's anon key, so without RLS the book text, chat usage and subscriber emails would be readable that way. The backend connects as the table owner, which RLS does not restrict.
 
@@ -365,7 +378,7 @@ SUPABASE_BUCKET=argus-pdfs
 |---|---|
 | Python under `backend/`, anything under `tests/`, `pytest.ini`, requirements | Fast tests (`pytest -q`) |
 | Storage, routes, ingestion, retrieval, agents, config, the integration tests, `docker-compose.test.yml` | Integration tests against Docker Postgres |
-| `frontend/` | `npm ci` and `npm run build` (type-check and bundle) |
+| `frontend/` | `npm ci`, `npm test` and `npm run build` (type-check and bundle) |
 | Only docs | Nothing |
 | The workflow file itself | Everything |
 
@@ -382,7 +395,11 @@ The first job lists the changed files with `dorny/paths-filter` and writes a tab
 | GET | `/logout` | No | Clear session |
 | GET | `/me` | Yes | Email, `is_admin`, chat quota |
 | GET | `/documents` | No | List textbooks (storage paths only for the admin) |
-| POST | `/documents` | Admin | Upload PDF |
+| POST | `/documents/uploads` | Admin | Start an upload: returns a one-time address for the browser to send the PDF to |
+| POST | `/documents/uploads/{id}/complete` | Admin | The PDF has arrived: queue its chosen pages |
+| POST | `/documents` | Admin | Upload a PDF through the API (used with `STORAGE_BACKEND=local`) |
+| GET / PUT | `/documents/{id}/pages` | Admin | Read or change which pages are skipped |
+| POST | `/documents/{id}/ingestion/{retry\|resume}` | Admin | Retry failed pages, or carry on with waiting ones |
 | GET | `/documents/{id}/status` | Yes | Ingestion status |
 | GET | `/documents/{id}/file` | Yes | PDF bytes (viewer) |
 | DELETE | `/documents/{id}` | Admin | Delete one book |
@@ -423,11 +440,9 @@ uvicorn api.main:app --app-dir backend --host 0.0.0.0 --port $PORT
 
 **Env:** set all production vars; `GOOGLE_REDIRECT_URI` must match your live URL; `ENVIRONMENT=production`; `STORAGE_BACKEND=supabase`; `DATABASE_URL` + `SUPABASE_SERVICE_KEY`.
 
-After deploy, **re-upload textbooks** if you are moving from an older schema or from Neo4j.
-
 ### Free hosting plan
 
-The target is Cloudflare Workers (static assets plus a small proxy Worker) for the frontend, Render's free tier for the API and Supabase for the database, graph and PDFs, with a keep-alive ping and books ingested from a laptop. [docs/hosting.md](docs/hosting.md) has the full plan: why this split, the free-tier limits, the proxy Worker that keeps the site on one origin, setup steps, a capacity estimate and a pre-launch checklist.
+The target is Cloudflare Workers (static assets plus a small proxy Worker) for the frontend, Render's free tier for the API and Supabase for the database, graph and PDFs, with a keep-alive ping and books processed on GitHub Actions. [docs/hosting.md](docs/hosting.md) has the full plan: why this split, the free-tier limits, setup steps for every service and key, how to add a book, a capacity estimate and a pre-launch checklist.
 
 ---
 
@@ -471,11 +486,12 @@ Why the roadmap leans on the knowledge graph as a map of what you know, not just
 | Login redirect error | `GOOGLE_REDIRECT_URI` must match Google Console exactly |
 | 401 on the Tutor | Sign in again; check `SECRET_KEY` did not change mid-session |
 | Upload fails (storage) | Use `SUPABASE_SERVICE_KEY`, not publishable key; set `STORAGE_BACKEND=supabase` |
-| Stuck on `processing` | Check terminal logs; usually `GEMINI_API_KEY` or PDF extract failure |
+| Stuck on `processing` | The Admin page shows what the book is waiting for and has a *Resume* button. In production check the *Ingest books* runs on GitHub; locally check the terminal |
+| Upload refused | PDFs may be at most 50 MB (Supabase's free limit) and need selectable text; scans are not supported |
 | Chat 429 / 503 | Gemini quota or outage; retry or change `GEMINI_MODEL` |
 | DB connection error | URL-encode password in `DATABASE_URL`; wake paused Supabase project; copy a **fresh** URI from Dashboard → Database (error `tenant/user … not found` = wrong/old project ref). App falls back to in-memory if Postgres is unreachable. |
 | Blank UI | Run `make frontend` before `make app`; need `frontend/dist` |
-| Old books have no answers | Re-upload after LangChain migration — chunks live in `argus_vectors` |
+| Old books have no answers | They still have vectors from the previous embedding model. Run `python -m ingestion reembed` from `backend/`, or the *Ingest books* workflow with the task *reembed* |
 
 ---
 

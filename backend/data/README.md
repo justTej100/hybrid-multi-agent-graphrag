@@ -7,6 +7,8 @@ The layer between the app and the database, and the only folder with SQL, databa
 | `connection.py` | Connections, and applying `database/schema.sql` |
 | `documents.py` | Books: title, status, sharing, where the PDF is |
 | `chunks.py` | Chunk text, embeddings and similarity search |
+| `pages.py` | The ingestion queue: one row per page, which step it is at, tries and errors |
+| `uploads.py` | Uploads that have started but not finished |
 | `graph.py` | The knowledge graph tables. `graph_memory.py` is the same thing in memory |
 | `sessions.py` | The admin's saved study threads |
 | `usage.py` | Guest chat counts |

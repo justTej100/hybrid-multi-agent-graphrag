@@ -1,10 +1,12 @@
 # frontend
 
-This is the Argus website. React 19 and Vite draw the screens. React Router switches among them. The PDF viewer uses `react-pdf`. Answers use `react-markdown`. There is no component library and no graph drawing library. The Graph tab is ordinary HTML.
+This is the Argus website. React 19 and Vite draw the screens. React Router switches among them. The PDF viewer uses `react-pdf`. Answers use `react-markdown`. There is no component library and no graph drawing library. The graph is hand-written SVG.
 
 `npm run dev` starts Vite on port 5173. `vite.config.ts` proxies API paths to the FastAPI process on port 8000, including auth, documents, chat, search, flashcards, admin, sessions, graph, health, logout, and `/me`.
 
 `npm run build` typechecks with TypeScript and writes the site to `dist`. The API serves that folder in production and when you use `make app`.
+
+`npm test` runs the Worker's tests and the page chooser's (`tests/`). It needs Node 22.18 or later, which runs TypeScript files directly.
 
 `npm run build:demo` builds the UI demo, `docs/ui/index.html`: the same app on sample data, in one file that opens from disk. `demo.html` is its entry page and `vite.demo.config.ts` its build. See [docs/ui](../docs/ui/README.md).
 
@@ -16,7 +18,9 @@ This is the Argus website. React 19 and Vite draw the screens. React Router swit
 
 `vite.config.ts` is the dev server, the API proxy, and the build output folder.
 
-`tsconfig.json` typechecks the React source. `tsconfig.node.json` typechecks the Vite config. `tsconfig.tsbuildinfo` is a generated cache from `tsc` and is not something to edit.
+`tsconfig.json` typechecks the React source. `tsconfig.node.json` typechecks the Vite config. `tsconfig.tsbuildinfo` is a cache `tsc` writes; git ignores it.
+
+`wrangler.jsonc` and `worker/` are the Cloudflare side: the Worker that forwards API calls. See [hosting](../docs/hosting.md).
 
 ## Folder
 

@@ -112,12 +112,16 @@ A visitor gets a centred landing column with the sign-in card and the book title
 ┌──────────────────────────────────────────────────────────────┐
 │ Admin                                                        │
 │ Manage books                                                 │
-│ ┌ Upload: title · Choose PDF · Upload · description ─┐       │
-│ │ ☐ Let guests open this PDF     preview of the PDF  │       │
+│ ┌ Upload: title · Choose PDF · description ──────────┐       │
+│ │ ☐ Let guests open this PDF                         │       │
+│ │ Choose pages   [1-5, 7-8]  Use suggestions  Include all    │
+│ │ ▦ ▦ ▦ ▦ ▦ ▦ ▦ ▦   Upload and process 51 pages      │       │
 │ └────────────────────────────────────────────────────┘       │
 │ [search] Refresh  Select all  Clear  Delete (n)              │
 │ ☐ Regression Notes  READY · PDF private                      │
-│        Study  Preview  Share PDF  Open flashcard signup  Delete
+│        Study  Preview  Share PDF  Choose pages  Delete …      │
+│ ☐ Ecology Handbook  PROCESSING                               │
+│        Making it searchable: 212 of 474 pages  ▬▬▬▬────      │
 │ Flashcard signup: who has subscribed to which book           │
 │                                                              │
 │ Database                                                     │
@@ -127,6 +131,16 @@ A visitor gets a centred landing column with the sign-in card and the book title
 ```
 
 Everything only the admin uses lives here: uploading and deleting books, sharing a PDF with guests, opening flashcard signup for a book, and the database view with sample chunks and Supabase links. Anyone else who opens `/admin` is sent to Home, and the API refuses these actions for anyone but the admin either way.
+
+**Choosing pages.** Picking a PDF opens a grid with every page. Nothing is uploaded until *Upload and process N pages* is pressed.
+
+- Suggested pages start out skipped, each with a short reason such as *Index*. A skipped page is dimmed, has a dashed border and says *Skip*, so it does not rely on colour.
+- Click a page to switch it, or type ranges such as `1-12, 480-491`. The field and the grid always agree. *Use suggestions* and *Include all* start over.
+- With the keyboard, the arrow keys move between pages, Home and End jump to the first and last, and Space switches one.
+- Thumbnails are drawn only for pages in view, so a long book stays quick to scroll.
+- *Choose pages* on a book reopens the same grid. Newly included pages are processed; newly skipped ones leave search and the graph.
+
+**Progress.** A book shows one bar at a time: *Making it searchable: X of Y pages*, then *Searchable, building graph: X of Y pages*. It turns READY after the first. Failed pages are counted in red, open to a list with the page number and reason, and have a *Retry failed pages* button. A paused book says why. The page updates itself every few seconds while something is running.
 - **Narrow screens.** Below 900 px the two columns stack, answer first.
 
 ## Visual language
@@ -153,8 +167,9 @@ Pure black with white as the second colour: stark, high-contrast and quiet. Prim
 
 ## States
 
-Every data view has the same three states:
+Every data view has the same states:
 
+- **In progress:** a book being processed has a bar and a count of pages, not a spinner.
 - **Loading:** a muted line such as *Searching the textbooks…* or *Loading…*.
 - **Empty:** a muted sentence saying what will appear, for example *The cited page opens here*.
 - **Error:** the server's message in red under the control that caused it. A graph without a database says the graph is off instead of showing an error.
@@ -167,6 +182,7 @@ Done:
 - Tabs use `role="tablist"`, `role="tab"` and `aria-selected`.
 - Form controls have labels or `aria-label`s, and keyboard focus is visible on tabs and graph nodes.
 - On the black page, body text (21:1), muted text (8.3:1, 7.6:1 on panels), green (9.2:1) and red (5.6:1) meet WCAG AA contrast. Concept outlines (3.9:1) meet the 3:1 needed for graphics.
+- Pages in the page chooser are buttons with `aria-pressed` and names like *Skip page 62, Index*. Progress bars have `role="progressbar"` with their counts.
 - The zoom buttons have names that include their shortcut, and their hints also show on keyboard focus.
 
 Known gaps:

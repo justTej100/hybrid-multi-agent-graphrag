@@ -6,24 +6,28 @@ Nothing in this folder draws a page by itself, except that `api/main.py` returns
 
 ## Files
 
-`config.py` loads the repo-root `.env` and exposes the settings the rest of the process needs. That includes the database URL, the session secret, and the Gemini and DeepSeek keys. It also builds the shared embedder. Tests replace that embedder so Gemini is not called.
+`config.py` loads the repo-root `.env` and exposes the settings the rest of the process needs: the database URL, the session secret, the model names and keys, and the ingestion limits.
 
 `citations.py` finds `[pN]` markers, checks them against retrieved pages, and builds the page links used in flashcard email. Agents and mail import it from here so they do not depend on the HTTP layer.
 
-`jobs.py` is the ingestion worker. `schedule_ingestion` starts a background task for one uploaded PDF. The task downloads the file, extracts pages, flags scans, chunks text, stores chunks and embeddings, and, when the graph is enabled, extracts a graph per page. It then marks the document ready or error. `ARGUS_INGEST_INLINE` makes the upload request wait until that work finishes, which is what tests use. `wait_for_jobs` lets a caller wait on the in-process tasks.
+`retrieval.py` finds pages for a question by vector, by graph, or both. Chat and the benchmark share it.
 
-`storage.py` saves, loads, and deletes PDF bytes. With `STORAGE_BACKEND` set to `local`, files go under `uploaded_pdfs` in this folder. Otherwise it uses the Supabase client in `db/storage.py`. Upload and download errors surface as `StorageError`. It also builds the dashboard URLs the admin page shows.
+`llm_policy.py` decides which model a person may use.
 
-`requirements.txt` is the Python dependency list `make install` installs. It includes FastAPI, the LangGraph stack, the Gemini and OpenAI clients, Postgres, and pytest.
+`storage.py` saves, loads and deletes PDF bytes, and makes the one-time address a browser uploads to. With `STORAGE_BACKEND` set to `local`, files go under `uploaded_pdfs` in this folder. Otherwise they go to a private Supabase bucket.
+
+`requirements.txt` is the Python dependency list `make install` installs.
 
 ## Folders
 
-`api` is the HTTP surface. See its readme.
+| Folder | What it does |
+|---|---|
+| [`api`](api/README.md) | The HTTP routes |
+| [`agents`](agents/README.md) | Turns a question into a checked answer |
+| [`data`](data/README.md) | The only code that talks to the database. The tables are in [`database/`](../database/README.md) |
+| [`ingestion`](ingestion/README.md) | Turns uploaded PDFs into searchable pages and a graph |
+| [`knowledge_graph`](knowledge_graph/README.md) | What the graph means, and how pages are ranked with it |
+| [`evaluation`](evaluation/README.md) | The retrieval benchmark |
+| [`mail`](mail/README.md) | Sends flashcard decks |
 
-`agents` is the study loop that turns a question into an answer. See its readme.
-
-`db` is Postgres, pgvector, the knowledge graph tables, and the in-memory stand-ins. See its readme.
-
-`mail` sends flashcard decks. See its readme.
-
-The routers call `jobs` after an upload, `storage` when a PDF must be read or written, `db.client` for documents and sessions, `agents.service` for answers, and `mail` when a deck should be emailed.
+Routers call these folders. None of the folders calls a router, and only `data` knows there is a database.
