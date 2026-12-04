@@ -35,7 +35,7 @@ function singleFile(): Plugin {
     generateBundle(_options, bundle) {
       const page = bundle['demo.html'];
       if (!page || page.type !== 'asset') return;
-      let html = String(page.source);
+      let html = String(page.source).replace(/\r/g, ''); // same output when Git checked the page out with CRLF
       for (const [name, chunk] of Object.entries(bundle)) {
         if (chunk.type === 'chunk' && chunk.isEntry) {
           const code = chunk.code.replace(/<\/script/gi, '<\\/script');
