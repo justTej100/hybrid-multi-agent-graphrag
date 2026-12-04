@@ -1,0 +1,106 @@
+name: Ingest books
+
+# Processes uploaded books: embeds their pages and builds the concept graph. The API starts it
+# right after an upload. The hourly run picks up anything that did not start or was interrupted.
+#
+# These logs are public. The command prints counts and error types only, never book text,
+# titles, addresses or secrets (backend/ingestion/logs.py, tested in test_public_logs.py).
+
+on:
+  schedule:
+    - cron: "17 * * * *"  # away from the full hour, when GitHub is busiest
+  workflow_dispatch:
+    inputs:
+      task:
+        description: What to do
+        type: choice
+        default: ingest
+        options:
+          - ingest
+          - reembed
+          - reembed and delete old vectors
+
+permissions:
+  contents: read
+
+# One run at a time. A second one waits, and is not allowed to stop the first.
+concurrency:
+  group: ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    name: Ingest
+    runs-on: ubuntu-latest
+    timeout-minutes: 330  # GitHub's own limit is 360. The command stops starting work after 300.
+    env:
+      ARGUS_SKIP_DOTENV: "1"
+      INGEST_RUNNER: github
+      STORAGE_BACKEND: supabase
+      TASK: ${{ inputs.task || 'ingest' }}
+    steps:
+      - name: Check that the secrets are set
+        id: configured
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: |
+          if [ -n "$DATABASE_URL" ] && [ -n "$GEMINI_API_KEY" ] && [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_SERVICE_KEY" ]; then
+            echo "ok=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Nothing to do: the ingestion secrets are not set (docs/hosting.md)."
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        if: steps.configured.outputs.ok == 'yes'
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        if: steps.configured.outputs.ok == 'yes'
+        with:
+          python-version: "3.12"
+
+      # Most hourly runs end here, after a few seconds, with only the database driver installed.
+      - name: Look for queued pages
+        id: queue
+        if: steps.configured.outputs.ok == 'yes'
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ "$TASK" != "ingest" ]; then
+            echo "work=yes" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          pip install --quiet "psycopg[binary,pool]>=3.2.0"
+          work="$(python -m ingestion pending)"
+          echo "Queued pages: $work"
+          echo "work=$work" >> "$GITHUB_OUTPUT"
+
+      - name: Install
+        if: steps.queue.outputs.work == 'yes'
+        run: pip install --quiet -r backend/requirements.txt
+
+      - name: Run
+        if: steps.queue.outputs.work == 'yes'
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SUPABASE_BUCKET: ${{ vars.SUPABASE_BUCKET || 'argus-pdfs' }}
+          INGEST_CONCURRENCY: ${{ vars.INGEST_CONCURRENCY }}
+          INGEST_EMBED_PER_MINUTE: ${{ vars.INGEST_EMBED_PER_MINUTE }}
+          INGEST_EMBED_PER_DAY: ${{ vars.INGEST_EMBED_PER_DAY }}
+          DEEPSEEK_MODEL: ${{ vars.DEEPSEEK_MODEL }}
+        run: |
+          case "$TASK" in
+            reembed) python -m ingestion reembed ;;
+            "reembed and delete old vectors") python -m ingestion reembed --drop-old ;;
+            *) python -m ingestion run ;;
+          esac
