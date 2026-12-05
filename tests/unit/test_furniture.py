@@ -56,3 +56,30 @@ def test_code_endings_are_not_mistaken_for_a_footer() -> None:
 def test_short_books_and_blank_pages_are_left_alone() -> None:
     pages = [{'text': 'Same line\nbody'}, {'text': 'Same line\nother'}, {'text': ''}, {'text': None}]
     assert [page['text'] for page in strip_page_furniture(pages)] == ['Same line\nbody', 'Same line\nother', '', '']
+
+
+def test_chapter_openings_are_not_one_repeated_line() -> None:
+    """Twelve chapters open with "Chapter N" at the top of a page. Without their digits they would look the same."""
+    pages = [{'text': f'Chapter {n}\n{word(n).title()} plants\n{_body(n)}'} for n in range(1, 13)]
+    assert strip_page_furniture(pages) == pages
+    solutions = [{'text': f'Exercise {n}.{n}\n{_body(n)}'} for n in range(1, 13)]
+    assert strip_page_furniture(solutions) == solutions
+
+
+def test_a_running_chapter_header_goes_but_the_chapter_keeps_its_heading() -> None:
+    def book(header: str) -> list[str]:
+        pages = [{'text': f'{header.format(n=n)}\n{_body(n)}'} for n in range(1, 21)]
+        return [page['text'].split('\n')[0] for page in strip_page_furniture(pages)]
+
+    first, *rest = book('Chapter 3')
+    assert first == 'Chapter 3' and not any(line.startswith('Chapter') for line in rest)
+    # With a page number in the line it is never a heading.
+    assert not any(line.startswith('Chapter') for line in book('Chapter 3: Roots | {n}') + book('Chapter 3 Roots {n}'))
+
+
+def test_the_top_and_the_bottom_are_counted_apart() -> None:
+    """Three times at the top and three at the bottom is not "on many pages" in either place."""
+    filler = 'one\ntwo\nthree\nfour\nfive\nsix'
+    pages = [{'text': f'Garden tips\n{filler}{n}'} for n in 'abc'] + [{'text': f'{filler}{n}\nGarden tips'} for n in 'def']
+    texts = [page['text'] for page in strip_page_furniture(pages)]
+    assert all('Garden tips' in text for text in texts)
