@@ -350,3 +350,21 @@ def test_two_models_poolings_are_two_models(database) -> None:
     query = HashEmbedder().embed_query('some text')
     assert _run(nearest_chunks(query, 'bge#cls', [book])) == []
     assert len(_run(nearest_chunks(query, 'bge#mean', [book]))) == 1
+
+
+def test_the_benchmark_reads_stored_vectors_of_one_model_only(database) -> None:
+    from data.chunks import chunks_with_vectors
+    from data.pages import claim_pages, save_embedded
+
+    async def prepare() -> str:
+        book = await _book(1)
+        (claim,) = await claim_pages('embed', 1, 60)
+        await save_embedded([_embedded(claim)], 'hash-embedder')
+        return book
+
+    book = _run(prepare())
+    (chunk,) = _run(chunks_with_vectors([book], 'hash-embedder'))
+    assert chunk['title'] == 'Garden Book'
+    assert chunk['vector'] == pytest.approx(HashEmbedder().embed_query('some text'), abs=1e-3)
+    (other,) = _run(chunks_with_vectors([book], 'other-model'))
+    assert other['vector'] is None

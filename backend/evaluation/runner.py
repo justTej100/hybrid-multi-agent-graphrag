@@ -1,13 +1,16 @@
-"""Run every question through every retrieval mode and record the ranked pages."""
+"""Run every question through every retrieval mode, or every embedding model, and record the ranked pages."""
 
 from __future__ import annotations
 
 import asyncio
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 
+from data.connection import using_postgres
+from data.documents import get_scope_document_ids, list_documents
 from evaluation.dataset import DatasetError, Question, resolve_book, resolve_gold
-from retrieval import MODES, GraphUnavailable, retrieve
+from retrieval import MODES, GraphUnavailable, Retrieval, retrieve
 
 
 @dataclass
@@ -47,21 +50,65 @@ async def run_benchmark(
     concurrency: int = 1,
 ) -> Run:
     """Retrieve `depth` pages per question and mode, using the app's own retrieval code."""
-    from data.documents import list_documents
     from knowledge_graph.service import get_kg_adapter
 
     unknown = [mode for mode in modes if mode not in MODES]
     if unknown:
         raise DatasetError(f'Unknown mode(s): {", ".join(unknown)}. Use: {", ".join(MODES)}.')
-    if scope not in ('library', 'document'):
-        raise DatasetError('scope must be "library" or "document".')
     if any(mode in ('graph', 'hybrid') for mode in modes) and get_kg_adapter() is None:
         raise GraphUnavailable(
             'Graph and hybrid need the knowledge graph. Set DATABASE_URL and DEEPSEEK_API_KEY '
             'and re-upload the books, or run with --modes vector.'
         )
 
-    documents = [d for d in await list_documents() if d.get('status') == 'ready']
+    async def search(question: str, where: dict, mode: str) -> Retrieval:
+        return await retrieve(question, where, mode, k=depth, strict=True)
+
+    return await _run_all(questions, modes, search, await _ready_documents(), depth, scope, concurrency)
+
+
+async def compare_embedders(
+    questions: list[Question],
+    models: list[str],
+    folder: Path,
+    *,
+    depth: int = 10,
+    scope: str = 'library',
+    progress=print,
+) -> Run:
+    """Vector search with each embedding model over the same chunks. In the result, the "modes" are the models."""
+    from evaluation.embedders import MODELS, open_searches
+
+    unknown = [name for name in models if name not in MODELS]
+    if unknown:
+        raise DatasetError(f'Unknown model(s): {", ".join(unknown)}. Use: {", ".join(MODELS)}.')
+    if not using_postgres():
+        raise DatasetError('Comparing embedding models needs DATABASE_URL and uploaded books.')
+    documents = await _ready_documents()
+    for question in questions:  # a mistake in the file should show before any quota is used
+        resolve_gold(question, documents)
+    ids = [str(document['id']) for document in documents]
+    searches = await open_searches(models, folder, ids, [q.question for q in questions], progress)
+
+    async def search(question: str, where: dict, name: str) -> Retrieval:
+        async def vector_search(text: str, limits: dict | None) -> list[dict]:
+            allowed = set(map(str, await get_scope_document_ids(limits)))
+            return await asyncio.to_thread(searches[name].search, text, allowed, max(12, depth * 3))
+
+        return await retrieve(question, where, 'vector', k=depth, vector_search=vector_search)
+
+    return await _run_all(questions, models, search, documents, depth, scope, 1)
+
+
+async def _ready_documents() -> list[dict]:
+    return [document for document in await list_documents() if document.get('status') == 'ready']
+
+
+async def _run_all(
+    questions: list[Question], modes: list[str], search, documents: list[dict], depth: int, scope: str, concurrency: int
+) -> Run:
+    if scope not in ('library', 'document'):
+        raise DatasetError('scope must be "library" or "document".')
     titles = {str(d['id']): str(d.get('title') or d['id']) for d in documents}
     gold = {question.id: resolve_gold(question, documents) for question in questions}
 
@@ -73,13 +120,7 @@ async def run_benchmark(
         async with semaphore:
             started = time.perf_counter()
             try:
-                result = await retrieve(
-                    question.question,
-                    _scope_for(question, scope, book_ids),
-                    mode,
-                    k=depth,
-                    strict=True,
-                )
+                result = await search(question.question, _scope_for(question, scope, book_ids), mode)
             except Exception as exc:  # recorded, scored as a miss, and reported
                 return ModeResult(question.id, mode, [], (time.perf_counter() - started) * 1000, error=str(exc)[:300])
             elapsed = (time.perf_counter() - started) * 1000

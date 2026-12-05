@@ -3,6 +3,7 @@ from __future__ import annotations
 """Chunk text and its embeddings. Embeddings are made elsewhere; this module only stores and compares them."""
 
 import asyncio
+import json
 import re
 import uuid
 from typing import Any
@@ -152,6 +153,25 @@ async def count_vectors(document_id: str | None = None) -> int:
     else:
         row = await asyncio.to_thread(fetch_one, 'SELECT COUNT(*) AS n FROM chunk_embeddings')
     return int(row['n'])
+
+
+async def chunks_with_vectors(document_ids: list[str], model: str) -> list[dict[str, Any]]:
+    """Every chunk of these books with its title, and its vector if `model` made one. For the benchmark."""
+    rows = await asyncio.to_thread(
+        fetch_all,
+        """
+        SELECT c.chunk_id, c.document_id, c.page_number, c.content, d.title, v.embedding::text AS vector
+        FROM chunks c
+        JOIN documents d ON d.id = c.document_id
+        LEFT JOIN chunk_embeddings v ON v.chunk_id = c.chunk_id AND v.model = %s
+        WHERE c.document_id = ANY(%s)
+        ORDER BY c.document_id, c.page_number, c.chunk_id
+        """,
+        (model, [uuid.UUID(str(document_id)) for document_id in document_ids]),
+    )
+    return [
+        _public(row, title=row['title'], vector=json.loads(row['vector']) if row['vector'] else None) for row in rows
+    ]
 
 
 # ------------------------------------------------------------- changing the model
