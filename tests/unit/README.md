@@ -14,9 +14,9 @@ These tests import backend modules directly. They do not start the HTTP server. 
 
 `test_storage.py` checks local PDF save, load, and delete.
 
-`test_chunking.py` checks that page text becomes chunks with ids, document ids, and page numbers.
+`test_chunking.py` checks that page text becomes chunks with ids, document ids, and page numbers, and that none is longer than the embedding model reads.
 
-`test_embeddings.py` checks the text format, size and batching sent to Gemini, with a fake client.
+`test_embeddings.py` checks the requests sent to Cloudflare, what each refusal means, and the daily allowance, with a fake server. `test_compare_embedders.py` and `test_gemini_embedder.py` check the benchmark's model comparison.
 
 `test_worker.py` and `test_runner.py` check the page queue: skipped pages, retries, used-up limits, carrying on after a stop, and how work is started. `test_reembed.py` checks moving to a new embedding model.
 

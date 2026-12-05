@@ -11,7 +11,7 @@ The layer between the app and the database, and the only folder with SQL, databa
 | `uploads.py` | Uploads that have started but not finished |
 | `graph.py` | The knowledge graph tables. `graph_memory.py` is the same thing in memory |
 | `sessions.py` | The admin's saved study threads |
-| `usage.py` | Guest chat counts |
+| `usage.py` | Guest chat counts, and the embedding allowance used today |
 | `subscriptions.py` | Flashcard signups |
 | `memory.py` | Rows kept in memory when `DATABASE_URL` is empty |
 

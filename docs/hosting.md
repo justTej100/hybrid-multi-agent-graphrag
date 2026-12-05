@@ -12,11 +12,12 @@ flowchart LR
     C -->|forwards API paths| R[Render free web service: FastAPI]
     R --> S[(Supabase: Postgres, pgvector, graph tables, page queue, PDF storage)]
     R --> G[Gemini API]
+    R -->|embeds questions| W[Cloudflare Workers AI]
     R --> D[DeepSeek API, admin only]
     B -->|PDF upload, straight to storage| S
     R -->|start now| A[GitHub Actions: ingestion]
     A -->|takes pages from the queue| S
-    A --> G
+    A -->|embeds pages| W
     A --> D
     P[Uptime pinger, every ~10 min] --> C
 ```
@@ -27,7 +28,8 @@ flowchart LR
 | API | **Render** free web service | FastAPI: sign-in, chat and the agents, graph routes, documents |
 | Database and files | **Supabase** free project | Postgres with pgvector: books, chunks, embeddings, the graph, the page queue, usage counters, study sessions. A private storage bucket for the PDFs |
 | Ingestion | **GitHub Actions**, free for public repositories | Embeds uploaded pages and builds the graph. Starts after an upload, and every hour in case something was missed |
-| Models | **Gemini** free tier, **DeepSeek** pay-as-you-go | Gemini answers guests and makes embeddings. DeepSeek answers the admin and builds the graph |
+| Embeddings | **Cloudflare Workers AI**, free daily allowance | Turns pages and questions into vectors with `bge-base-en-v1.5` |
+| Models | **Gemini** free tier, **DeepSeek** pay-as-you-go | Gemini answers guests. DeepSeek answers the admin and builds the graph |
 | Keep-alive | An uptime pinger (UptimeRobot or cron-job.org) | Stops Render from sleeping and Supabase from pausing |
 
 ## Limits that shape the plan
@@ -38,7 +40,8 @@ flowchart LR
 | Supabase free | 500 MB database, 1 GB file storage, **50 MB per file**, 2 free projects. Pauses after 7 days without database activity. The session pooler allows 15 connections by default | A PDF over 50 MB is refused. The pinger must reach the database, not just the API. The API uses at most 7 connections and an ingestion run at most 7, so both fit |
 | Cloudflare Workers free | Static files are free and unlimited. Requests that run the Worker count toward 100,000 a day. 10 ms of CPU per request, not counting time spent waiting | Only API calls run the Worker. PDFs upload straight to Supabase, so they never pass through it |
 | GitHub Actions | A job may run for 6 hours. Scheduled runs can be late, and in a public repository GitHub turns schedules off after 60 days without repository activity | A run stops taking pages after 5 hours and the next one carries on. If the schedule is turned off, uploads still start a run themselves |
-| Gemini free tier | Limits per minute and per day. Google shows a project's real limits only in AI Studio | Ingestion stays under 80 texts a minute and 900 a day by default. Those two numbers are **a guess based on what users report**, not a published limit. See [Embedding limits](#embedding-limits) |
+| Workers AI free | 10,000 neurons a day, 3,000 embedding requests a minute, 100 texts per request. The model reads 512 tokens of each text and ignores the rest | Two or three books a day. See [Embedding limits](#embedding-limits). Chunks that may be too long are split first |
+| Gemini free tier | Limits per minute and per day. Google shows a project's real limits only in AI Studio | Guest chats are capped (one per 300 s, 10 a day by default) |
 | DeepSeek | 2,500 requests at once per account | Ingestion sends 8 pages at a time |
 
 ## Setting it up
@@ -47,10 +50,11 @@ Create these yourself; every key belongs in a dashboard, never in the repository
 
 ### 1. Keys and sign-in
 
-1. **Gemini:** create an API key in [Google AI Studio](https://aistudio.google.com/apikey). On the free tier Google may use what you send to improve its products. That includes the book text sent for embeddings.
-2. **DeepSeek:** create an API key at [platform.deepseek.com](https://platform.deepseek.com) and add a few dollars. Without it books are still searchable, but have no graph.
-3. **Google sign-in:** in Google Cloud Console create an OAuth client (web application). You add its redirect address in step 4, once you know the site's address.
-4. Make two different long random strings, for example with `openssl rand -hex 32` twice. One is `SECRET_KEY`, the other `PROXY_SECRET`.
+1. **Gemini:** create an API key in [Google AI Studio](https://aistudio.google.com/apikey). On the free tier Google may use what you send to improve its products. That includes the book excerpts an answer is based on.
+2. **Cloudflare Workers AI**, for search: in the Cloudflare dashboard open *Workers AI → Use REST API*. Copy the **Account ID** (`CLOUDFLARE_ACCOUNT_ID`), then choose *Create a Workers AI API Token* and copy the token (`CLOUDFLARE_AI_TOKEN`). The template gives it Workers AI rights only; keep it that way. Cloudflare says it does not train on what you send.
+3. **DeepSeek:** create an API key at [platform.deepseek.com](https://platform.deepseek.com) and add a few dollars. Without it books are still searchable, but have no graph.
+4. **Google sign-in:** in Google Cloud Console create an OAuth client (web application). You add its redirect address in step 4, once you know the site's address.
+5. Make two different long random strings, for example with `openssl rand -hex 32` twice. One is `SECRET_KEY`, the other `PROXY_SECRET`.
 
 ### 2. Supabase
 
@@ -78,6 +82,7 @@ Create a **web service** from the GitHub repository.
 | `SECRET_KEY`, `PROXY_SECRET` | The two random strings |
 | `ADMIN_EMAIL` | Your Google address |
 | `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` | From step 2 |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN` | From step 1 |
 | `GEMINI_API_KEY`, `DEEPSEEK_API_KEY` | From step 1 |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From step 1 |
 | `GOOGLE_REDIRECT_URI` | `https://<your-site>/auth/google/callback` |
@@ -104,13 +109,13 @@ What the Worker (`frontend/worker/index.js`) does:
 
 `.github/workflows/ingest.yml` processes the books.
 
-1. In the repository, open *Settings → Secrets and variables → Actions* and add these **repository secrets**: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`. Until they exist the hourly run stops after a few seconds and does nothing.
+1. In the repository, open *Settings → Secrets and variables → Actions* and add these **repository secrets**: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`, `DEEPSEEK_API_KEY`. Until they exist the hourly run stops after a few seconds and does nothing.
 2. So that a book starts at once and not at the next hourly run, create a token under *your GitHub account → Settings → Developer settings → Fine-grained tokens*. Choose **only this repository** and one permission, **Actions: Read and write**. Give it an expiry date and note it down.
 3. On Render set `GITHUB_DISPATCH_TOKEN` to the token and `GITHUB_DISPATCH_REPO` to `owner/repository`.
 
 If the token is missing or expired, uploads still work. They wait for the hourly run, and the Admin page says so.
 
-Optional repository **variables** on the same page: `INGEST_CONCURRENCY` (pages sent to DeepSeek at once, default 8, at most 32), `INGEST_EMBED_PER_MINUTE` (80), `INGEST_EMBED_PER_DAY` (900), `SUPABASE_BUCKET`, `DEEPSEEK_MODEL`.
+Optional repository **variables** on the same page: `INGEST_CONCURRENCY` (pages sent to DeepSeek at once, default 8, at most 32), `INGEST_NEURONS_PER_DAY` (9000, at most 10000), `SUPABASE_BUCKET`, `DEEPSEEK_MODEL`.
 
 The workflow's logs are public. They contain counts and kinds of error only, never titles or book text.
 
@@ -123,7 +128,7 @@ Ping `https://<your-site>/graph/data` every 10 minutes with UptimeRobot or cron-
 You do this on the live site. Nothing runs on your laptop.
 
 1. Sign in as the admin and open **Admin**. Choose a PDF of up to 50 MB.
-2. **Choose pages.** Your browser reads the PDF and suggests pages to skip, such as the cover, contents, references and index. Check the suggestions. Skipped pages are never sent to Gemini or DeepSeek.
+2. **Choose pages.** Your browser reads the PDF and suggests pages to skip, such as the cover, contents, references and index. Check the suggestions. Skipped pages are never sent to Cloudflare or DeepSeek.
 3. Press upload. The PDF goes straight from the browser to Supabase, and the API starts the GitHub workflow.
 4. Follow the progress on the Admin page. You can close it.
    - **Making it searchable: X of Y pages.** Pages are being embedded.
@@ -134,16 +139,17 @@ An interrupted run loses at most the pages it was working on. Every page is a ro
 
 ### Embedding limits
 
-A 500-page book gives roughly 1,400 chunks, and each chunk is one text to embed. At the default 900 a day that takes **two days** to become fully searchable. To go faster:
+Cloudflare gives every account 10,000 neurons a day, starting again at 00:00 UTC. This model costs 6,058 neurons per million tokens, so that is about 1.65 million tokens a day.
 
-- Look up your project's limits for `gemini-embedding-2` in AI Studio and raise the two `INGEST_EMBED_…` variables to match. Leave some room, because every question on the site also needs one embedding.
-- Or turn on billing for the Gemini project and set both variables to `0` (no limit). At $0.20 per million tokens a book costs a few cents. Paid use is also not used to improve Google's products.
-
-If Gemini says a limit is reached, the run stops embedding, and a later run carries on. No page is marked as failed for that.
+- **A 500-page book** gives roughly 1,400 chunks and takes an estimated 2,500 to 3,700 neurons. That is two or three books a day, and a book needs only about 15 requests. These are calculations, not measurements.
+- **Books may use 9,000 a day** (`INGEST_NEURONS_PER_DAY`). The other 1,000 are kept for questions, which cost less than one neuron each unless they are long.
+- **The API and the hourly runs share one count**, kept in Postgres. Cloudflare does not report what a request cost, so the count is an estimate that runs high. Anything else you run on Workers AI in the same account is not in it.
+- **When the day's share is used up**, the run stops, everything done so far is saved, and a later run carries on after 00:00 UTC. The Admin page says so. No page is marked as failed.
+- **It never goes past the free 10,000**, whatever the settings, also if you upgrade the account to a paid Workers plan. Going further would need a change in the code.
 
 ## Moving old books to the new embeddings
 
-Only needed if a database already has books from before the move to `gemini-embedding-2`. The old and new vectors cannot be compared, so those books are not found by search until they are re-embedded. The Admin page shows a notice when that is the case.
+Only needed if a database already has books from before the move to `bge-base-en-v1.5`. The old and new vectors cannot be compared, so those books are not found by search until they are re-embedded. The Admin page shows a notice when that is the case.
 
 1. Run the *Ingest books* workflow by hand with the task **reembed**. It reads the stored text, so nothing needs uploading again, and it can be stopped and restarted.
 2. When the notice is gone and search works, run it once more with **reembed and delete old vectors** to free the space. It refuses while any chunk is missing its new vector.
@@ -184,7 +190,8 @@ Done in code, but not yet tried on the real services:
 - [ ] A small PDF uploads from the live site. The browser sends it straight to Supabase, so this also checks that Supabase accepts uploads from the site's address
 - [ ] The upload starts the *Ingest books* workflow within a minute, and the book reaches `ready`
 - [ ] The workflow's public log shows no title or book text
-- [ ] The Gemini limits in AI Studio match the `INGEST_EMBED_…` variables
+- [ ] After the first book, compare *Workers AI* usage in the Cloudflare dashboard with the `embedding_usage` table. The table should be the higher one
+- [ ] Search gives sensible pages. To check it properly, [compare embedding models](../backend/evaluation/README.md#comparing-embedding-models)
 - [ ] The storage bucket is private
 - [ ] The keep-alive is on, and Render stays awake
 - [ ] A reminder is set for the GitHub token's expiry date
@@ -195,6 +202,7 @@ Done in code, but not yet tried on the real services:
 - Render: [Python version](https://render.com/docs/python-version). Sleep, hours and memory: [State of free hosting 2026](https://snapdeploy.dev/state-of-free-hosting) and [free-tier hosting: real limits](https://dev.to/octave_nkurunziza_afb0512/free-tier-hosting-for-side-projects-in-2026-real-limits-6ab)
 - Cloudflare: [static assets](https://developers.cloudflare.com/workers/static-assets/), [`run_worker_first`](https://developers.cloudflare.com/workers/static-assets/routing/worker-script/), [single-page applications](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/), [asset billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations), [Workers limits](https://developers.cloudflare.com/workers/platform/limits), [Pages redirects](https://developers.cloudflare.com/pages/configuration/redirects/) and [visitor address headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/)
 - GitHub: [starting a workflow through the API](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event) and [when schedules are turned off](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
-- Gemini: [embeddings](https://aistudio.google.com/docs/embeddings), [pricing](https://aistudio.google.com/docs/pricing), [rate limits](https://aistudio.google.com/docs/rate-limits), [retirement dates](https://aistudio.google.com/docs/deprecations) and the [forum thread](https://discuss.ai.google.dev/t/gemini-embedding-free-tier-documentation/112553) behind the default limits, which is about the older embedding model
+- Workers AI: [the model](https://developers.cloudflare.com/workers-ai/models/bge-base-en-v1.5/) and its [input schema](https://developers.cloudflare.com/workers-ai/models/bge-base-en-v1.5/sync-input.json), [pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/), [limits](https://developers.cloudflare.com/workers-ai/platform/limits/), [errors](https://developers.cloudflare.com/workers-ai/platform/errors/), [token steps](https://developers.cloudflare.com/workers-ai/get-started/rest-api/) and [data usage](https://developers.cloudflare.com/workers-ai/platform/data-usage/). The [model card](https://huggingface.co/BAAI/bge-base-en-v1.5) by its authors
+- Gemini: [pricing](https://aistudio.google.com/docs/pricing), [rate limits](https://aistudio.google.com/docs/rate-limits) and [retirement dates](https://aistudio.google.com/docs/deprecations)
 - DeepSeek: [rate limit](https://api-docs.deepseek.com/quick_start/rate_limit) and [pricing](https://api-docs.deepseek.com/quick_start/pricing)
 - Neo4j: [AuraDB Free](https://neo4j.com/free-graph-database/) and [Aura quotas](https://neo4j.com/docs/aura/quotas-and-limits/) (why the graph moved to Postgres)

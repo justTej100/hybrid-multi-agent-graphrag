@@ -18,7 +18,7 @@ Design notes live in [docs](docs/README.md): [UI design](docs/ui-design.md), [de
 
 1. **Explore the knowledge graph** without signing in: click a concept to read short excerpts from every book that discusses it, and follow its links to related concepts
 2. **Sign in** with Google for the tutor (any account; `ADMIN_EMAIL` gets full access)
-3. **Upload** PDF textbooks (admin) and choose which pages to use → each page is embedded with Gemini and mined for concepts with DeepSeek, with progress on the Admin page
+3. **Upload** PDF textbooks (admin) and choose which pages to use → each page is embedded with an open model on Cloudflare Workers AI and mined for concepts with DeepSeek, with progress on the Admin page
 4. **Study** on the Tutor page: Learn (the Socratic tutor, or plain answers), Quiz, or Flashcards. Answers cite textbook pages (guests: cooldown + daily chat cap)
 5. **Flashcard signup** — admin opens a textbook for signup; guests subscribe/unsubscribe; admin can email a deck to all subscribers
 6. **View** the PDF in-panel; citation chips jump to the right page
@@ -147,7 +147,7 @@ Postgres / Supabase: documents, ingestion_pages (queue), chunks, chunk_embedding
 Upload flow:
   choose pages in the browser → PDF straight to Supabase Storage → one queue row per page
       → worker (GitHub Actions in production, inside the API in development)
-          → page text → chunks → Gemini embeddings → chunk_embeddings   (then the book is ready)
+          → page text → chunks → bge embeddings (Cloudflare) → chunk_embeddings   (then the book is ready)
           → DeepSeek extracts concepts and relationships per page → kg_* tables
 
 Question flow:
@@ -166,6 +166,7 @@ Question flow:
 ```bash
 cp .env.example .env
 # Fill in at minimum: SECRET_KEY, ADMIN_EMAIL, Google OAuth, GEMINI_API_KEY
+# With DATABASE_URL, search also needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN
 # Recommended: DATABASE_URL + Supabase storage keys (see below)
 # Optional graph: DEEPSEEK_API_KEY (the graph is stored in the same DATABASE_URL)
 
@@ -219,7 +220,8 @@ Copy `.env.example` to `.env`. Full key setup is below.
 | `GOOGLE_CLIENT_ID` | Yes | Google OAuth client |
 | `GOOGLE_CLIENT_SECRET` | Yes | Google OAuth secret |
 | `GOOGLE_REDIRECT_URI` | Yes | `http://localhost:8000/auth/google/callback` (local) |
-| `GEMINI_API_KEY` | Yes | Embeddings + chat (LangChain Google GenAI) |
+| `GEMINI_API_KEY` | Yes | Tutor answers for guests |
+| `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_AI_TOKEN` | With a database | Embeddings for search, on Workers AI. The token needs Workers AI rights only |
 | `DATABASE_URL` | Recommended | Supabase Postgres URI — vectors + document metadata |
 | `SUPABASE_URL` | Recommended | Project URL for Storage + dashboard links |
 | `SUPABASE_SERVICE_KEY` | Recommended | **service_role** secret (PDF uploads) |
@@ -233,7 +235,7 @@ Copy `.env.example` to `.env`. Full key setup is below.
 | `DEEPSEEK_MODEL` | Optional | DeepSeek model (default `deepseek-flash`, with thinking turned off) |
 | `INGEST_RUNNER` | Optional | Who processes books: `local` (inside the API) or `github`. Default `local`, or `github` in production |
 | `INGEST_CONCURRENCY` | Optional | Pages sent to DeepSeek at once (default `8`, at most `32`) |
-| `INGEST_EMBED_PER_MINUTE` / `INGEST_EMBED_PER_DAY` | Optional | Texts embedded while processing books (default `80` / `900`, `0` for no limit). See [embedding limits](docs/hosting.md#embedding-limits) |
+| `INGEST_NEURONS_PER_DAY` | Optional | How much of Cloudflare's 10,000 free neurons a day books may use (default `9000`, at most `10000`). See [embedding limits](docs/hosting.md#embedding-limits) |
 | `GITHUB_DISPATCH_TOKEN` / `GITHUB_DISPATCH_REPO` | Production | Lets the API start the GitHub workflow right after an upload. Without them books wait for the hourly run. `GITHUB_DISPATCH_REF` picks the branch (default `main`) |
 | `PROXY_SECRET` | Production | The same value as on the Cloudflare Worker, so the API can trust the visitor address it sends |
 | `GRAPH_RATE_LIMIT_PER_MINUTE` | Optional | Concept lookups per visitor per minute (default `60`) |
@@ -284,11 +286,19 @@ Guest defaults: 1 chat every 5 minutes and 10 chats/day (`GUEST_CHAT_COOLDOWN_SE
 2. **Create API key** (use an existing Google Cloud project or create one)
 3. Paste into `.env` as `GEMINI_API_KEY`
 
-Used for:
-- **Embeddings** — `gemini-embedding-2` at 768 dimensions
-- **Chat** — `gemini-3.5-flash-lite` by default (override with `GEMINI_MODEL`)
+Used for **chat**: `gemini-3.5-flash-lite` by default (override with `GEMINI_MODEL`).
 
 Free tier has daily limits; if chat fails with 429, wait or switch models in `.env`. On the free tier Google may use what is sent, book text included, to improve its products.
+
+### Cloudflare Workers AI (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`)
+
+Makes the embeddings that search needs, with the open model `bge-base-en-v1.5`. Without a `DATABASE_URL` the app uses simple word matching and does not need it.
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com/) open **Workers AI → Use REST API**
+2. Copy the **Account ID** → `CLOUDFLARE_ACCOUNT_ID`
+3. **Create a Workers AI API Token** and copy it → `CLOUDFLARE_AI_TOKEN`
+
+The free allowance is 10,000 neurons a day, about two or three books. See [embedding limits](docs/hosting.md#embedding-limits).
 
 ### DeepSeek (optional, builds the knowledge graph)
 
@@ -488,7 +498,7 @@ Why the roadmap leans on the knowledge graph as a map of what you know, not just
 | Upload fails (storage) | Use `SUPABASE_SERVICE_KEY`, not publishable key; set `STORAGE_BACKEND=supabase` |
 | Stuck on `processing` | The Admin page shows what the book is waiting for and has a *Resume* button. In production check the *Ingest books* runs on GitHub; locally check the terminal |
 | Upload refused | PDFs may be at most 50 MB (Supabase's free limit) and need selectable text; scans are not supported |
-| Chat 429 / 503 | Gemini quota or outage; retry or change `GEMINI_MODEL` |
+| Chat 429 / 503 | Gemini quota or outage; retry or change `GEMINI_MODEL`. "Searching the books is not possible" means the Cloudflare keys are missing or the day's allowance is used up |
 | DB connection error | URL-encode password in `DATABASE_URL`; wake paused Supabase project; copy a **fresh** URI from Dashboard → Database (error `tenant/user … not found` = wrong/old project ref). App falls back to in-memory if Postgres is unreachable. |
 | Blank UI | Run `make frontend` before `make app`; need `frontend/dist` |
 | Old books have no answers | They still have vectors from the previous embedding model. Run `python -m ingestion reembed` from `backend/`, or the *Ingest books* workflow with the task *reembed* |

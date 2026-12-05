@@ -5,7 +5,7 @@ Turns an uploaded PDF into pages the tutor can search and a graph of their conce
 ## How a book is processed
 
 1. The upload adds one row per page to the queue (`data/pages.py`). Skipped pages are marked and never sent anywhere.
-2. A worker claims a few pages, reads their text, removes running headers and page numbers, cuts the text into chunks and embeds them. When every page is done or has failed, the book is `ready`.
+2. A worker claims a few pages, reads their text, removes running headers and page numbers, cuts the text into chunks the embedding model can read whole, and embeds them. When every page is done or has failed, the book is `ready`.
 3. At the same time, pages that are already embedded go to DeepSeek, several at once, and the concepts are saved.
 
 A page gets three tries. If the worker stops, its pages are free again after 15 minutes. When a service reports a used-up limit or a bad key, the worker stops calling it for that run and the pages stay queued.
@@ -27,8 +27,8 @@ python -m ingestion reembed --drop-old   the same, then delete the old vectors
 |---|---|
 | `worker.py` | Claims pages and runs both steps |
 | `runner.py`, `dispatch.py` | Start the work: in this process, or by asking GitHub |
-| `pdf.py`, `furniture.py`, `chunking.py` | Page text, without headers and page numbers, cut into chunks |
-| `embeddings.py`, `pacing.py` | Gemini vectors, kept under the limits per minute and per day |
+| `pdf.py`, `furniture.py`, `chunking.py`, `tokens.py` | Page text, without headers and page numbers, cut into chunks that fit the embedding model |
+| `embeddings.py`, `pacing.py` | Vectors from Cloudflare Workers AI, inside its free daily allowance |
 | `extractor.py` | Asks DeepSeek for a page's concepts and relationships |
 | `reembed.py` | Moves stored chunks to a new embedding model |
 | `errors.py` | Tells a used-up limit from a failed page, and words both without book text |

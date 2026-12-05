@@ -12,7 +12,7 @@ That runs a toy two-book library. Its numbers only show the plumbing works.
 
 ## On your own books
 
-Needs the real stack running: `DATABASE_URL`, `GEMINI_API_KEY`, and for graph/hybrid `DEEPSEEK_API_KEY`, with the books uploaded **after** that key was set.
+Needs the real stack running: `DATABASE_URL`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_TOKEN` for vector search, `GEMINI_API_KEY` to draft questions, and for graph/hybrid `DEEPSEEK_API_KEY`, with the books uploaded **after** that key was set.
 
 1. **Draft questions.** `make eval-generate` asks the model to write questions from random passages. Each draft already knows its gold pages, because it was written from them. Single-fact questions come from one passage. Cross-chapter ones pair a passage with a related one 20+ pages away. Cross-book ones pair passages from different books.
 2. **Review them.** `make eval-review` shows each question with its source passages. Keep, edit the wording, or delete. Unreviewed drafts are never scored.
@@ -46,6 +46,21 @@ python -m evaluation run FILE [--modes vector,graph,hybrid] [--ks 1,3,5,10] [--p
 - `--page-slack 1` also counts a page next to a gold page, since an answer often runs onto the next page.
 - Graph and hybrid refuse to run if the graph is not configured, so "hybrid" can never silently equal "vector".
 
+## Comparing embedding models
+
+```
+python -m evaluation embedders ../eval/questions.json --models bge,gemini
+```
+
+Asks every question with each model, over the same chunks, and compares them in pairs. The first model is the baseline. The other options are the same as for `run`.
+
+- `bge` is the model the app uses. Its stored vectors are reused, and anything missing counts towards the app's daily allowance.
+- `gemini` is `gemini-embedding-2`. It embeds the whole library once, with `GEMINI_API_KEY`. **On the free tier Google may use that text to improve its products**, and it can take more than one day.
+- New vectors go to `eval/results/embeddings/`, not to the database. If a limit stops the run, start it again and it carries on.
+- The search is exact, so its numbers for `bge` can be slightly better than the app's, which uses an index.
+
+This has not been run on real books yet.
+
 ## Reading the report
 
 - **hit@k**: a gold page is in the top k.
@@ -67,6 +82,7 @@ See `backend/retrieval.py`. Hybrid is reciprocal-rank fusion (k=60) of the vecto
 | `dataset.py` | Question file format and validation |
 | `metrics.py` | hit, recall, MRR, nDCG |
 | `runner.py` | Runs every question through every mode |
+| `embedders.py`, `gemini_embedder.py` | Comparing embedding models |
 | `report.py` | Tables, paired bootstrap, output files |
 | `generate.py` | Drafts and reviews questions |
 | `demo.py`, `sample_questions.json` | Offline toy library |

@@ -22,11 +22,12 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 | 16 | [Frontend and API share one origin](#16-frontend-and-api-share-one-origin) | Active |
 | 17 | [CI runs only what a change can break](#17-ci-runs-only-what-a-change-can-break) | Active |
 | 18 | [3072-dimension embeddings, for now](#18-3072-dimension-embeddings-for-now) | Replaced by 19 |
-| 19 | [gemini-embedding-2 at 768 dimensions](#19-gemini-embedding-2-at-768-dimensions) | Active |
+| 19 | [gemini-embedding-2 at 768 dimensions](#19-gemini-embedding-2-at-768-dimensions) | Replaced by 24 before it was deployed |
 | 20 | [The ingestion queue is a Postgres table, not Redis](#20-the-ingestion-queue-is-a-postgres-table-not-redis) | Active |
 | 21 | [Books are processed on GitHub Actions, not a laptop](#21-books-are-processed-on-github-actions-not-a-laptop) | Active |
 | 22 | [SQL in `database/`, one data layer in front of it](#22-sql-in-database-one-data-layer-in-front-of-it) | Active |
 | 23 | [The admin chooses pages before anything is sent to a model](#23-the-admin-chooses-pages-before-anything-is-sent-to-a-model) | Active |
+| 24 | [bge-base-en-v1.5 on Cloudflare Workers AI](#24-bge-base-en-v15-on-cloudflare-workers-ai) | Active, quality not yet measured |
 
 ---
 
@@ -200,6 +201,8 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 
 ### 19. gemini-embedding-2 at 768 dimensions
 
+*Replaced by [24](#24-bge-base-en-v15-on-cloudflare-workers-ai) before it was deployed.*
+
 **Context.** `gemini-embedding-001` shuts down on [May 14, 2028](https://aistudio.google.com/docs/deprecations). Vectors from two models cannot be compared, so changing model means embedding every book again. That is cheapest before the books are uploaded.
 
 **Decision.** `gemini-embedding-2`, 768 dimensions, stored as `halfvec(768)` with the model's name beside each vector. Books are embedded as `title: … | text: …` and questions as `task: search result | query: …`, the format [Google's guide](https://aistudio.google.com/docs/embeddings) gives. `python -m ingestion reembed` moves old books over from the text already in Postgres.
@@ -220,7 +223,7 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 - **Several pages at once.** Up to `INGEST_CONCURRENCY` (8) pages are with DeepSeek at the same time. In a test with a fake extractor that takes 0.1 s, 24 pages took 2.46 s one at a time and 0.32 s eight at a time. Real pages have not been timed.
 - **A limit is not a failure.** When a service says a quota is used up or a key is wrong, the worker stops using it for that run and the pages stay queued without losing a try.
 
-**Why not Redis.** Redis would not make this faster: the time goes on waiting for Gemini and DeepSeek, not on the queue. It would be one more service to keep alive, and a second place that could disagree with the database about which pages are done.
+**Why not Redis.** Redis would not make this faster: the time goes on waiting for Cloudflare and DeepSeek, not on the queue. It would be one more service to keep alive, and a second place that could disagree with the database about which pages are done.
 
 **Cost.** Postgres has to be polled, and very high volumes would need a real queue. A few books a month is nowhere near that.
 
@@ -257,3 +260,20 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 **Cost.** One more step for each upload. The rules are for English books. A repeated line at the top of pages that is real content could be removed as a header.
 
 **Next.** Matching exercises to their solutions, which are often at the back of the book, is not built. This is why answers and exercises are never suggested for skipping.
+
+### 24. bge-base-en-v1.5 on Cloudflare Workers AI
+
+**Context.** Gemini's free embedding limits are not published, and by user reports a 500-page book would have taken about two days. Google may also use free-tier text to improve its products. And a hosted-only model can be switched off, which forces every book to be embedded again.
+
+**Decision.** `@cf/baai/bge-base-en-v1.5` over REST, for pages and questions, with 768 dimensions.
+
+- **`cls` pooling, always sent.** It is what the model's authors use, and Cloudflare calls it more accurate, but Cloudflare's default is `mean`. Vectors from the two do not mix, so the pooling is part of the recorded model name.
+- **Questions get the prefix from the model card, pages get nothing.**
+- **Chunks are kept under 480 estimated tokens.** The model reads 512 and silently ignores the rest. Prose fits at 1,200 characters; code, tables and formulas often do not and are split again.
+- **One daily budget in Postgres** (`embedding_usage`) for the API, the hourly runs and the benchmark. It stops at the free allowance and keeps a part for questions.
+
+**Why.** The allowance is published and covers two or three books a day. The weights are open (MIT licence), so if Cloudflare drops the model it can run somewhere else and the stored vectors stay valid. Cloudflare says it does not train on the text.
+
+**Cost.** It is an older and smaller model than Gemini's, for English only, and reads much less text at once. **Search may be worse, and that has not been measured.** The token counts and the budget are estimates.
+
+**Revisit when** the benchmark has compared the two on real books (`python -m evaluation embedders`). Changing back means one new embedder and a `reembed` run.
