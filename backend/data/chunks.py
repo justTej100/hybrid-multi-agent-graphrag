@@ -154,21 +154,6 @@ async def count_vectors(document_id: str | None = None) -> int:
     return int(row['n'])
 
 
-async def embedded_today() -> int:
-    """Chunks embedded since midnight Pacific time, which is when Gemini's daily quota starts again."""
-    if not using_postgres():
-        return 0
-    row = await asyncio.to_thread(
-        fetch_one,
-        """
-        SELECT COUNT(*) AS n FROM chunk_embeddings
-        WHERE created_at >= date_trunc('day', NOW() AT TIME ZONE 'America/Los_Angeles')
-                            AT TIME ZONE 'America/Los_Angeles'
-        """,
-    )
-    return int(row['n'])
-
-
 # ------------------------------------------------------------- changing the model
 
 _MISSING = """

@@ -83,7 +83,7 @@ def _reembed(embedder=None) -> bool:
     from ingestion.pacing import EmbeddingBudget
     from ingestion.reembed import reembed
 
-    return _run(reembed(embedder or HashEmbedder(), EmbeddingBudget(per_minute=0, per_day=0), 60))
+    return _run(reembed(embedder or HashEmbedder(), EmbeddingBudget.for_books(), 60))
 
 
 def test_reembedding_replaces_vectors_and_search_never_mixes_models(database) -> None:
@@ -279,7 +279,7 @@ def test_a_book_from_upload_to_graph_with_real_pages(database, monkeypatch: pyte
     set_kg_extractor(extractor)
 
     async def work() -> dict:
-        await module.Worker(60, budget=EmbeddingBudget(per_minute=0, per_day=0), concurrency=1).run()
+        await module.Worker(60, budget=EmbeddingBudget.for_books(), concurrency=1).run()
         return (await pages.progress())[book]
 
     book = _run(_book(40, skipped=[1]))
@@ -320,3 +320,33 @@ def test_choosing_pages_through_the_api(integration_client) -> None:
     (row,) = integration_client.get('/documents').json()
     assert (row['status'], row['ingestion']['embedded'], row['ingestion']['graph_built']) == ('ready', 3, 3)
     assert integration_client.get('/admin/stats').json()['embedding']['old_vectors'] is False
+
+
+def test_the_embedding_allowance_is_shared_and_never_passed(database) -> None:
+    """Eight processes at once, room for ten requests: exactly ten get through."""
+    from data.usage import _give_back, _spend
+
+    with ThreadPoolExecutor(8) as pool:
+        days = list(pool.map(lambda _: _spend(9, 95), range(30)))
+    taken = [day for day in days if day]
+    assert len(taken) == 10
+    assert _rows('SELECT neurons FROM embedding_usage') == [{'neurons': 90.0}]
+    _give_back(9, taken[0])
+    assert _spend(9, 95) is not None
+    assert _spend(9, 95) is None
+
+
+def test_two_models_poolings_are_two_models(database) -> None:
+    from data.chunks import nearest_chunks
+    from data.pages import claim_pages, save_embedded
+
+    async def prepare() -> str:
+        book = await _book(1)
+        (claim,) = await claim_pages('embed', 1, 60)
+        await save_embedded([_embedded(claim, model='bge#mean')], 'bge#mean')
+        return book
+
+    book = _run(prepare())
+    query = HashEmbedder().embed_query('some text')
+    assert _run(nearest_chunks(query, 'bge#cls', [book])) == []
+    assert len(_run(nearest_chunks(query, 'bge#mean', [book]))) == 1

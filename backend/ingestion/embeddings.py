@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-"""Turning text into vectors. This is the only file that knows which embedding model is in use.
+"""Turning text into vectors. This is the only file that knows which embedding model the app uses.
 
-gemini-embedding-2 takes no task_type. The task goes in the text instead, in one
-form for questions and another for passages, and both sides must keep to it:
-https://aistudio.google.com/docs/embeddings
+bge-base-en-v1.5 runs on Cloudflare Workers AI, called over REST:
+https://developers.cloudflare.com/workers-ai/models/bge-base-en-v1.5/
+Its weights are open, so if Cloudflare drops it the same model can run elsewhere
+and the stored vectors stay valid.
 
 To change the model, edit this file (and the vector size in database/schema.sql
 if it differs), then run `python -m ingestion reembed`. Every stored vector
@@ -13,14 +14,33 @@ so old and new are never mixed.
 """
 
 from typing import Protocol
+from urllib.parse import quote
 
-from config import gemini_api_key
+from config import cloudflare_account_id, cloudflare_ai_token
+from ingestion.errors import ServiceBlocked
+from ingestion.tokens import estimate_tokens
 
-EMBED_MODEL = 'gemini-embedding-2'
+SERVICE = 'Cloudflare'
+CLOUDFLARE_MODEL = '@cf/baai/bge-base-en-v1.5'
+# The model's authors use cls and Cloudflare calls it the more accurate one. Its default is still
+# mean, and vectors from the two cannot be compared. So it is always sent, and it is part of the name.
+POOLING = 'cls'
+EMBED_MODEL = f'{CLOUDFLARE_MODEL}#{POOLING}'
 VECTOR_SIZE = 768
-# The most texts sent in one request.
+# The most texts Cloudflare's input schema allows in one request.
 MAX_BATCH = 100
-TIMEOUT_MS = 60_000
+# What the model reads of each text. Anything after it is ignored without an error.
+MAX_TOKENS = 512
+# Cloudflare's price list, in the unit its free daily allowance is counted in.
+NEURONS_PER_MILLION_TOKENS = 6058
+# From the model card. Questions get it and passages get nothing.
+QUERY_PREFIX = 'Represent this sentence for searching relevant passages: '
+TIMEOUT_SECONDS = 60
+
+# https://developers.cloudflare.com/workers-ai/platform/errors/
+_DAILY_ALLOWANCE_USED = 3036
+_TEMPORARY = {3007, 3008, 3040}  # timed out, cancelled, out of capacity
+_NO_SUCH_ROUTE = {7000, 7003}  # Cloudflare's general API codes, given for a malformed account ID
 
 
 class Embedder(Protocol):
@@ -28,50 +48,79 @@ class Embedder(Protocol):
 
     model: str
 
+    def neurons(self, texts: list[str]) -> float:
+        """What embedding these passages or questions takes from the daily allowance, estimated high."""
+        ...
+
     def embed_query(self, text: str) -> list[float]: ...
 
     def embed_documents(self, texts: list[str], title: str = '') -> list[list[float]]: ...
 
 
-def query_text(question: str) -> str:
-    return f'task: search result | query: {question}'
+class CloudflareError(Exception):
+    """A refused request. Holds the status only: the response could repeat what was sent."""
+
+    def __init__(self, status_code: int):
+        super().__init__(f'Cloudflare answered with status {status_code}')
+        self.status_code = status_code
 
 
-def document_text(passage: str, title: str = '') -> str:
-    return f"title: {' '.join(title.split()) or 'none'} | text: {passage}"
+def _error(response) -> Exception:
+    try:
+        codes = {error.get('code') for error in response.json().get('errors') or []}
+    except (ValueError, AttributeError):
+        codes = set()
+    if _DAILY_ALLOWANCE_USED in codes:
+        return ServiceBlocked(SERVICE, 'the free daily allowance is used up', daily=True)
+    if codes & _TEMPORARY:
+        return CloudflareError(503)
+    if response.status_code == 404 or codes & _NO_SUCH_ROUTE:
+        return ServiceBlocked(SERVICE, 'the model or CLOUDFLARE_ACCOUNT_ID was not found')
+    if response.status_code == 410:
+        return ServiceBlocked(SERVICE, 'this embedding model has been retired')
+    return CloudflareError(response.status_code)
 
 
-class GeminiEmbedder:
-    """gemini-embedding-2 at 768 dimensions. The model normalises shortened vectors itself."""
+class CloudflareEmbedder:
+    model = EMBED_MODEL
 
-    def __init__(self, api_key: str, model: str = EMBED_MODEL):
-        from google import genai
-        from google.genai import types
+    def __init__(self, account_id: str, token: str, transport=None):
+        import httpx  # the hourly queue check runs without it
 
-        self.client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=TIMEOUT_MS))
-        self.model = model
-        self._types = types
-        self._config = types.EmbedContentConfig(output_dimensionality=VECTOR_SIZE)
+        self._client = httpx.Client(
+            base_url=f'https://api.cloudflare.com/client/v4/accounts/{quote(account_id, safe="")}/ai/run/',
+            headers={'Authorization': f'Bearer {token}'},
+            timeout=TIMEOUT_SECONDS,
+            transport=transport,
+        )
+
+    def neurons(self, texts: list[str]) -> float:
+        # Two tokens mark the start and end of every text.
+        tokens = sum(min(estimate_tokens(text) + 2, MAX_TOKENS) for text in texts)
+        return tokens * NEURONS_PER_MILLION_TOKENS / 1_000_000
 
     def _embed(self, texts: list[str]) -> list[list[float]]:
-        # One Content per text. A plain list of strings would come back as a single merged vector.
-        contents = [self._types.Content(parts=[self._types.Part(text=text)]) for text in texts]
-        response = self.client.models.embed_content(model=self.model, contents=contents, config=self._config)
-        vectors = [list(embedding.values) for embedding in response.embeddings or []]
+        response = self._client.post(CLOUDFLARE_MODEL, json={'text': texts, 'pooling': POOLING})
+        if response.status_code != 200:
+            raise _error(response)
+        result = response.json().get('result') or {}
+        if result.get('pooling', POOLING) != POOLING:
+            raise ServiceBlocked(SERVICE, f'it answered with {result["pooling"]} pooling, not {POOLING}')
+        vectors = result.get('data') or []
         if len(vectors) != len(texts):
             raise RuntimeError(f'Asked for {len(texts)} embeddings and got {len(vectors)}.')
         return vectors
 
     def embed_query(self, text: str) -> list[float]:
-        return self._embed([query_text(text)])[0]
+        return self._embed([QUERY_PREFIX + text])[0]
 
     def embed_documents(self, texts: list[str], title: str = '') -> list[list[float]]:
-        """One request for up to MAX_BATCH passages from the same book."""
+        """One request for up to MAX_BATCH passages. This model takes no title."""
         if not texts:
             return []
         if len(texts) > MAX_BATCH:
             raise ValueError(f'At most {MAX_BATCH} texts fit in one request.')
-        return self._embed([document_text(text, title) for text in texts])
+        return self._embed(texts)
 
 
 _embedder: Embedder | None = None
@@ -84,8 +133,11 @@ def set_embedder(embedder: Embedder | None) -> None:
 
 
 def get_embedder() -> Embedder:
-    """The shared embedder, constructing the Gemini client on first use."""
+    """The shared embedder, connecting to Cloudflare on first use."""
     global _embedder
     if _embedder is None:
-        _embedder = GeminiEmbedder(api_key=gemini_api_key())
+        account_id, token = cloudflare_account_id(), cloudflare_ai_token()
+        if not account_id or not token:
+            raise ServiceBlocked(SERVICE, 'CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_AI_TOKEN is not set')
+        _embedder = CloudflareEmbedder(account_id, token)
     return _embedder

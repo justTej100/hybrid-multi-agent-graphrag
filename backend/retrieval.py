@@ -81,9 +81,10 @@ async def search_chunks(query: str, document_ids: list[str], limit: int = 12) ->
     if not using_postgres():
         return await keyword_search(query, document_ids, limit)
     from ingestion.embeddings import get_embedder
+    from ingestion.pacing import EmbeddingBudget
 
     embedder = get_embedder()
-    vector = await asyncio.to_thread(embedder.embed_query, query)
+    vector = await EmbeddingBudget.for_questions().question(embedder, query)
     return await nearest_chunks(vector, embedder.model, document_ids, limit)
 
 

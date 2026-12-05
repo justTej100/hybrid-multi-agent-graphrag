@@ -62,6 +62,15 @@ def gemini_api_key() -> str:
     return os.environ.get('GEMINI_API_KEY', '').strip() or os.environ.get('GOOGLE_API_KEY', '').strip()
 
 
+def cloudflare_account_id() -> str:
+    return os.environ.get('CLOUDFLARE_ACCOUNT_ID', '').strip()
+
+
+def cloudflare_ai_token() -> str:
+    """A token that may only use Workers AI, for embeddings."""
+    return os.environ.get('CLOUDFLARE_AI_TOKEN', '').strip()
+
+
 def deepseek_api_key() -> str:
     return os.environ.get('DEEPSEEK_API_KEY', '').strip()
 
@@ -73,14 +82,13 @@ def _whole_number(name: str, default: int, minimum: int = 0) -> int:
         return default
 
 
-def embed_per_minute() -> int:
-    """Texts ingestion may embed per minute (INGEST_EMBED_PER_MINUTE, 0 for no limit)."""
-    return _whole_number('INGEST_EMBED_PER_MINUTE', 80)
+# What Cloudflare Workers AI gives away each day: https://developers.cloudflare.com/workers-ai/platform/pricing/
+FREE_NEURONS_PER_DAY = 10_000
 
 
-def embed_per_day() -> int:
-    """Texts ingestion may embed per day (INGEST_EMBED_PER_DAY, 0 for no limit). The rest is left for live questions."""
-    return _whole_number('INGEST_EMBED_PER_DAY', 900)
+def ingest_neurons_per_day() -> int:
+    """The part of the free allowance that books may use (INGEST_NEURONS_PER_DAY). The rest is for live questions."""
+    return min(FREE_NEURONS_PER_DAY, _whole_number('INGEST_NEURONS_PER_DAY', 9_000))
 
 
 def ingest_concurrency() -> int:

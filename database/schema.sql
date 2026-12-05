@@ -71,7 +71,8 @@ CREATE TABLE IF NOT EXISTS chunks (
 );
 
 -- One embedding per chunk, with the model that made it. Vectors from different
--- models cannot be compared, so every search asks for one model by name.
+-- models cannot be compared, so every search asks for one model by name. The
+-- name includes the pooling: bge vectors made with cls and mean do not mix.
 --
 -- Databases created before December 2026 also have a vector_chunks table with
 -- 3072-dimension vectors from gemini-embedding-001. Nothing reads it now and
@@ -105,6 +106,13 @@ CREATE TABLE IF NOT EXISTS chat_usage (
     day_count INTEGER NOT NULL DEFAULT 0
 );
 
+-- Embedding used per UTC day, in Cloudflare neurons. The API and the ingestion
+-- runs add to the same row, so together they stay inside the free allowance.
+CREATE TABLE IF NOT EXISTS embedding_usage (
+    day DATE PRIMARY KEY,
+    neurons DOUBLE PRECISION NOT NULL DEFAULT 0
+);
+
 CREATE INDEX IF NOT EXISTS chunks_document_idx
 ON chunks(document_id);
 
@@ -113,9 +121,6 @@ ON chunks(document_id, page_number);
 
 CREATE INDEX IF NOT EXISTS chunk_embeddings_document_idx
 ON chunk_embeddings(document_id);
-
-CREATE INDEX IF NOT EXISTS chunk_embeddings_created_idx
-ON chunk_embeddings(created_at);
 
 CREATE INDEX IF NOT EXISTS chunk_embeddings_embedding_idx
 ON chunk_embeddings
@@ -211,6 +216,7 @@ ALTER TABLE chunks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chunk_embeddings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE flashcard_subscriptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chat_usage ENABLE ROW LEVEL SECURITY;
+ALTER TABLE embedding_usage ENABLE ROW LEVEL SECURITY;
 ALTER TABLE study_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE study_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE kg_entities ENABLE ROW LEVEL SECURITY;

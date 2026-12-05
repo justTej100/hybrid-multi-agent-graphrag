@@ -2,9 +2,13 @@ from __future__ import annotations
 
 """Run the study graph and shape its final state into the API response."""
 
+import logging
 from dataclasses import dataclass
 
 from agents.LangGraphPipeline import build_pipeline
+from ingestion.errors import ServiceBlocked
+
+logger = logging.getLogger(__name__)
 
 _llm_override = None
 
@@ -129,6 +133,10 @@ async def run_study(
         final = await graph.ainvoke(initial)
     except LLMError:
         raise
+    except ServiceBlocked as exc:  # the question could not be embedded
+        logger.warning('Book search is paused. %s', exc)
+        when = 'It is back after 00:00 UTC.' if exc.daily else 'Try again later.'
+        raise LLMError(f'Searching the books is not possible right now. {when}', 503) from exc
     except Exception as exc:
         raise LLMError(str(exc) or 'The study model failed.', _status_from_error(exc)) from exc
 

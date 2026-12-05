@@ -3,7 +3,7 @@ from __future__ import annotations
 """Works through the page queue: embed every page, then read each one for the concept graph.
 
 Embedding goes first so a book can be searched early. It is held back by
-Gemini's quota, not by this machine, so the graph is built alongside it, several
+a daily allowance, not by this machine, so the graph is built alongside it, several
 pages at a time (INGEST_CONCURRENCY), for whichever pages are already embedded.
 
 Everything is saved page by page (data/pages.py), so the worker may stop
@@ -39,7 +39,7 @@ from data.pages import (
 )
 from data.uploads import forget_upload, stale_uploads
 from ingestion.chunking import chunk_pages
-from ingestion.embeddings import MAX_BATCH, get_embedder
+from ingestion.embeddings import MAX_BATCH, SERVICE, get_embedder
 from ingestion.errors import ServiceBlocked, as_blocked, describe, is_outage
 from ingestion.furniture import strip_page_furniture
 from ingestion.pacing import EmbeddingBudget
@@ -95,7 +95,10 @@ class _Service:
         self.blocked = reason
         await self.give_back([claim for claim, _ in self._suspects])
         self._suspects = []
-        then = 'It carries on by itself within the hour.' if ingest_runner() == 'github' else 'Press Resume to carry on.'
+        if ingest_runner() == 'github':
+            then = 'It carries on by itself ' + ('after 00:00 UTC.' if reason.daily else 'within the hour.')
+        else:
+            then = f'Press Resume{" after 00:00 UTC" if reason.daily else ""} to carry on.'
         await set_note(f'Paused. {reason}. {then}', self.stage)
         logger.info('Pausing the %s step. %s', self.stage, reason)
 
@@ -132,9 +135,9 @@ class Worker:
         self._clock = clock
         self._deadline = clock() + seconds
         self._concurrency = concurrency or ingest_concurrency()
-        self._budget = budget or EmbeddingBudget()
+        self._budget = budget or EmbeddingBudget.for_books()
         self._held: dict[Claim, str] = {}
-        self._embedding = _Service('Gemini', 'embed', self._held, retry_seconds)
+        self._embedding = _Service(SERVICE, 'embed', self._held, retry_seconds)
         self._graph = _Service('DeepSeek', 'graph', self._held, retry_seconds)
         self._embed_done = asyncio.Event()
         self._books: OrderedDict[str, Book | None] = OrderedDict()
@@ -248,8 +251,8 @@ class Worker:
             if using_postgres():  # without a database there is nowhere to keep vectors
                 try:
                     embedder = get_embedder()
-                except Exception:
-                    await self._embedding.block(ServiceBlocked('Gemini', 'GEMINI_API_KEY is not set'))
+                except ServiceBlocked as reason:
+                    await self._embedding.block(reason)
             while not self._out_of_time() and not self._embedding.blocked:
                 claims = await self._claim('embed', EMBED_PAGES)
                 if claims:
@@ -262,7 +265,6 @@ class Worker:
             self._embed_done.set()
 
     async def _embed(self, embedder, claims: list[Claim]) -> None:
-        batch_size = min(MAX_BATCH, self._budget.per_minute or MAX_BATCH)
         batches: list[tuple[str, list[EmbeddedPage]]] = []
         size = 0
         for claim, book in await self._texts(self._embedding, claims):
@@ -274,7 +276,7 @@ class Worker:
             chunks = chunk_pages([page])
             # One request covers many pages, but whole pages of one book, so each is saved complete.
             same_book = batches and batches[-1][1][-1].claim.document_id == claim.document_id
-            if not same_book or size + len(chunks) > batch_size:
+            if not same_book or size + len(chunks) > MAX_BATCH:
                 batches.append((book.title, []))
                 size = 0
             batches[-1][1].append(EmbeddedPage(claim, chunks))
@@ -285,9 +287,9 @@ class Worker:
                 await self._embedding.give_back([page.claim for page in pages])
                 continue
             try:
-                await self._add_vectors(embedder, title, pages, batch_size)
+                await self._add_vectors(embedder, title, pages)
             except Exception as exc:
-                if as_blocked('Gemini', exc) or len(pages) == 1:
+                if as_blocked(SERVICE, exc) or len(pages) == 1:
                     await self._embedding.failed(pages[0].claim, exc)
                     await self._embedding.give_back([page.claim for page in pages[1:]])
                     continue
@@ -297,7 +299,7 @@ class Worker:
                         await self._embedding.give_back([page.claim])
                         continue
                     try:
-                        await self._add_vectors(embedder, title, [page], batch_size)
+                        await self._add_vectors(embedder, title, [page])
                     except Exception as page_exc:
                         await self._embedding.failed(page.claim, page_exc)
                     else:
@@ -305,15 +307,13 @@ class Worker:
             else:
                 await self._save_embedded(embedder, pages)
 
-    async def _add_vectors(self, embedder, title: str, pages: list[EmbeddedPage], batch_size: int) -> None:
+    async def _add_vectors(self, embedder, title: str, pages: list[EmbeddedPage]) -> None:
         texts = [chunk['content'] for page in pages for chunk in page.chunks]
         if embedder is None or not texts:
             return
         vectors: list[list[float]] = []
-        for start in range(0, len(texts), batch_size):
-            part = texts[start : start + batch_size]
-            await self._budget.take(len(part))
-            vectors += await asyncio.to_thread(embedder.embed_documents, part, title)
+        for start in range(0, len(texts), MAX_BATCH):
+            vectors += await self._budget.documents(embedder, texts[start : start + MAX_BATCH], title)
         await self._embedding.judge_suspects()
         for page in pages:
             page.vectors, vectors = vectors[: len(page.chunks)], vectors[len(page.chunks) :]

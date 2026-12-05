@@ -8,10 +8,6 @@ from ingestion.errors import ServiceBlocked
 from ingestion.pacing import EmbeddingBudget
 
 
-async def _none_today() -> int:
-    return 0
-
-
 class _Table:
     """Stands in for the chunk table: which chunks have a vector from the current model."""
 
@@ -40,46 +36,25 @@ def table(monkeypatch: pytest.MonkeyPatch) -> _Table:
     return table
 
 
-async def test_it_stops_at_a_limit_and_the_next_run_finishes_the_rest(table: _Table) -> None:
+async def test_it_stops_at_a_limit_and_the_next_run_finishes_the_rest(table: _Table, monkeypatch) -> None:
     class Limited(HashEmbedder):
         calls = 0
 
         def embed_documents(self, texts, title=''):
             Limited.calls += 1
             if Limited.calls == 2:
-                raise ServiceBlocked('Gemini', 'limit')
+                raise ServiceBlocked('Cloudflare', 'limit')
             return super().embed_documents(texts, title)
 
-    budget = EmbeddingBudget(per_minute=0, per_day=0, used_today=_none_today)
-    budget.per_minute = 10  # sets the batch size
-    budget._sleep = lambda seconds: _none_today()
-    budget._clock = iter(range(0, 10_000, 100)).__next__
-    assert await module.reembed(Limited(), budget, 60) is False
+    monkeypatch.setattr(module, 'MAX_BATCH', 10)
+    assert await module.reembed(Limited(), EmbeddingBudget.for_books(), 60) is False
     assert len(table.done) == 10
-    assert await module.reembed(Limited(), budget, 60) is True
+    assert await module.reembed(Limited(), EmbeddingBudget.for_books(), 60) is True
     assert len(table.done) == 25
 
 
-async def test_the_minute_limit_waits_and_the_daily_limit_stops() -> None:
-    now = [0.0]
-    waits: list[float] = []
-
-    async def sleep(seconds: float) -> None:
-        waits.append(seconds)
-        now[0] += seconds
-
-    used = [0]
-
-    async def today() -> int:
-        return used[0]
-
-    budget = EmbeddingBudget(per_minute=10, per_day=100, used_today=today, clock=lambda: now[0], sleep=sleep)
-    await budget.take(6)
-    now[0] = 5
-    await budget.take(4)
-    assert waits == []
-    await budget.take(5)
-    assert waits == [55]  # until the first 6 are a minute old
-    used[0] = 98
-    with pytest.raises(ServiceBlocked, match='INGEST_EMBED_PER_DAY'):
-        await budget.take(3)
+async def test_chunks_the_model_would_cut_off_are_reported(table: _Table, caplog) -> None:
+    table.rows[3]['content'] = '{};' * 400
+    with caplog.at_level('INFO'):
+        assert await module.reembed(HashEmbedder(), EmbeddingBudget.for_books(), 60) is True
+    assert '1 may be longer than the model reads' in caplog.text

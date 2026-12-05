@@ -43,11 +43,16 @@ async def _pending() -> int:
 async def _reembed(minutes: float, drop_old: bool) -> int:
     from data.chunks import drop_old_vectors
     from ingestion.embeddings import get_embedder
+    from ingestion.errors import ServiceBlocked
     from ingestion.pacing import EmbeddingBudget
     from ingestion.reembed import reembed
 
-    embedder = get_embedder()
-    finished = await reembed(embedder, EmbeddingBudget(), minutes * 60)
+    try:
+        embedder = get_embedder()
+    except ServiceBlocked as reason:
+        logger.error('%s', reason)
+        return 1
+    finished = await reembed(embedder, EmbeddingBudget.for_books(), minutes * 60)
     if drop_old:
         dropped = finished and await drop_old_vectors(embedder.model)
         logger.info('Old vectors deleted' if dropped else 'Old vectors kept: some chunks still need new ones')

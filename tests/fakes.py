@@ -160,10 +160,13 @@ class FakeChatModel(Runnable):
 
 
 class HashEmbedder:
-    """Bag-of-tokens embedding so pgvector retrieval works without Gemini."""
+    """Bag-of-tokens embedding so pgvector retrieval works without Cloudflare."""
 
     dim = 768
     model = 'hash-embedder'
+
+    def neurons(self, texts: list[str]) -> float:
+        return 0.0
 
     def embed_query(self, text: str) -> list[float]:
         vector = [0.0] * self.dim

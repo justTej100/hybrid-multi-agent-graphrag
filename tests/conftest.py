@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 os.environ['ARGUS_SKIP_DOTENV'] = '1'
 os.environ['DATABASE_URL'] = ''
 os.environ['DEEPSEEK_API_KEY'] = ''
+os.environ['CLOUDFLARE_ACCOUNT_ID'] = os.environ['CLOUDFLARE_AI_TOKEN'] = ''
 os.environ['GEMINI_API_KEY'] = os.environ['GOOGLE_API_KEY'] = ''
 os.environ.setdefault('SECRET_KEY', 'test-secret-key')
 os.environ.setdefault('ADMIN_EMAIL', 'admin@test.com')

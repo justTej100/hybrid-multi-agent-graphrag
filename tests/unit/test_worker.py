@@ -1,4 +1,4 @@
-"""The ingestion worker against the in-memory queue, with stand-ins for Gemini, DeepSeek and storage."""
+"""The ingestion worker against the in-memory queue, with stand-ins for Cloudflare, DeepSeek and storage."""
 
 from __future__ import annotations
 
@@ -17,7 +17,6 @@ from data.uploads import confirm_upload, create_upload
 from fakes import FakeGraphExtractor, HashEmbedder, make_pdf, word
 from ingestion import worker as module
 from ingestion.embeddings import set_embedder
-from ingestion.pacing import EmbeddingBudget
 from ingestion.worker import Worker
 from knowledge_graph.adapter import KnowledgeGraphAdapter
 from knowledge_graph.service import set_kg_adapter
@@ -102,10 +101,6 @@ async def _queue(monkeypatch: pytest.MonkeyPatch, count: int, skipped=(), book: 
 
 
 def _worker(**options) -> Worker:
-    async def none_today() -> int:
-        return 0
-
-    options.setdefault('budget', EmbeddingBudget(per_minute=0, per_day=0, used_today=none_today))
     return Worker(options.pop('seconds', 60), retry_seconds=0, **options)
 
 
@@ -349,3 +344,21 @@ async def test_a_page_skipped_while_it_is_read_is_not_brought_back(embedder, ext
     await pages.set_skipped(BOOK, [1])
     assert await pages.save_embedded([pages.EmbeddedPage(claim, [{'chunk_id': 'x', 'page_number': 1, 'content': 'x'}])], None) == 0
     assert memory.chunks == []
+
+
+async def test_the_daily_allowance_pauses_the_book_and_the_next_day_finishes_it(embedder, extractor, monkeypatch) -> None:
+    await _queue(monkeypatch, 40)
+    embedder.neurons = lambda texts: 100.0 * len(texts)
+    monkeypatch.setenv('INGEST_NEURONS_PER_DAY', '3500')  # room for the first 32 pages
+    monkeypatch.setenv('INGEST_RUNNER', 'github')
+    await _worker().run()
+    state = await _progress()
+    assert (state['embedded'], state['embed_left'], state['failed']) == (32, 8, 0)
+    assert 'after 00:00 UTC' in (await get_document(BOOK))['ingest_note']
+    assert len(embedder.requests) == 1  # stopped before calling
+
+    memory.neurons.clear()  # a new day
+    await _worker().run()
+    assert (await _progress())['embedded'] == 40
+    assert set(_numbers(embedder.seen).values()) == {1}
+    assert (await get_document(BOOK))['ingest_note'] is None
