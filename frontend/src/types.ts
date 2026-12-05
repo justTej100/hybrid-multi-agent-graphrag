@@ -77,7 +77,8 @@ export type StudyMode = 'chat' | 'quiz' | 'flashcards' | 'summary' | 'tutor';
 
 export type RetrievalMode = 'auto' | 'vector' | 'graph' | 'hybrid';
 
-export type Provider = 'default' | 'gemini' | 'deepseek';
+/** 'default', or a provider the server listed in /me. */
+export type Provider = string;
 
 export type MeResponse = {
   email: string;

@@ -3,7 +3,7 @@
  * textbooks, a small concept graph, and canned tutor, quiz and flashcard
  * answers. None of it comes from a real book.
  */
-import type { AdminStats, ConceptDetail, GraphEdge, GraphNode, StudySession } from '../api';
+import type { AdminModels, AdminStats, ConceptDetail, GraphEdge, GraphNode, StudySession } from '../api';
 import type { Document, FlashcardOffer, Ingestion, MeResponse, Source } from '../types';
 
 /** A finished book's progress, with changes for the ones that are not. */
@@ -349,5 +349,19 @@ export const ADMIN_STATS: AdminStats = {
     { id: 'book-plants', title: 'Plant Physiology Notes', status: 'ready', total_pages: 168, storage_path: 'documents/book-plants/book.pdf', chunk_count: 564 },
     { id: 'book-genetics', title: 'Genetics Lecture Pack', status: 'ready', total_pages: 96, storage_path: 'documents/book-genetics/book.pdf', chunk_count: 270 },
     { id: 'book-ecology', title: 'Field Ecology Handbook', status: 'processing', total_pages: 512, storage_path: 'documents/book-ecology/book.pdf', chunk_count: 618 },
+  ],
+};
+
+const GEMINI = 'gemini: gemini-3.5-flash-lite';
+const DEEPSEEK = 'deepseek: deepseek-flash';
+
+export const ADMIN_MODELS: AdminModels = {
+  providers: [
+    { name: 'gemini', model: 'gemini-3.5-flash-lite', key_set: true, keys: 1, free: [true] },
+    { name: 'deepseek', model: 'deepseek-flash', key_set: true, keys: 1, free: [false] },
+  ],
+  agents: [
+    ...['refiner', 'query', 'response', 'eval', 'tutor'].map((agent) => ({ agent, admin: [DEEPSEEK], guests: [GEMINI] })),
+    { agent: 'graph', admin: [DEEPSEEK], guests: [] },
   ],
 };

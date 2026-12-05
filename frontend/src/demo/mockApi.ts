@@ -6,6 +6,7 @@
 import type { ChatMessage, Document, StudyMode } from '../types';
 import {
   ADMIN_ME,
+  ADMIN_MODELS,
   ADMIN_STATS,
   BOOKS,
   FLASHCARDS,
@@ -211,6 +212,7 @@ async function route(method: string, path: string, params: URLSearchParams, init
   }
   if (path === '/admin/config') return json({ supabaseTableUrl: null, storageUrl: null });
   if (path === '/admin/stats') return json(ADMIN_STATS);
+  if (path === '/admin/models') return json(ADMIN_MODELS);
   if ((match = path.match(/^\/admin\/documents\/([^/]+)\/chunks$/))) {
     const id = match[1];
     return json({

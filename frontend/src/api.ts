@@ -330,6 +330,16 @@ export type AdminStats = {
   embedding: { model: string | null; missing: number; old_vectors: boolean };
 };
 
+/** Which model each agent uses. The server never sends keys, only whether they are set. */
+export type AdminModels = {
+  providers: { name: string; model: string; key_set: boolean; keys: number; free: boolean[] }[];
+  agents: { agent: string; admin: string[]; guests: string[] }[];
+};
+
+export function getAdminModels(): Promise<AdminModels> {
+  return request('/admin/models');
+}
+
 export type AdminConfig = {
   supabaseTableUrl: string | null;
   storageUrl: string | null;
