@@ -14,7 +14,7 @@ from data.sessions import (
     get_study_session,
     list_study_sessions,
 )
-from llm_policy import ProviderNotAllowed, choose_provider
+from llm_policy import ProviderNotAllowed, choose_provider, default_provider
 from mail.gmail import EmailNotConfiguredError, send_flashcards_email
 
 router = APIRouter(tags=['Study'])
@@ -46,14 +46,18 @@ async def chat(request: Request, body: ChatRequest) -> StudyResponse:
             mode=body.mode,
             retrieval_mode=body.retrieval_mode,
             provider=provider,
+            is_admin=admin,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except LLMError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+        detail = f'{exc} {exc.detail}'.strip() if admin else str(exc)
+        raise HTTPException(status_code=exc.status_code, detail=detail) from exc
 
     meta = dict(result.meta)
-    if is_admin_email(email):
+    if admin:
+        meta['provider'] = provider or default_provider(admin)
+        meta['models'] = result.models
         session_id = await _save_admin_session(email, body, query, scope, result)
         meta['session_id'] = session_id
 

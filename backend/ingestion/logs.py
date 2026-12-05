@@ -2,7 +2,7 @@ from __future__ import annotations
 
 """Logging for the command line. On GitHub Actions these logs are public.
 
-Only this package's own messages are printed, without tracebacks. Libraries
+Only this package's own messages (and those about models failing) are printed, without tracebacks. Libraries
 such as httpx log full addresses, and tracebacks quote exception messages, so
 both are dropped rather than cleaned.
 """
@@ -23,7 +23,7 @@ class _Plain(logging.Formatter):
 def public_logging(stream=None) -> None:
     handler = logging.StreamHandler(stream or sys.stdout)
     handler.setFormatter(_Plain())
-    handler.addFilter(lambda record: record.name.split('.')[0] == 'ingestion')
+    handler.addFilter(lambda record: record.name.split('.')[0] in ('ingestion', 'llm_fallback'))
     root = logging.getLogger()
     root.handlers[:] = [handler]
     root.setLevel(logging.INFO)

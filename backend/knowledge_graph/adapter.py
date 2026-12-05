@@ -41,7 +41,7 @@ class KnowledgeGraphAdapter:
                  'listed': how many of the entities the model named itself}.
         """
         if self.extractor is None:
-            raise RuntimeError('Graph extraction needs DEEPSEEK_API_KEY.')
+            raise RuntimeError('Graph extraction needs DEEPSEEK_API_KEY or GRAPH_LLM.')
         graph = self.extractor.extract(text, title) or {}
         entities = self.resolver.resolve_entities(graph.get('entities') or [])
         listed = len(entities)

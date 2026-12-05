@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 import config  # loads the repo-root .env
+import llm_providers
 from api.routers import admin, auth, chat, documents, flashcards, graph
 from data.connection import init_schema, shutdown
 from ingestion.runner import resume_unfinished, stop_local_worker
@@ -22,6 +23,7 @@ FRONTEND_DIST = Path(__file__).resolve().parents[2] / 'frontend' / 'dist'
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    llm_providers.check()  # a wrong model setting stops the start, with the variable named
     await init_schema()
     await resume_unfinished()
     yield

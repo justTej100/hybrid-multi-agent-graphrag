@@ -14,6 +14,10 @@ os.environ['DATABASE_URL'] = ''
 os.environ['DEEPSEEK_API_KEY'] = ''
 os.environ['CLOUDFLARE_ACCOUNT_ID'] = os.environ['CLOUDFLARE_AI_TOKEN'] = ''
 os.environ['GEMINI_API_KEY'] = os.environ['GOOGLE_API_KEY'] = ''
+for _name in list(os.environ):
+    # Model settings of whoever runs the tests must not change the results.
+    if _name.startswith('LLM_') or _name.endswith(('_LLM', '_API_KEY_FREE')) or '_API_KEY_' in _name:
+        del os.environ[_name]
 os.environ.setdefault('SECRET_KEY', 'test-secret-key')
 os.environ.setdefault('ADMIN_EMAIL', 'admin@test.com')
 

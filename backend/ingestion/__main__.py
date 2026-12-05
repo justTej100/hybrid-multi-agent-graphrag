@@ -26,8 +26,14 @@ DEFAULT_MINUTES = 300
 
 
 async def _run(minutes: float) -> int:
+    import llm_providers
     from ingestion.worker import Worker
 
+    try:
+        llm_providers.check()
+    except llm_providers.ConfigError as reason:
+        logger.error('%s', reason)
+        return 1
     await Worker(minutes * 60).run()
     return 0
 

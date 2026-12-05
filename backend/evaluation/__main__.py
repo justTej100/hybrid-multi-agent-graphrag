@@ -68,7 +68,7 @@ def build_parser() -> argparse.ArgumentParser:
     gen.add_argument('--single', type=int, default=0)
     gen.add_argument('--cross-chapter', type=int, default=0)
     gen.add_argument('--cross-book', type=int, default=0)
-    gen.add_argument('--provider', default=None, help='gemini or deepseek (default: LLM_PROVIDER or gemini)')
+    gen.add_argument('--provider', default=None, help='gemini, deepseek or one you added (default: LLM_PROVIDER or gemini)')
     gen.add_argument('--seed', type=int, default=0)
 
     rev = sub.add_parser('review', help='approve, edit or delete drafted questions')

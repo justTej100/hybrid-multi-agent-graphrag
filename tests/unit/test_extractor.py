@@ -7,18 +7,20 @@ import pytest
 
 from ingestion.extractor import SYSTEM_PROMPT, GraphExtractor, UnusableAnswer
 from knowledge_graph.relationships import RELATIONSHIPS
+from llm_policy import graph_models
 
 
 def _extractor(monkeypatch: pytest.MonkeyPatch, answer: str) -> tuple[GraphExtractor, list[dict]]:
+    monkeypatch.setenv('DEEPSEEK_API_KEY', 'test-key')
     calls: list[dict] = []
 
     def create(**kwargs):
         calls.append(kwargs)
         return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=answer))])
 
-    extractor = GraphExtractor(api_key='test-key')
+    extractor = GraphExtractor(graph_models())
     client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
-    monkeypatch.setattr(extractor, 'client', client)
+    monkeypatch.setattr(extractor, '_client', lambda choice, more: client)
     return extractor, calls
 
 

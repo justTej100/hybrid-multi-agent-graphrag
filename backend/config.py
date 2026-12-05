@@ -127,18 +127,3 @@ def cors_origins() -> list[str]:
     """
     raw = os.environ.get('CORS_ALLOWED_ORIGINS', '')
     return [origin for origin in (part.strip().rstrip('/') for part in raw.split(',')) if origin and origin != '*']
-
-
-def get_chat_model(*, temperature: float = 0.4, json_mode: bool = False):
-    """Gemini chat model for tutor answers. Override the model with GEMINI_MODEL."""
-    # Imported here because it is slow to load and the ingestion queue check does not need it.
-    from langchain_google_genai import ChatGoogleGenerativeAI
-
-    kwargs: dict = {
-        'model': chat_model(),
-        'google_api_key': gemini_api_key(),
-        'temperature': temperature,
-    }
-    if json_mode:
-        kwargs['response_mime_type'] = 'application/json'
-    return ChatGoogleGenerativeAI(**kwargs)

@@ -44,8 +44,8 @@ def test_a_guest_cannot_pick_deepseek_but_the_admin_can(monkeypatch) -> None:
     with pytest.raises(ProviderNotAllowed):
         choose_provider(False, 'deepseek')
     assert choose_provider(True, 'deepseek') == 'deepseek'
-    assert choose_provider(False, None) == 'gemini'
-    assert choose_provider(False, 'default') == 'gemini'
+    assert choose_provider(False, None) is None and choose_provider(False, 'default') is None  # nothing picked
+    assert default_provider(False) == 'gemini'
 
 
 def test_ollama_is_no_longer_a_choice() -> None:

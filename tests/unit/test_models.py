@@ -23,10 +23,12 @@ def test_defaults_are_current_and_can_be_overridden(monkeypatch: pytest.MonkeyPa
 
 def test_answers_from_deepseek_use_the_shared_model_without_thinking(monkeypatch: pytest.MonkeyPatch) -> None:
     from agents.LangGraphPipeline import get_llm
+    from agents.models import open_client
 
     monkeypatch.setenv('DEEPSEEK_API_KEY', 'test-key')
     monkeypatch.delenv('DEEPSEEK_MODEL', raising=False)
-    llm = get_llm('deepseek')
+    (choice,) = get_llm('deepseek').choices
+    llm = open_client(choice)
     assert llm.model_name == 'deepseek-flash'
     assert llm.extra_body == {'thinking': {'type': 'disabled'}}
 
@@ -35,7 +37,9 @@ def test_graph_extraction_uses_the_shared_model_without_thinking(monkeypatch: py
     from types import SimpleNamespace
 
     from ingestion.extractor import GraphExtractor
+    from llm_policy import graph_models
 
+    monkeypatch.setenv('DEEPSEEK_API_KEY', 'test-key')
     monkeypatch.delenv('DEEPSEEK_MODEL', raising=False)
     seen: dict = {}
 
@@ -44,8 +48,8 @@ def test_graph_extraction_uses_the_shared_model_without_thinking(monkeypatch: py
         message = SimpleNamespace(content='{"entities": [], "relationships": []}')
         return SimpleNamespace(choices=[SimpleNamespace(message=message, finish_reason='stop')])
 
-    extractor = GraphExtractor(api_key='test-key')
-    extractor.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    extractor = GraphExtractor(graph_models())
+    extractor._client = lambda choice, more: SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
     extractor.extract('text')
     assert seen['model'] == 'deepseek-flash'
     assert seen['extra_body'] == {'thinking': {'type': 'disabled'}}

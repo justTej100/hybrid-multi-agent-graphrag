@@ -138,7 +138,7 @@ class Worker:
         self._budget = budget or EmbeddingBudget.for_books()
         self._held: dict[Claim, str] = {}
         self._embedding = _Service(SERVICE, 'embed', self._held, retry_seconds)
-        self._graph = _Service('DeepSeek', 'graph', self._held, retry_seconds)
+        self._graph = _Service('The graph model', 'graph', self._held, retry_seconds)
         self._embed_done = asyncio.Event()
         self._books: OrderedDict[str, Book | None] = OrderedDict()
         self._opening = asyncio.Lock()
@@ -330,7 +330,7 @@ class Worker:
         if kg is None or not kg.can_extract:
             await self._embed_done.wait()
             if count := await mark_graph_not_built():
-                logger.info('No concept graph for %d pages: DEEPSEEK_API_KEY is not set', count)
+                logger.info('No concept graph for %d pages: no model is set up to read pages', count)
             return
         running: set[asyncio.Task] = set()
         try:

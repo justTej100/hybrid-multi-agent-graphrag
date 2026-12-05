@@ -534,7 +534,7 @@ def test_ollama_is_not_an_accepted_model(authenticated_client: TestClient) -> No
     response = authenticated_client.post(
         '/chat', json={'messages': [{'role': 'user', 'content': 'hi'}], 'provider': 'ollama'}
     )
-    assert response.status_code == 422
+    assert response.status_code == 403
 
 
 def test_me_lists_the_models_the_person_may_use(guest_client: TestClient, monkeypatch) -> None:

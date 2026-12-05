@@ -8,6 +8,7 @@ from api.routers.auth import require_admin
 from data.chunks import count_vectors, embedding_status, list_chunks
 from data.documents import get_document, list_documents
 from ingestion.embeddings import EMBED_MODEL
+from llm_policy import overview
 from storage import supabase_dashboard_urls
 
 router = APIRouter(prefix='/admin', tags=['Admin'], dependencies=[Depends(require_admin)])
@@ -20,6 +21,12 @@ async def admin_config() -> dict:
         'supabaseTableUrl': urls.get('tableEditorUrl'),
         'storageUrl': urls.get('storageUrl'),
     }
+
+
+@router.get('/models')
+async def admin_models() -> dict:
+    """Which model each agent uses, and whether each provider has a key. Never the keys."""
+    return overview()
 
 
 @router.get('/stats')

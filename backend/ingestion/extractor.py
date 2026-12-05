@@ -1,14 +1,18 @@
 from __future__ import annotations
 
-"""Asks DeepSeek for the concepts on a page and how they relate."""
+"""Asks a model (DeepSeek unless GRAPH_LLM says otherwise) for the concepts on a page and how they relate."""
 
 import json
 import re
+from threading import Lock
 
 from openai import OpenAI
 
-from config import DEEPSEEK_BASE_URL, DEEPSEEK_EXTRA_BODY, deepseek_model
+from config import DEEPSEEK_EXTRA_BODY
+from ingestion.errors import as_blocked
 from knowledge_graph.relationships import RELATIONSHIPS
+from llm_fallback import in_order, move_on
+from llm_providers import Choice
 
 TIMEOUT_SECONDS = 120
 # The client waits and tries again by itself on 429 and 5xx, longer each time.
@@ -85,25 +89,52 @@ def page_message(text: str, title: str = '') -> str:
 
 
 class GraphExtractor:
-    def __init__(self, api_key: str, model: str | None = None):
-        self.client = OpenAI(
-            api_key=api_key, base_url=DEEPSEEK_BASE_URL, timeout=TIMEOUT_SECONDS, max_retries=RETRIES
-        )
-        self.model = model or deepseek_model()
+    def __init__(self, choices: list[Choice]):
+        self.choices = choices
+        self._clients: dict[tuple[Choice, bool], OpenAI] = {}
+        self._lock = Lock()
+
+    def _client(self, choice: Choice, more: bool) -> OpenAI:
+        with self._lock:  # pages are read in several threads
+            if (choice, more) not in self._clients:
+                self._clients[choice, more] = OpenAI(
+                    api_key=choice.key.value,
+                    base_url=choice.provider.base_url,
+                    timeout=TIMEOUT_SECONDS,
+                    max_retries=0 if more else RETRIES,
+                )
+            return self._clients[choice, more]
 
     def extract(self, text: str, title: str = '') -> dict:
-        response = self.client.chat.completions.create(
-            model=self.model,
+        order = in_order(self.choices)
+        for position, choice in enumerate(order, start=1):
+            more = position < len(order)
+            try:
+                content = self._ask(choice, more, text, title)
+            except Exception as exc:
+                if move_on('graph', choice, exc, more):
+                    continue
+                # Named after the provider that failed last, so the Admin page says who to look at.
+                raise as_blocked(choice.provider.name, exc) or exc
+            if _load(content) is None:
+                # Not the same as a page with no concepts, so say so and let the page be tried again.
+                raise UnusableAnswer('The model did not return a JSON object.')
+            return parse_graph_json(content)
+        raise RuntimeError('No model to read pages with.')
+
+    def _ask(self, choice: Choice, more: bool, text: str, title: str) -> str | None:
+        options: dict = {}
+        if choice.provider.json_mode:
+            options['response_format'] = {'type': 'json_object'}
+        if choice.provider.thinking_off:
+            options['extra_body'] = DEEPSEEK_EXTRA_BODY
+        response = self._client(choice, more).chat.completions.create(
+            model=choice.model,
             messages=[
                 {'role': 'system', 'content': SYSTEM_PROMPT},
                 {'role': 'user', 'content': page_message(text, title)},
             ],
             temperature=0,
-            response_format={'type': 'json_object'},
-            extra_body=DEEPSEEK_EXTRA_BODY,
+            **options,
         )
-        content = response.choices[0].message.content
-        if _load(content) is None:
-            # Not the same as a page with no concepts, so say so and let the page be tried again.
-            raise UnusableAnswer('The model did not return a JSON object.')
-        return parse_graph_json(content)
+        return response.choices[0].message.content

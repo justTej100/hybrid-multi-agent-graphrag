@@ -10,11 +10,11 @@ Wires the four agents into a LangGraph state machine:
 Run the compiled graph with `.ainvoke()`. Pass `llm=` and `retriever=` to
 `build_pipeline` when tests need to stand in for Gemini and pgvector.
 
-Env vars:
-    LLM_PROVIDER=gemini      GEMINI_API_KEY=...   GEMINI_MODEL=...     (default in config.py)
-    LLM_PROVIDER=deepseek    DEEPSEEK_API_KEY=... DEEPSEEK_MODEL=...   (default in config.py)
+Which model each agent talks to: `llm_providers.py` (settings) and `llm_policy.py`
+(who may use what).
 """
 
+import os
 from typing import Literal, Optional
 
 from langgraph.graph import END, StateGraph
@@ -24,35 +24,21 @@ from agents.EvalAgent import make_eval_node, route_after_eval
 from agents.QueryAgent import Retriever, make_query_node
 from agents.RefinerAgent import make_refiner_node
 from agents.ResponseAgent import make_response_node
+from agents.models import AgentModel
+from llm_policy import models_for
+from llm_providers import providers, with_keys
 
 DEFAULT_PROVIDER = 'gemini'
 StudyMode = Literal['chat', 'quiz', 'flashcards', 'summary', 'tutor']
 
 
 def get_llm(provider: Optional[str] = None):
-    import os
-
-    provider = (provider or os.getenv('LLM_PROVIDER') or DEFAULT_PROVIDER).lower()
-
-    if provider == 'gemini':
-        from config import get_chat_model
-
-        return get_chat_model(temperature=0)
-
-    if provider == 'deepseek':
-        from langchain_openai import ChatOpenAI
-
-        from config import DEEPSEEK_BASE_URL, DEEPSEEK_EXTRA_BODY, deepseek_api_key, deepseek_model
-
-        return ChatOpenAI(
-            model=deepseek_model(),
-            temperature=0,
-            api_key=deepseek_api_key(),
-            base_url=DEEPSEEK_BASE_URL,
-            extra_body=DEEPSEEK_EXTRA_BODY,
-        )
-
-    raise ValueError(f"Unknown LLM_PROVIDER: {provider!r} (use 'gemini' or 'deepseek')")
+    """One model for command line tools, such as drafting benchmark questions."""
+    name = (provider or os.getenv('LLM_PROVIDER') or DEFAULT_PROVIDER).lower()
+    known = providers()
+    if name not in known:
+        raise ValueError(f"Unknown provider: {name!r} (use {', '.join(known)})")
+    return AgentModel('command line', with_keys(known[name]))
 
 
 class PipelineState(TypedDict, total=False):
@@ -77,15 +63,29 @@ class PipelineState(TypedDict, total=False):
     retry_count: int
 
 
-def build_pipeline(provider: Optional[str] = None, llm=None, retriever: Retriever | None = None):
-    """Compile the study graph. `llm` and `retriever` override the real services."""
-    active_llm = llm if llm is not None else get_llm(provider)
+def build_pipeline(
+    provider: Optional[str] = None,
+    llm=None,
+    retriever: Retriever | None = None,
+    *,
+    is_admin: bool = False,
+    used: dict[str, list[str]] | None = None,
+):
+    """Compile the study graph. `llm` and `retriever` override the real services.
+
+    `provider` is the one the person picked, if any. The agents' models depend on
+    `is_admin`, because guests may not cost money. `used` collects which model
+    each agent really used.
+    """
+
+    def model(role: str):
+        return llm if llm is not None else AgentModel(role, models_for(role, is_admin=is_admin, picked=provider), used)
 
     graph = StateGraph(PipelineState)
-    graph.add_node('refiner', make_refiner_node(active_llm))
-    graph.add_node('query', make_query_node(active_llm, retriever))
-    graph.add_node('response', make_response_node(active_llm))
-    graph.add_node('eval', make_eval_node(active_llm))
+    graph.add_node('refiner', make_refiner_node(model('refiner')))
+    graph.add_node('query', make_query_node(model('query'), retriever))
+    graph.add_node('response', make_response_node(model('response'), model('tutor')))
+    graph.add_node('eval', make_eval_node(model('eval')))
 
     graph.set_entry_point('refiner')
     graph.add_edge('refiner', 'query')

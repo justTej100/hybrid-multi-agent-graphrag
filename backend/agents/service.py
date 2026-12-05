@@ -3,10 +3,12 @@ from __future__ import annotations
 """Run the study graph and shape its final state into the API response."""
 
 import logging
+import traceback
 from dataclasses import dataclass
 
 from agents.LangGraphPipeline import build_pipeline
-from ingestion.errors import ServiceBlocked
+from ingestion.errors import ServiceBlocked, describe
+from llm_fallback import ModelError
 
 logger = logging.getLogger(__name__)
 
@@ -14,11 +16,12 @@ _llm_override = None
 
 
 class LLMError(Exception):
-    """The study model failed. `status_code` is safe to return to the client."""
+    """The study model failed. The message and `status_code` are safe for anyone, `detail` is for the admin."""
 
-    def __init__(self, message: str, status_code: int = 502):
+    def __init__(self, message: str, status_code: int = 502, detail: str = ''):
         super().__init__(message)
         self.status_code = status_code
+        self.detail = detail
 
 
 def set_llm(llm) -> None:
@@ -35,16 +38,8 @@ class StudyResult:
     eval: dict
     sources: list[dict]
     meta: dict
+    models: dict[str, list[str]]  # what each agent used, for the admin only
     structured: dict | None
-
-
-def _status_from_error(exc: Exception) -> int:
-    text = str(exc).lower()
-    if '429' in text or 'rate limit' in text or 'resource exhausted' in text:
-        return 429
-    if '503' in text or 'unavailable' in text:
-        return 503
-    return 502
 
 
 def _history_text(query: str, history: list[dict] | None) -> str:
@@ -109,10 +104,13 @@ async def run_study(
     mode: str,
     retrieval_mode: str = 'auto',
     provider: str | None = None,
+    is_admin: bool = False,
 ) -> StudyResult:
-    """Invoke refine -> query -> response -> eval and map the result to StudyResponse fields."""
-    llm = _llm_override if _llm_override is not None else None
-    graph = build_pipeline(provider=provider, llm=llm)
+    """Invoke refine -> query -> response -> eval and map the result to StudyResponse fields.
+
+    `provider` is the one the person picked, or None for the defaults.
+    """
+    used: dict[str, list[str]] = {}
     initial = {
         'user_input': _history_text(query, history),
         'mode': mode,
@@ -130,15 +128,18 @@ async def run_study(
         'retry_count': 0,
     }
     try:
+        graph = build_pipeline(provider=provider, llm=_llm_override, is_admin=is_admin, used=used)
         final = await graph.ainvoke(initial)
-    except LLMError:
-        raise
+    except ModelError as exc:
+        raise LLMError(str(exc), exc.status_code, exc.detail) from None
     except ServiceBlocked as exc:  # the question could not be embedded
         logger.warning('Book search is paused. %s', exc)
         when = 'It is back after 00:00 UTC.' if exc.daily else 'Try again later.'
         raise LLMError(f'Searching the books is not possible right now. {when}', 503) from exc
     except Exception as exc:
-        raise LLMError(str(exc) or 'The study model failed.', _status_from_error(exc)) from exc
+        # Where it happened, without the message: that can quote keys, addresses or the book.
+        logger.error('Answering failed: %s\n%s', describe(exc), ''.join(traceback.format_tb(exc.__traceback__)))
+        raise LLMError('Something went wrong while answering.', 502) from None
 
     chunks = final.get('retrieved_chunks') or []
     return StudyResult(
@@ -152,7 +153,7 @@ async def run_study(
             'mode': mode,
             'refined_query': final.get('refined_query'),
             'retrieval': final.get('retrieval_meta') or {'mode': retrieval_mode},
-            'provider': provider,
         },
+        models=used,
         structured=final.get('structured'),
     )

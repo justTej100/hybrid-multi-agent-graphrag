@@ -114,13 +114,13 @@ def _format_context(chunks: list[dict] | None, graph_facts: list[str] | None) ->
     return '\n\n'.join(lines)
 
 
-def make_response_node(llm) -> Callable[[dict], dict]:
-    """Return an async LangGraph node bound to the given LLM client."""
+def make_response_node(llm, tutor_llm=None) -> Callable[[dict], dict]:
+    """Return an async LangGraph node bound to the given LLM client. Tutor replies can have their own."""
     answer_chain = ANSWER_PROMPT | llm | StrOutputParser()
     summary_chain = SUMMARY_PROMPT | llm | StrOutputParser()
     quiz_chain = QUIZ_PROMPT | llm.with_structured_output(QuizSet)
     flash_chain = FLASHCARD_PROMPT | llm.with_structured_output(FlashcardSet)
-    tutor_writer = make_tutor_writer(llm)
+    tutor_writer = make_tutor_writer(tutor_llm or llm)
 
     async def response_agent(state: dict) -> dict:
         context = _format_context(state.get('retrieved_chunks'), state.get('retrieved_graph_facts'))
