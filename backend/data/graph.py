@@ -38,12 +38,18 @@ def get_store():
 # Saving a page adds concepts and then their mentions. Deleting unused concepts in
 # between would remove one that is about to be mentioned, so savers share this
 # lock and the clean-up takes it alone. It ends with the transaction.
+# Take it before touching any graph row: a clean-up that deleted rows first and
+# locked second would deadlock with a saver that holds the lock and wants those rows.
 _GRAPH_LOCK = 7_301_002
+
+
+def _lock_for_cleanup(conn) -> None:
+    conn.execute('SELECT pg_advisory_xact_lock(%s)', (_GRAPH_LOCK,))
 
 
 def delete_unused_entities(conn) -> None:
     """Drop concepts that no page mentions any more."""
-    conn.execute('SELECT pg_advisory_xact_lock(%s)', (_GRAPH_LOCK,))
+    _lock_for_cleanup(conn)
     conn.execute(
         'DELETE FROM kg_entities e WHERE NOT EXISTS (SELECT 1 FROM kg_mentions m WHERE m.entity_key = e.key)'
     )
@@ -51,6 +57,7 @@ def delete_unused_entities(conn) -> None:
 
 def delete_pages(conn, document_id: str, pages: list[int]) -> None:
     """Remove what these pages added. Concepts and relationships that other pages state stay."""
+    _lock_for_cleanup(conn)
     for table in ('kg_edges', 'kg_mentions'):
         conn.execute(f'DELETE FROM {table} WHERE document_id = %s AND page_number = ANY(%s)', (document_id, pages))
     delete_unused_entities(conn)
@@ -100,6 +107,7 @@ class PostgresGraph:
 
     def delete_book(self, book_id: str) -> None:
         with connect() as conn:
+            _lock_for_cleanup(conn)
             conn.execute('DELETE FROM kg_edges WHERE document_id = %s', (str(book_id),))
             conn.execute('DELETE FROM kg_mentions WHERE document_id = %s', (str(book_id),))
             delete_unused_entities(conn)
