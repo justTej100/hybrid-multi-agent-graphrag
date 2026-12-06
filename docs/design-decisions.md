@@ -94,6 +94,8 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 
 **Why.** Vector search finds paraphrases; the graph finds pages about related concepts that share no words with the question. RRF merges rankings without tuning score scales. Keeping the modes separate lets the benchmark (`python -m evaluation`) measure each.
 
+**Evidence.** [RAG vs. GraphRAG (Han et al., KDD '26)](https://doi.org/10.1145/3770855.3817575) found plain RAG stronger on single facts, graph-guided retrieval stronger on multi-step questions, and the two combined usually best. Its datasets are not textbooks, and its way of combining differs from ours. See [the summary in the README](../README.md#research-and-sources).
+
 **Revisit when** the benchmark on all six books shows one mode winning everywhere. Then make it the default and drop `auto`.
 
 ### 7. A four-agent pipeline that checks its own answers

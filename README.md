@@ -474,6 +474,20 @@ Why the roadmap leans on the knowledge graph as a map of what you know, not just
 - [A larger AI-tutor trial (arXiv 2512.23633)](https://arxiv.org/abs/2512.23633v1): with 1,179 students, tutored students scored about the same as students doing static practice. A reminder that design matters more than the model.
 - [What the research shows about generative AI in tutoring (Brookings)](https://brookings.edu/articles/what-the-research-shows-about-generative-ai-in-tutoring): claims of benefit have outpaced high-quality evidence.
 
+**RAG and GraphRAG**
+
+This paper is evidence and inspiration for how Argus searches:
+
+> Haoyu Han, Li Ma, Yu Wang, Harry Shomer, Kai Guo, Yongjia Lei, Zhisheng Qi, Zhigang Hua, Bo Long, Hui Liu, Charu Aggarwal, Jiliang Tang. "RAG vs. GraphRAG: A Systematic Evaluation and Key Insights." KDD '26, August 2026. [doi.org/10.1145/3770855.3817575](https://doi.org/10.1145/3770855.3817575) ([code](https://github.com/haoyuhan1/RAGvsGraphRAG))
+
+What it supports here:
+
+- **Each kind of search has its strength.** Normal RAG did better on single-fact questions (F1 64.8 against 63.0 for the best graph method, on NQ). Graph-guided retrieval did better on questions that need several steps (HippoRAG2 against RAG: F1 63.0 to 60.0 on HotpotQA, accuracy 70.3 to 67.0 on MultiHop-RAG).
+- **Combining them usually does best** for question answering, which is why the app has a hybrid mode. Ours is similar, not the same: it merges two rankings of pages, while the paper's Integration gives the model both contexts.
+- **Searching only graph triplets does poorly** (41.2 on MultiHop-RAG), which is why our graph points to pages and the model reads the original text.
+
+These are the paper's results on news, Wikipedia-style and novel datasets. They are not measurements of Argus or of textbooks, and Argus does not implement HippoRAG2. The [benchmark](backend/evaluation/README.md) is there to measure our own.
+
 **Knowledge graphs, prerequisites and mastery**
 
 - [SHAPE: safety, helpfulness and pedagogy for educational LLMs (arXiv 2604.22134)](https://arxiv.org/pdf/2604.22134): a prerequisite graph with per-student mastery decides when a tutor should guide and when it should answer.
