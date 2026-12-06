@@ -20,6 +20,8 @@ These tests import backend modules directly. They do not start the HTTP server. 
 
 `test_worker.py` and `test_runner.py` check the page queue: skipped pages, retries, used-up limits, carrying on after a stop, and how work is started. `test_reembed.py` checks moving to a new embedding model.
 
+`test_providers.py` checks added providers, models per agent, fallbacks, the rule that guests never reach a paid model, and that keys stay out of logs, errors and responses. A small local web server plays the providers. `test_llm_policy.py` and `test_models.py` check the defaults.
+
 `test_extractor.py` and `test_furniture.py` check the graph prompt and the removal of headers and page numbers.
 
 `test_public_logs.py` checks that ingestion logs hold no titles, text or secrets. `test_ingest_workflow.py` checks the GitHub workflow file. `test_layout.py` checks that SQL stays in the data layer.

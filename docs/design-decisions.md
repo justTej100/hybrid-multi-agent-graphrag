@@ -28,6 +28,7 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 | 22 | [SQL in `database/`, one data layer in front of it](#22-sql-in-database-one-data-layer-in-front-of-it) | Active |
 | 23 | [The admin chooses pages before anything is sent to a model](#23-the-admin-chooses-pages-before-anything-is-sent-to-a-model) | Active |
 | 24 | [bge-base-en-v1.5 on Cloudflare Workers AI](#24-bge-base-en-v15-on-cloudflare-workers-ai) | Active, quality not yet measured |
+| 25 | [A model per agent, with backups that cannot cost guests money](#25-a-model-per-agent-with-backups-that-cannot-cost-guests-money) | Active |
 
 ---
 
@@ -277,3 +278,21 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 **Cost.** It is an older and smaller model than Gemini's, for English only, and reads much less text at once. **Search may be worse, and that has not been measured.** The token counts and the budget are estimates.
 
 **Revisit when** the benchmark has compared the two on real books (`python -m evaluation embedders`). Changing back means one new embedder and a `reembed` run.
+
+### 25. A model per agent, with backups that cannot cost guests money
+
+**Context.** Every agent used the same model, and one busy or empty account stopped the tutor.
+
+**Decision.** `llm_providers.py` reads every provider from environment variables: Gemini, DeepSeek and any OpenAI-compatible service. Each agent and the graph can have its own ordered list. With nothing set, it works as before.
+
+- **The next model is tried only for quota, timeouts and outages.** A refused key or request stops and is logged. Moving on would hide a mistake, and might quietly move the bill to another provider.
+- **Free or paid is marked per key, and unknown means paid.** A backup key is often the paid one, so a mark per provider would let guests through. The list is filtered before the first call, so a guest cannot fall back to a paid model.
+- **No rotation.** Backup keys wait for a failure. Spreading requests over free accounts would be a way around the providers' limits.
+- **Wrong settings stop the start.** What the settings cannot show, such as a model that does not really support tool calls, gives an error on first use that names the agent and the model.
+- **Provider error texts are dropped.** They can quote part of a key or the book. Logs hold the agent, model, type of error and status. Only the admin sees which model answered.
+
+**Also fixed.** DeepSeek accepts no JSON Schema, which LangChain sends by default. Each provider now says how it returns structured data, and DeepSeek uses tool calls.
+
+**Cost.** More settings, and answers can change in style when a backup steps in. Failures are remembered per process, so a restart forgets them.
+
+**Revisit when** there are more providers than fit in a list of variables.

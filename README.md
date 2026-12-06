@@ -78,6 +78,7 @@ The graph is one shared graph across books: a concept found in two books is one 
 ## Models, tutor mode and citations
 
 - **Who gets which model.** Signed-in guests use Gemini's free tier. The admin can also use DeepSeek, which is the admin default when its key is set. The Tutor page shows a model picker to anyone with more than one choice. `POST /chat` takes an optional `provider`, and a guest asking for `deepseek` gets a 403.
+- **More providers and backups.** Any OpenAI-compatible service can be added with environment variables, and each agent can have its own list of models, tried in order when one is out of quota or down. Guests never reach a paid model, not even as a backup, unless you allow it. The Admin page shows which model each agent uses. See [models and keys](docs/hosting.md#models-and-keys).
 - **Socratic tutor.** On by default in the Tutor's Learn tab (untick *Socratic tutor* for plain answers) (`mode: "tutor"` in the API). A planner decides what the student has shown and the next move (ask, hint, probe a misconception, confirm, or reveal). A writer then replies in under about 100 words ending in one question. A leak check rejects replies that state the answer, and if one keeps leaking after the retries it is replaced by the planner's safe question. The tutor reveals only when the student has been stuck for a couple of turns or asks outright after hints. Quizzes still cover multiple choice, and are now checked so the right answer is always one of the choices.
 - **Book-aware citations.** With one book in play a tag is `[p42]`. When excerpts come from several books it is `[b2 p42]`, and the checker confirms that page exists in that book. Before, `[p42]` passed if any retrieved book had a page 42.
 - **Sharing PDFs.** Every book has a *shared* flag, off by default. Guests can study from any book (the tutor and answers use all of them, and cite pages) but can only open the PDF of books you have shared. Tick the box at upload or use *Share PDF* on the Admin page. Existing books become private when the column is added, so share the ones you are allowed to. Guests also no longer see where files live in storage. Answers still show short cited excerpts from unshared books, so only share, or keep private, according to what you are allowed to do.
@@ -110,7 +111,8 @@ The next steps, in order:
 │   ├── agents/                  LangGraph pipeline: Refiner → Query → Response → Eval, plus the Socratic tutor
 │   ├── evaluation/              retrieval benchmark (python -m evaluation)
 │   ├── retrieval.py             vector / graph / hybrid retrieval, shared by chat and the benchmark
-│   ├── citations.py, storage.py, config.py, llm_policy.py, mail/
+│   ├── citations.py, storage.py, config.py, mail/
+│   ├── llm_providers.py, llm_policy.py, llm_fallback.py   models and keys, who may use what, what happens on failure
 │   └── requirements.txt
 ├── frontend/                    React + Vite UI: Home (sign-in), Graph, Tutor, Admin
 │   └── worker/                  Cloudflare Worker that forwards API calls to the backend
@@ -135,7 +137,7 @@ FastAPI (backend/api/main.py)
     ├── /graph/concepts/{key}     public concept detail with short excerpts
     ├── /documents                public list; upload, delete, share (admin)
     ├── /chat                     agent pipeline (signed in, rate-limited)
-    ├── /admin/*                  DB stats (admin)
+    ├── /admin/*                  DB stats, models in use (admin)
     └── /*                        React SPA (frontend/dist)
     │
     ▼
@@ -229,10 +231,14 @@ Copy `.env.example` to `.env`. Full key setup is below.
 | `SUPABASE_BUCKET` | Optional | Storage bucket name (default `argus-pdfs`) |
 | `ENVIRONMENT` | Optional | `production` → secure cookies + supabase storage default |
 | `GEMINI_MODEL` | Optional | Chat model (default `gemini-3.5-flash-lite`) |
-| `LLM_PROVIDER` | Optional | Model for scripts such as the benchmark: `gemini` (default) or `deepseek`. Chat picks per person: guests always Gemini |
+| `LLM_PROVIDER` | Optional | Model for scripts such as the benchmark: `gemini` (default) or `deepseek`. Chat picks per person |
 | `ADMIN_LLM_PROVIDER` | Optional | Model for the admin (default: `deepseek` if its key is set, else `gemini`) |
 | `DEEPSEEK_API_KEY` | Optional | Builds the knowledge graph from uploaded books (one extraction call per page). Also the admin's DeepSeek model. Reading the graph does not need it. |
 | `DEEPSEEK_MODEL` | Optional | DeepSeek model (default `deepseek-flash`, with thinking turned off) |
+| `LLM_PROVIDERS`, `LLM_<NAME>_…` | Optional | Add OpenAI-compatible services. See [models and keys](docs/hosting.md#models-and-keys) |
+| `REFINER_LLM`, `QUERY_LLM`, `RESPONSE_LLM`, `EVAL_LLM`, `TUTOR_LLM`, `GRAPH_LLM` | Optional | Models for one agent, in order, such as `gemini,groq` |
+| `<KEY>_2` to `<KEY>_9`, `<KEY>_FREE` | Optional | Backup keys, and whether a key is free (`yes`) or paid (`no`) |
+| `GUESTS_MAY_USE_PAID_MODELS` | Optional | `yes` lets guests' questions reach paid models (default `no`) |
 | `INGEST_RUNNER` | Optional | Who processes books: `local` (inside the API) or `github`. Default `local`, or `github` in production |
 | `INGEST_CONCURRENCY` | Optional | Pages sent to DeepSeek at once (default `8`, at most `32`) |
 | `INGEST_NEURONS_PER_DAY` | Optional | How much of Cloudflare's 10,000 free neurons a day books may use (default `9000`, at most `10000`). See [embedding limits](docs/hosting.md#embedding-limits) |
@@ -307,7 +313,7 @@ Skip this until login, upload, and search already work. The graph is stored in t
 1. Open [platform.deepseek.com](https://platform.deepseek.com) and create an API key
 2. Paste it as `DEEPSEEK_API_KEY`
 
-Leave `LLM_PROVIDER=gemini` unless you also want DeepSeek to write the student-facing answers. The graph extractor uses the DeepSeek key either way.
+DeepSeek also answers the admin once its key is set. Set `ADMIN_LLM_PROVIDER=gemini` to keep Gemini, and `GRAPH_LLM` to build the graph with another model.
 
 ### Supabase (database + PDF storage)
 
@@ -498,7 +504,7 @@ Why the roadmap leans on the knowledge graph as a map of what you know, not just
 | Upload fails (storage) | Use `SUPABASE_SERVICE_KEY`, not publishable key; set `STORAGE_BACKEND=supabase` |
 | Stuck on `processing` | The Admin page shows what the book is waiting for and has a *Resume* button. In production check the *Ingest books* runs on GitHub; locally check the terminal |
 | Upload refused | PDFs may be at most 50 MB (Supabase's free limit) and need selectable text; scans are not supported |
-| Chat 429 / 503 | Gemini quota or outage; retry or change `GEMINI_MODEL`. "Searching the books is not possible" means the Cloudflare keys are missing or the day's allowance is used up |
+| Chat 429 / 503 | Gemini quota or outage; retry, change `GEMINI_MODEL`, or [add a backup model](docs/hosting.md#models-and-keys). The admin's error names the agent and model. "Searching the books is not possible" means the Cloudflare keys are missing or the day's allowance is used up |
 | DB connection error | URL-encode password in `DATABASE_URL`; wake paused Supabase project; copy a **fresh** URI from Dashboard → Database (error `tenant/user … not found` = wrong/old project ref). App falls back to in-memory if Postgres is unreachable. |
 | Blank UI | Run `make frontend` before `make app`; need `frontend/dist` |
 | Old books have no answers | They still have vectors from the previous embedding model. Run `python -m ingestion reembed` from `backend/`, or the *Ingest books* workflow with the task *reembed* |

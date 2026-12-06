@@ -29,7 +29,7 @@ python -m ingestion reembed --drop-old   the same, then delete the old vectors
 | `runner.py`, `dispatch.py` | Start the work: in this process, or by asking GitHub |
 | `pdf.py`, `furniture.py`, `chunking.py`, `tokens.py` | Page text, without headers and page numbers, cut into chunks that fit the embedding model |
 | `embeddings.py`, `pacing.py` | Vectors from Cloudflare Workers AI, inside its free daily allowance |
-| `extractor.py` | Asks DeepSeek for a page's concepts and relationships |
+| `extractor.py` | Asks DeepSeek, or the models in `GRAPH_LLM`, for a page's concepts and relationships |
 | `reembed.py` | Moves stored chunks to a new embedding model |
 | `errors.py` | Tells a used-up limit from a failed page, and words both without book text |
 | `logs.py` | Keeps titles, text and secrets out of the public GitHub logs |

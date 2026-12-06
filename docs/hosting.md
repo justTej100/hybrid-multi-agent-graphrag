@@ -115,7 +115,7 @@ What the Worker (`frontend/worker/index.js`) does:
 
 If the token is missing or expired, uploads still work. They wait for the hourly run, and the Admin page says so.
 
-Optional repository **variables** on the same page: `INGEST_CONCURRENCY` (pages sent to DeepSeek at once, default 8, at most 32), `INGEST_NEURONS_PER_DAY` (9000, at most 10000), `SUPABASE_BUCKET`, `DEEPSEEK_MODEL`.
+Optional repository **variables** on the same page: `INGEST_CONCURRENCY` (pages sent to DeepSeek at once, default 8, at most 32), `INGEST_NEURONS_PER_DAY` (9000, at most 10000), `SUPABASE_BUCKET`, `DEEPSEEK_MODEL`, and `GRAPH_LLM` and `LLM_PROVIDERS` ([models and keys](#models-and-keys)).
 
 The workflow's logs are public. They contain counts and kinds of error only, never titles or book text.
 
@@ -136,6 +136,36 @@ You do this on the live site. Nothing runs on your laptop.
 5. A page that fails three times is listed with its reason. The rest of the book works, and *Retry failed pages* tries again.
 
 An interrupted run loses at most the pages it was working on. Every page is a row in a Postgres table, and the next run takes the rows that are not finished. You can change the chosen pages later with *Choose pages*.
+
+### Models and keys
+
+With only `GEMINI_API_KEY` and `DEEPSEEK_API_KEY` set, guests get Gemini, and you and the graph get DeepSeek. Everything below is optional. Set it in Render's environment. Keys are never stored in the database or shown by the app; the Admin page only says which model each agent uses and whether a key is set.
+
+**Add a provider.** Any service with an OpenAI-compatible API works. Choose a short name, for example `groq`:
+
+| Variable | Meaning |
+|---|---|
+| `LLM_PROVIDERS` | The names you added, separated by commas |
+| `LLM_GROQ_BASE_URL` | Groq: `https://api.groq.com/openai/v1`. OpenRouter: `https://openrouter.ai/api/v1`. Cloudflare Workers AI: `https://api.cloudflare.com/client/v4/accounts/<account id>/ai/v1` |
+| `LLM_GROQ_API_KEY`, `LLM_GROQ_MODEL` | The key, and the model to use by default |
+| `LLM_GROQ_TOOLS` | `no` if the model cannot call tools (default `yes`). The Query agent needs this |
+| `LLM_GROQ_STRUCTURED` | How it returns structured data: `tools` (default), `schema` for JSON Schema, or `no`. The Response, Eval and Tutor agents and the graph need this |
+
+**Choose models per agent.** `REFINER_LLM`, `QUERY_LLM`, `RESPONSE_LLM`, `EVAL_LLM`, `TUTOR_LLM` and `GRAPH_LLM` each take a list such as `gemini,groq` or `deepseek,groq:some-model`. The first one is used, and the others stand in for it. A model picked on the Tutor page goes before the list.
+
+**When a model fails.** If it is out of quota or credit, too slow (45 s) or down, the next one is tried, and the failed one is tried last for a minute. A refused key or a refused request does not move on: it is a mistake to fix, so it is logged and you see which agent and model it was. A misspelt name, a missing key or a model marked as unable to do the job stops the server from starting, with the variable named in the log. Render then keeps the previous version running.
+
+**Free and paid.** Guests only ever reach keys that count as free. The first Gemini key does; every other key is paid unless you set `<key name>_FREE=yes`, for example `LLM_GROQ_API_KEY_FREE=yes`.
+
+- If billing is on for the Gemini project, set `GEMINI_API_KEY_FREE=no`, or guests can spend money.
+- The mark belongs to the key, not the model. If one key reaches both free and paid models, as on OpenRouter, add it as two providers and mark only the one with free models. Do not name a paid model behind a free mark.
+- `GUESTS_MAY_USE_PAID_MODELS=yes` lifts the rule.
+
+**Several keys for one provider.** `GEMINI_API_KEY_2` to `_9` (and the same for the others) are backups, for example a separate project that you pay for. They are used only when the key before them fails. **They are not a way to get more free quota.** Gemini's limits [apply per project, not per key](https://aistudio.google.com/docs/rate-limits), Groq's [per organisation](https://console.groq.com/docs/rate-limits), and OpenRouter says [more accounts or keys change nothing](https://openrouter.ai/docs/api-reference/limits). [Google's API terms](https://developers.google.com/terms) forbid getting around its limits, and other providers' terms may forbid extra accounts too.
+
+**The graph** is built on GitHub Actions, so its settings go there: the repository variables `GRAPH_LLM` and `LLM_PROVIDERS`, and the secrets `GEMINI_API_KEY` or `DEEPSEEK_API_KEY_2` if the list needs them. A provider you added also needs its `LLM_<NAME>_…` lines in the last step of `ingest.yml`, because a workflow only sees the secrets it names.
+
+Using Workers AI for chat spends the same 10,000 neurons a day as the embeddings, and the app does not count that part.
 
 ### Embedding limits
 
@@ -187,6 +217,7 @@ Done in code, but not yet tried on the real services:
 - [ ] `API_ORIGIN` in `frontend/wrangler.jsonc` points at Render
 - [ ] `ENVIRONMENT=production`, a strong `SECRET_KEY`, and the same `PROXY_SECRET` on Render and Cloudflare
 - [ ] Sign-in, `/graph/data` and a chat work through the Worker, as a guest (Gemini) and as the admin (DeepSeek)
+- [ ] Every provider you use answers a chat, a quiz and a tutor turn. Together these use tool calls and structured output
 - [ ] A small PDF uploads from the live site. The browser sends it straight to Supabase, so this also checks that Supabase accepts uploads from the site's address
 - [ ] The upload starts the *Ingest books* workflow within a minute, and the book reaches `ready`
 - [ ] The workflow's public log shows no title or book text
@@ -204,5 +235,5 @@ Done in code, but not yet tried on the real services:
 - GitHub: [starting a workflow through the API](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event) and [when schedules are turned off](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
 - Workers AI: [the model](https://developers.cloudflare.com/workers-ai/models/bge-base-en-v1.5/) and its [input schema](https://developers.cloudflare.com/workers-ai/models/bge-base-en-v1.5/sync-input.json), [pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/), [limits](https://developers.cloudflare.com/workers-ai/platform/limits/), [errors](https://developers.cloudflare.com/workers-ai/platform/errors/), [token steps](https://developers.cloudflare.com/workers-ai/get-started/rest-api/) and [data usage](https://developers.cloudflare.com/workers-ai/platform/data-usage/). The [model card](https://huggingface.co/BAAI/bge-base-en-v1.5) by its authors
 - Gemini: [pricing](https://aistudio.google.com/docs/pricing), [rate limits](https://aistudio.google.com/docs/rate-limits) and [retirement dates](https://aistudio.google.com/docs/deprecations)
-- DeepSeek: [rate limit](https://api-docs.deepseek.com/quick_start/rate_limit) and [pricing](https://api-docs.deepseek.com/quick_start/pricing)
+- DeepSeek: [accepted request formats](https://api-docs.deepseek.com/api/create-chat-completion), [error codes](https://api-docs.deepseek.com/quick_start/error_codes), [rate limit](https://api-docs.deepseek.com/quick_start/rate_limit) and [pricing](https://api-docs.deepseek.com/quick_start/pricing)
 - Neo4j: [AuraDB Free](https://neo4j.com/free-graph-database/) and [Aura quotas](https://neo4j.com/docs/aura/quotas-and-limits/) (why the graph moved to Postgres)

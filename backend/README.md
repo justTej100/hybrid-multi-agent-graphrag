@@ -12,7 +12,7 @@ Nothing in this folder draws a page by itself, except that `api/main.py` returns
 
 `retrieval.py` finds pages for a question by vector, by graph, or both. Chat and the benchmark share it.
 
-`llm_policy.py` decides which model a person may use.
+`llm_providers.py` reads the models, keys and per-agent lists from the environment. `llm_policy.py` decides which of them a person may use, and keeps guests off paid ones. `llm_fallback.py` decides what happens when a model fails: try the next one, or stop and say why.
 
 `storage.py` saves, loads and deletes PDF bytes, and makes the one-time address a browser uploads to. With `STORAGE_BACKEND` set to `local`, files go under `uploaded_pdfs` in this folder. Otherwise they go to a private Supabase bucket.
 

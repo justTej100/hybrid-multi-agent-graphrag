@@ -6,7 +6,7 @@ The loop is refiner, then query, then response, then eval. A failed evaluation r
 
 Retrieval goes through `retrieval.py`, which reads from `data/`. With `DATABASE_URL` set, that is pgvector. Without it, overlap between the query words and the chunk text is enough for tests. Graph search runs only when the knowledge graph is enabled, and a graph error becomes an empty graph result so the answer can still be written from the textbook chunks.
 
-`LLM_PROVIDER` set to `gemini`, the default, uses `GEMINI_MODEL`. Set to `deepseek`, it uses the DeepSeek key. Tests pass a fake chat model into `build_pipeline` and never call a live model.
+Each agent gets its own list of models from `llm_policy.py`. Without settings that is Gemini for guests and DeepSeek for the admin. `LLM_PROVIDER` only matters for command line tools. Tests pass a fake chat model into `build_pipeline` and never call a live model.
 
 ## Files
 
@@ -22,4 +22,6 @@ Retrieval goes through `retrieval.py`, which reads from `data/`. With `DATABASE_
 
 `LangGraphPipeline.py` wires the four nodes and the retry edge. `build_pipeline` accepts an injected model and retriever so tests can run the same graph without Gemini or Postgres.
 
-`service.py` is the only function the HTTP layer should call. `run_study` invokes the graph. `set_llm` installs the fake or live model for the process. Model API failures become `LLMError` with a status the chat route turns into 502, 503, or 429.
+`models.py` makes a list of models look like one to an agent: it calls the first and moves on to the next when `llm_fallback.py` says so.
+
+`service.py` is the only function the HTTP layer should call. `run_study` invokes the graph. `set_llm` installs the fake or live model for the process. Model API failures become `LLMError` with status 502, 503 or 429, a message that is safe for anyone, and a detail for the admin. Neither quotes the provider.

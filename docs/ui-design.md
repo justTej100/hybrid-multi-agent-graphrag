@@ -28,8 +28,8 @@ flowchart LR
 |---|---|---|---|
 | Home | Pitch, counts, sign-in card, book titles | Pitch, counts, question box, links to the graph and the tutor | Same as a guest |
 | Graph | Full graph, concept panel, excerpts | + "Study this concept", Open page for shared books | + Open page for every book |
-| Tutor | Sent to Home to sign in | Learn, Quiz, Flashcards on Gemini, rate-limited; Books: Study, Preview (shared PDFs), flashcard signup | + model picker (Gemini or DeepSeek), saved threads, send flashcards to subscribers, Preview for every book |
-| Admin | Sent to Home | Sent to Home | Upload, delete, share PDF, open/close flashcard signup, Database panel |
+| Tutor | Sent to Home to sign in | Learn, Quiz, Flashcards on Gemini, rate-limited; Books: Study, Preview (shared PDFs), flashcard signup | + model picker (every model with a key), saved threads, send flashcards to subscribers, Preview for every book |
+| Admin | Sent to Home | Sent to Home | Upload, delete, share PDF, open/close flashcard signup, Models panel (which model each agent uses, whether keys are set), Database panel |
 
 The nav has no logo or site name. Its page links sit in the centre: **Home** and **Graph** always, **Tutor** after sign-in and **Admin** for the admin, with the current page underlined. The account links sit at the right edge: the signed-in email (admin) or *Guest (rate limited)* and Logout, or Sign in for a visitor, which goes straight to Google. Below 760 px the account links drop under the page links. Sign in appears only once the `/me` check has finished, so a signed-in person never sees it flash.
 

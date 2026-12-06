@@ -29,7 +29,7 @@ Taken from the demo at 1440 × 900. The visitor's Home and the Admin page are fu
 | Tutor: Quiz, one right and one wrong answer | Guest | [![Tutor, Quiz tab](screenshots/06-tutor-quiz.png)](screenshots/06-tutor-quiz.png) |
 | Tutor: Flashcards, second card flipped | Guest | [![Tutor, Flashcards tab](screenshots/07-tutor-flashcards.png)](screenshots/07-tutor-flashcards.png) |
 | Tutor: Books | Guest | [![Tutor, Books tab](screenshots/08-tutor-books.png)](screenshots/08-tutor-books.png) |
-| Admin: manage books and the database. One book is being embedded, one is building its graph and one has a failed page | Admin | [![Admin page](screenshots/09-admin.png)](screenshots/09-admin.png) |
+| Admin: manage books, the models in use and the database. One book is being embedded, one is building its graph and one has a failed page | Admin | [![Admin page](screenshots/09-admin.png)](screenshots/09-admin.png) |
 | Admin: choosing pages before an upload | Admin | [![Choosing pages](screenshots/10-admin-choose-pages.png)](screenshots/10-admin-choose-pages.png) |
 
 ## How it is built
