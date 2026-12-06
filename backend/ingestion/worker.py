@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Works through the page queue: embed every page, then read each one for the concept graph.
+"""Works through the page queue: embed every page, read each one for the concept graph, then embed the concepts.
 
 Embedding goes first so a book can be searched early. It is held back by
 a daily allowance, not by this machine, so the graph is built alongside it, several
@@ -44,6 +44,7 @@ from ingestion.errors import ServiceBlocked, as_blocked, describe, is_outage
 from ingestion.furniture import strip_page_furniture
 from ingestion.pacing import EmbeddingBudget
 from ingestion.pdf import UnreadablePdf, extract_pages, looks_like_scan
+from ingestion.reembed import embed_concepts
 from knowledge_graph.service import get_kg_adapter
 from storage import delete_pdf, download_pdf
 
@@ -162,6 +163,7 @@ class Worker:
             async with asyncio.TaskGroup() as group:
                 group.create_task(self._embed_all())
                 group.create_task(self._graph_all())
+            await self._embed_concepts()
         finally:
             self._threads.shutdown(wait=False, cancel_futures=True)
             for stage in ('embed', 'graph'):
@@ -169,6 +171,16 @@ class Worker:
             self._held.clear()
             await settle()
         logger.info('Finished: %d pages embedded, %d pages read for the graph', self.embedded, self.graphed)
+
+    async def _embed_concepts(self) -> None:
+        """Last, because pages matter more when the day's allowance is short."""
+        if not using_postgres() or self._embedding.blocked:
+            return
+        try:
+            embedder = get_embedder()
+        except ServiceBlocked:
+            return
+        await embed_concepts(embedder, self._budget, self._out_of_time)
 
     async def _clear_stale_uploads(self) -> None:
         for upload in await stale_uploads():

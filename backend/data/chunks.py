@@ -9,11 +9,7 @@ import uuid
 from typing import Any
 
 from data import memory
-from data.connection import connect, fetch_all, fetch_one, using_postgres
-
-
-def _vector_literal(values: list[float]) -> str:
-    return '[' + ','.join(f'{value:.8f}' for value in values) + ']'
+from data.connection import connect, fetch_all, fetch_one, using_postgres, vector_literal
 
 
 def _text(chunk: dict[str, Any]) -> str:
@@ -54,7 +50,7 @@ def insert_chunks(conn, document_id: str, chunks: list[dict[str, Any]], vectors:
                 created_at = NOW()
             """,
             [
-                (chunk['chunk_id'], document_id, model, _vector_literal(vector))
+                (chunk['chunk_id'], document_id, model, vector_literal(vector))
                 for chunk, vector in zip(chunks, vectors, strict=True)
             ],
         )
@@ -99,7 +95,7 @@ async def nearest_chunks(
     """The chunks whose embeddings are closest to `vector`, best first. Only vectors made by `model` count."""
     if not document_ids:
         return []
-    literal = _vector_literal(vector)
+    literal = vector_literal(vector)
     rows = await asyncio.to_thread(
         fetch_all,
         """
@@ -225,7 +221,7 @@ def _save_embeddings(chunks: list[dict[str, Any]], vectors: list[list[float]], m
                 created_at = NOW()
             """,
             [
-                (model, _vector_literal(vector), chunk['chunk_id'])
+                (model, vector_literal(vector), chunk['chunk_id'])
                 for chunk, vector in zip(chunks, vectors, strict=True)
             ],
         )

@@ -2,7 +2,7 @@
 
     python -m ingestion run          process every queued page
     python -m ingestion pending      print yes or no: is anything queued?
-    python -m ingestion reembed      embed every chunk again after a model change
+    python -m ingestion reembed      embed every chunk and concept again after a model change
         --drop-old                   then delete the old 3072-dimension vectors
 
 run and reembed take --minutes (default 300): how long to keep starting new work.
@@ -39,10 +39,12 @@ async def _run(minutes: float) -> int:
 
 
 async def _pending() -> int:
+    from data.graph import concepts_missing
     from data.pages import has_work, settle
+    from ingestion.embeddings import EMBED_MODEL
 
     await settle()
-    print('yes' if await has_work() else 'no')
+    print('yes' if await has_work() or await concepts_missing(EMBED_MODEL) else 'no')
     return 0
 
 
@@ -71,7 +73,7 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser('pending', help='print yes or no: is anything queued?')
     for name, summary in (
         ('run', 'process every queued page'),
-        ('reembed', 'embed every chunk again after a model change'),
+        ('reembed', 'embed every chunk and concept again after a model change'),
     ):
         command = commands.add_parser(name, help=summary)
         command.add_argument('--minutes', type=float, default=DEFAULT_MINUTES)

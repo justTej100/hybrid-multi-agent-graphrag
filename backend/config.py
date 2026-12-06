@@ -91,6 +91,18 @@ def ingest_neurons_per_day() -> int:
     return min(FREE_NEURONS_PER_DAY, _whole_number('INGEST_NEURONS_PER_DAY', 9_000))
 
 
+def concept_match_threshold() -> float:
+    """How close a question must be to a concept it does not name (CONCEPT_MATCH_THRESHOLD, 0 to 1).
+
+    Higher finds fewer, surer matches. More than 1 turns matching by meaning off. The default is a
+    careful guess: this model rates even unrelated texts well above 0. It has not been tuned on real books.
+    """
+    try:
+        return float(os.environ.get('CONCEPT_MATCH_THRESHOLD', '').strip() or 0.7)
+    except ValueError:
+        return 0.7
+
+
 def ingest_concurrency() -> int:
     """Pages sent to DeepSeek at the same time (INGEST_CONCURRENCY)."""
     return min(32, _whole_number('INGEST_CONCURRENCY', 8, minimum=1))

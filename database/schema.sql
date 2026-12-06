@@ -174,6 +174,20 @@ CREATE TABLE IF NOT EXISTS kg_mentions (
     PRIMARY KEY (entity_key, document_id, page_number)
 );
 
+-- One vector per concept, made from its name and description, so a question can
+-- find a concept it does not name. text_md5 tells when the description changed
+-- afterwards. There is no vector index on purpose: a library has some tens of
+-- thousands of concepts at most, comparing them all is quick and exact, and an
+-- index would double the space.
+CREATE TABLE IF NOT EXISTS kg_entity_embeddings (
+    entity_key TEXT PRIMARY KEY
+        REFERENCES kg_entities(key)
+        ON DELETE CASCADE,
+    model TEXT NOT NULL,
+    text_md5 TEXT NOT NULL,
+    embedding halfvec(768) NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS kg_mentions_page_idx
 ON kg_mentions(document_id, page_number);
 
@@ -221,4 +235,5 @@ ALTER TABLE study_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE study_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE kg_entities ENABLE ROW LEVEL SECURITY;
 ALTER TABLE kg_mentions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE kg_entity_embeddings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE kg_edges ENABLE ROW LEVEL SECURITY;

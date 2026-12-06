@@ -327,7 +327,7 @@ export type AdminStats = {
     chunk_count: number;
   }[];
   /** Chunks that search cannot find until they are embedded again with the current model. */
-  embedding: { model: string | null; missing: number; old_vectors: boolean };
+  embedding: { model: string | null; missing: number; concepts_missing: number; old_vectors: boolean };
 };
 
 /** Which model each agent uses. The server never sends keys, only whether they are set. */

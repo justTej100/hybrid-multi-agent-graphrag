@@ -13,13 +13,18 @@ exactly what the tutor sees.
 from __future__ import annotations
 
 import asyncio
+import logging
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable
 
 from data.chunks import get_page_chunks, keyword_search, nearest_chunks
 from data.connection import using_postgres
 from data.documents import get_scope_document_ids
+from ingestion.errors import describe
 from knowledge_graph.service import get_kg_adapter
+
+logger = logging.getLogger(__name__)
 
 MODES = ('vector', 'graph', 'hybrid')
 RRF_K = 60
@@ -74,18 +79,44 @@ def _fuse(*rankings: list[PageHit]) -> list[PageHit]:
     return sorted(fused.values(), key=lambda hit: (-hit.score, hit.document_id, hit.page_number))
 
 
+# Vectors of the last questions, so that a question is embedded once however many searches use it.
+_KEEP_VECTORS = 256
+_vectors: OrderedDict[tuple[str, str], list[float]] = OrderedDict()
+
+
+async def question_vector(query: str) -> tuple[list[float], str]:
+    """The question's embedding and the model that made it."""
+    from ingestion.embeddings import get_embedder
+    from ingestion.pacing import EmbeddingBudget
+
+    embedder = get_embedder()
+    key = (embedder.model, query)
+    if key not in _vectors:
+        _vectors[key] = await EmbeddingBudget.for_questions().question(embedder, query)
+        while len(_vectors) > _KEEP_VECTORS:
+            _vectors.popitem(last=False)
+    return _vectors[key], embedder.model
+
+
+async def vector_for_graph(query: str) -> tuple[list[float] | None, str]:
+    """The same, for finding concepts by meaning. Without it the graph still finds them by name."""
+    if not using_postgres():
+        return None, ''
+    try:
+        return await question_vector(query)
+    except Exception as exc:
+        logger.info('Concepts are matched by name only (%s)', describe(exc))
+        return None, ''
+
+
 async def search_chunks(query: str, document_ids: list[str], limit: int = 12) -> list[dict]:
     """The chunks closest to a question. Embeds the question here, so the data layer never calls a model."""
     if not document_ids:
         return []
     if not using_postgres():
         return await keyword_search(query, document_ids, limit)
-    from ingestion.embeddings import get_embedder
-    from ingestion.pacing import EmbeddingBudget
-
-    embedder = get_embedder()
-    vector = await EmbeddingBudget.for_questions().question(embedder, query)
-    return await nearest_chunks(vector, embedder.model, document_ids, limit)
+    vector, model = await question_vector(query)
+    return await nearest_chunks(vector, model, document_ids, limit)
 
 
 async def _context_chunks(
@@ -166,7 +197,10 @@ async def retrieve(
                 raise GraphUnavailable('The knowledge graph is not configured.')
             meta['graph'] = 'unavailable'
         else:
-            result = await asyncio.to_thread(adapter.retrieve_pages, query, document_ids, max(k * 2, 20))
+            vector, model = await vector_for_graph(query)
+            result = await asyncio.to_thread(
+                adapter.retrieve_pages, query, document_ids, max(k * 2, 20), vector, model
+            )
             graph_pages = [
                 PageHit(row['document_id'], int(row['page_number']), float(row['score']), ['graph'])
                 for row in result['pages']
@@ -174,6 +208,7 @@ async def retrieve(
             graph_facts = result['facts']
             meta['graph'] = 'ok' if graph_pages else 'no_entity_match'
             meta['graph_seeds'] = result['seeds']
+            meta['graph_by_meaning'] = result['by_meaning']
 
     if mode == 'vector':
         pages = vector_pages

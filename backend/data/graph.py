@@ -3,6 +3,7 @@
 Tables (created by database/schema.sql):
     kg_entities  (key, name, type, description)       one row per concept
     kg_mentions  (entity_key, document_id, page_number) where a concept appears
+    kg_entity_embeddings (entity_key, model, text_md5, embedding) the concept's name and description as a vector
     kg_edges     (source_key, target_key, relationship, evidence, document_id, page_number) one row per page that says so
 
 `key` is the normalised entity name, so the same concept found in different
@@ -16,8 +17,9 @@ mentions.
 
 from __future__ import annotations
 
+import asyncio
 
-from data.connection import connect, fetch_all, using_postgres
+from data.connection import connect, fetch_all, fetch_one, using_postgres, vector_literal
 
 _store_override = None
 
@@ -100,6 +102,15 @@ def write_page(conn, document_id: str, page_number: int, entities: list[dict], e
         )
 
 
+# The text a concept is embedded from. Its hash is stored, so a description that arrives later is noticed.
+_TEXT = "CASE WHEN e.description = '' THEN e.name ELSE e.name || ': ' || e.description END"
+_NOT_EMBEDDED = f"""
+    FROM kg_entities e
+    LEFT JOIN kg_entity_embeddings v ON v.entity_key = e.key AND v.model = %s AND v.text_md5 = md5({_TEXT})
+    WHERE v.entity_key IS NULL
+"""
+
+
 class PostgresGraph:
     def save_page(self, book_id: str, page_number: int, entities: list[dict], edges: list[dict]) -> None:
         with connect() as conn:
@@ -111,6 +122,63 @@ class PostgresGraph:
             conn.execute('DELETE FROM kg_edges WHERE document_id = %s', (str(book_id),))
             conn.execute('DELETE FROM kg_mentions WHERE document_id = %s', (str(book_id),))
             delete_unused_entities(conn)
+
+    # --------------------------------------------------------- concept vectors
+
+    def count_unembedded(self, model: str) -> int:
+        return int(fetch_one(f'SELECT COUNT(*) AS n {_NOT_EMBEDDED}', (model,))['n'])
+
+    def next_unembedded(self, model: str, limit: int) -> list[dict]:
+        """Concepts `model` has not embedded yet, or not with their present description: {key, text}."""
+        return fetch_all(f'SELECT e.key, {_TEXT} AS text {_NOT_EMBEDDED} ORDER BY e.key LIMIT %s', (model, limit))
+
+    def save_embeddings(self, concepts: list[dict], vectors: list[list[float]], model: str) -> None:
+        with connect() as conn:
+            conn.execute('SELECT pg_advisory_xact_lock_shared(%s)', (_GRAPH_LOCK,))
+            with conn.cursor() as cur:
+                # Selecting from kg_entities skips concepts deleted while the model was working.
+                cur.executemany(
+                    """
+                    INSERT INTO kg_entity_embeddings (entity_key, model, text_md5, embedding)
+                    SELECT key, %s, md5(%s), %s::halfvec FROM kg_entities WHERE key = %s
+                    ON CONFLICT (entity_key) DO UPDATE SET
+                        model = EXCLUDED.model, text_md5 = EXCLUDED.text_md5, embedding = EXCLUDED.embedding
+                    """,
+                    [
+                        (model, concept['text'], vector_literal(vector), concept['key'])
+                        for concept, vector in sorted(
+                            zip(concepts, vectors, strict=True), key=lambda pair: pair[0]['key']
+                        )
+                    ],
+                )
+
+    def nearest_entities(
+        self, vector: list[float], model: str, book_ids: list[str] | None, limit: int, threshold: float
+    ) -> list[dict]:
+        """Concepts these books mention whose meaning is close to the vector: {key, similarity}, best first."""
+        return fetch_all(
+            """
+            SELECT * FROM (
+                SELECT v.entity_key AS key, (1 - (v.embedding <=> %(vector)s::halfvec))::float8 AS similarity
+                FROM kg_entity_embeddings v
+                WHERE v.model = %(model)s
+                  AND EXISTS (
+                    SELECT 1 FROM kg_mentions m
+                    WHERE m.entity_key = v.entity_key
+                      AND (%(books)s::uuid[] IS NULL OR m.document_id = ANY(%(books)s::uuid[])))
+            ) found
+            WHERE similarity >= %(threshold)s
+            ORDER BY similarity DESC, key
+            LIMIT %(limit)s
+            """,
+            {
+                'vector': vector_literal(vector),
+                'model': model,
+                'books': None if book_ids is None else [str(book) for book in book_ids],
+                'threshold': threshold,
+                'limit': limit,
+            },
+        )
 
     # ------------------------------------------------------------------- reads
 
@@ -203,3 +271,9 @@ class PostgresGraph:
             '(SELECT count(*) FROM (SELECT DISTINCT source_key, target_key, relationship FROM kg_edges) e)::int AS edges'
         )
         return rows[0] if rows else {'entities': 0, 'edges': 0}
+
+
+async def concepts_missing(model: str) -> int:
+    """How many concepts still need a vector from `model`."""
+    store = get_store()
+    return await asyncio.to_thread(store.count_unembedded, model) if store else 0

@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import logging
 
+from config import concept_match_threshold
+
 from .ranking import (
     DEFAULT_DECAY,
+    add_meaning,
     query_ngrams,
     rank_pages,
     seed_weights,
@@ -17,6 +20,8 @@ logger = logging.getLogger(__name__)
 # Hub entities such as "data" touch hundreds of others. Cap how many
 # neighbours each hop may add so one hub cannot swamp the ranking.
 MAX_NEIGHBOURS_PER_HOP = 40
+# Concepts a question may reach by meaning alone.
+MAX_SIMILAR = 5
 
 
 class KnowledgeGraphAdapter:
@@ -86,27 +91,39 @@ class KnowledgeGraphAdapter:
         query: str,
         book_ids: list[str] | None = None,
         limit: int = 10,
+        vector: list[float] | None = None,
+        model: str = '',
     ) -> dict:
         """Rank pages for a question.
 
+        It starts from the concepts the question names. With the question's
+        `vector` (made by `model`), also from concepts close to it in meaning.
+
         Returns {'pages': [{document_id, page_number, score, entities}],
                  'facts': [str], 'edges': [{source, relationship, target, evidence}],
-                 'seeds': [entity key]}.
+                 'seeds': [entity key], 'by_meaning': [the seeds the question did not name]}.
         """
-        empty = {'pages': [], 'facts': [], 'edges': [], 'seeds': []}
+        empty = {'pages': [], 'facts': [], 'edges': [], 'seeds': [], 'by_meaning': []}
         grams = query_ngrams(query)
         matched_keys = [row['key'] for row in self.store.find_entities(grams)]
-        if not matched_keys:
+        similar: dict[str, float] = {}
+        threshold = concept_match_threshold()
+        if vector is not None:
+            near = self.store.nearest_entities(vector, model, book_ids, MAX_SIMILAR, threshold)
+            similar = {row['key']: row['similarity'] for row in near}
+        if not matched_keys and not similar:
             return empty
 
-        seed_mentions = self.store.mentions(matched_keys, book_ids)
+        seed_mentions = self.store.mentions(sorted({*matched_keys, *similar}), book_ids)
         counts: dict[str, int] = {}
         for row in seed_mentions:
             counts[row['key']] = counts.get(row['key'], 0) + 1
         in_scope = [key for key in matched_keys if counts.get(key)]
-        if not in_scope:
-            return empty
         seeds = seed_weights({key: len(key.split()) for key in in_scope}, counts)
+        named = set(seeds)
+        seeds = add_meaning(seeds, similar, counts, threshold)
+        if not seeds:
+            return empty
 
         hops: list[dict[str, set[str]]] = []
         edges_seen: list[dict] = []
@@ -137,7 +154,7 @@ class KnowledgeGraphAdapter:
             f"{edge['source']} {edge['relationship']} {edge['target']}: {edge['evidence']}".strip()
             for edge in edge_rows
         ]
-        return {'pages': pages, 'facts': facts, 'edges': edge_rows, 'seeds': sorted(seeds)}
+        return {'pages': pages, 'facts': facts, 'edges': edge_rows, 'seeds': sorted(seeds), 'by_meaning': sorted(set(seeds) - named)}
 
     @staticmethod
     def _seed_edges(
@@ -166,10 +183,12 @@ class KnowledgeGraphAdapter:
             )
         return rows
 
-    def search_related_concepts(self, concept: str, limit: int = 10, book_id: str | None = None):
-        """Relationship rows for entities named in the query (used by the LLM's graph tool)."""
+    def search_related_concepts(
+        self, concept: str, limit: int = 10, book_id: str | None = None, vector: list[float] | None = None, model: str = ''
+    ):
+        """Relationship rows for the concepts a query names or means (used by the LLM's graph tool)."""
         book_ids = [book_id] if book_id else None
-        return self.retrieve_pages(concept, book_ids=book_ids, limit=1)['edges'][:limit]
+        return self.retrieve_pages(concept, book_ids, 1, vector, model)['edges'][:limit]
 
     def list_graph(self, node_limit: int = 150, edge_limit: int = 600) -> dict:
         """The most-mentioned concepts and the edges between them, for the viewer."""

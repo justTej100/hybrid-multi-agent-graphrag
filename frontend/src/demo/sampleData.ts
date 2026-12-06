@@ -343,7 +343,7 @@ export const LAST_SESSION: StudySession = {
 export const ADMIN_STATS: AdminStats = {
   document_count: 4,
   total_vectors: 2762,
-  embedding: { model: '@cf/baai/bge-base-en-v1.5#cls', missing: 0, old_vectors: false },
+  embedding: { model: '@cf/baai/bge-base-en-v1.5#cls', missing: 0, concepts_missing: 0, old_vectors: false },
   documents: [
     { id: 'book-bio', title: 'Foundations of Biology', status: 'ready', total_pages: 412, storage_path: 'documents/book-bio/book.pdf', chunk_count: 1310 },
     { id: 'book-plants', title: 'Plant Physiology Notes', status: 'ready', total_pages: 168, storage_path: 'documents/book-plants/book.pdf', chunk_count: 564 },

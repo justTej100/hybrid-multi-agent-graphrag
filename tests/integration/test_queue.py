@@ -368,3 +368,54 @@ def test_the_benchmark_reads_stored_vectors_of_one_model_only(database) -> None:
     assert chunk['vector'] == pytest.approx(HashEmbedder().embed_query('some text'), abs=1e-3)
     (other,) = _run(chunks_with_vectors([book], 'other-model'))
     assert other['vector'] is None
+
+
+def test_concepts_are_found_by_meaning_and_their_vectors_follow_them(database) -> None:
+    from data.graph import PostgresGraph, concepts_missing
+    from ingestion.embeddings import EMBED_MODEL
+
+    book, other = _run(_book(2)), _run(_book(1))
+    store = PostgresGraph()
+    leaf = {'key': 'leaf', 'name': 'Leaf', 'type': 'concept', 'description': ''}
+    root = {'key': 'root', 'name': 'Root', 'type': 'concept', 'description': 'drinks water'}
+    store.save_page(book, 1, [leaf, root], [])
+    assert store.next_unembedded('hash-embedder', 9) == [
+        {'key': 'leaf', 'text': 'Leaf'}, {'key': 'root', 'text': 'Root: drinks water'},
+    ]
+    assert _reembed() is True
+    assert store.count_unembedded('hash-embedder') == 0
+    assert _run(concepts_missing(EMBED_MODEL)) == 2  # another model has made none
+
+    query = HashEmbedder().embed_query('water drinks root')
+    (found,) = store.nearest_entities(query, 'hash-embedder', [book], 5, 0.7)
+    assert found['key'] == 'root' and found['similarity'] == pytest.approx(1.0, abs=1e-3)
+    assert store.nearest_entities(query, 'hash-embedder', None, 5, 0.7) == [found]
+    assert store.nearest_entities(query, 'hash-embedder', [other], 5, 0.0) == []
+    assert store.nearest_entities(query, EMBED_MODEL, [book], 5, 0.0) == []
+
+    # A description that arrives later makes the old vector out of date.
+    store.save_page(book, 2, [{**leaf, 'description': 'catches light'}], [])
+    assert store.next_unembedded('hash-embedder', 9) == [{'key': 'leaf', 'text': 'Leaf: catches light'}]
+    store.save_embeddings([{'key': 'gone', 'text': 'Gone'}], [query], 'hash-embedder')  # deleted meanwhile
+    store.delete_book(book)
+    assert _rows('SELECT * FROM kg_entity_embeddings') == []
+
+
+def test_saving_concept_vectors_while_books_are_deleted_never_deadlocks(database) -> None:
+    from data.graph import PostgresGraph
+
+    book = _run(_book(1))
+    store = PostgresGraph()
+    entities = [{'key': f'k{n}', 'name': f'k{n}', 'type': 'concept', 'description': ''} for n in range(30)]
+    vector = HashEmbedder().embed_query('x')
+
+    def work(turn: int) -> None:
+        if turn % 3 == 0:
+            store.delete_book(book)
+        elif turn % 3 == 1:
+            store.save_page(book, 1, entities, [])
+        else:
+            store.save_embeddings([{'key': e['key'], 'text': e['name']} for e in reversed(entities)], [vector] * 30, 'm')
+
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(work, range(45)))

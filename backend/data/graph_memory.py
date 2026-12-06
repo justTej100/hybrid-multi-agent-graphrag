@@ -7,6 +7,7 @@ without a database.
 from __future__ import annotations
 
 from collections import defaultdict
+from math import sqrt, sumprod
 
 
 class MemoryGraph:
@@ -15,6 +16,7 @@ class MemoryGraph:
         # (source, target, type) -> {(book, page): evidence}
         self.edges: dict[tuple[str, str, str], dict[tuple[str, int], str]] = {}
         self.mentions_by_entity: dict[str, set[tuple[str, int]]] = defaultdict(set)
+        self.vectors: dict[str, tuple[str, str, list[float]]] = {}  # key -> (model, text, vector)
 
     def upsert_entity(self, key: str, name: str, entity_type: str, description: str) -> None:
         current = self.entities.get(key)
@@ -47,6 +49,7 @@ class MemoryGraph:
             else:
                 del self.mentions_by_entity[key]
                 self.entities.pop(key, None)
+                self.vectors.pop(key, None)
         for triple in list(self.edges):
             left_edges = {place: text for place, text in self.edges[triple].items() if not gone(place)}
             if left_edges:
@@ -56,6 +59,36 @@ class MemoryGraph:
 
     def delete_book(self, book_id: str) -> None:
         self.delete_pages(book_id)
+
+    def _unembedded(self, model: str) -> list[dict]:
+        rows = []
+        for key, entity in sorted(self.entities.items()):
+            text = f"{entity['name']}: {entity['description']}" if entity['description'] else entity['name']
+            if self.vectors.get(key, ())[:2] != (model, text):
+                rows.append({'key': key, 'text': text})
+        return rows
+
+    def count_unembedded(self, model: str) -> int:
+        return len(self._unembedded(model))
+
+    def next_unembedded(self, model: str, limit: int) -> list[dict]:
+        return self._unembedded(model)[:limit]
+
+    def save_embeddings(self, concepts: list[dict], vectors: list[list[float]], model: str) -> None:
+        for concept, vector in zip(concepts, vectors, strict=True):
+            if concept['key'] in self.entities:
+                self.vectors[concept['key']] = (model, concept['text'], vector)
+
+    def nearest_entities(
+        self, vector: list[float], model: str, book_ids: list[str] | None, limit: int, threshold: float
+    ) -> list[dict]:
+        found = []
+        for key, (made_by, _, other) in self.vectors.items():
+            length = sqrt(sumprod(vector, vector) * sumprod(other, other))
+            similarity = sumprod(vector, other) / length if length else 0.0
+            if made_by == model and similarity >= threshold and self.mentions([key], book_ids):
+                found.append({'key': key, 'similarity': similarity})
+        return sorted(found, key=lambda row: (-row['similarity'], row['key']))[:limit]
 
     def find_entities(self, keys: list[str]) -> list[dict]:
         return [self.entities[key] for key in keys if key in self.entities]

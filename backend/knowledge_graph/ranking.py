@@ -70,6 +70,25 @@ def seed_weights(matched: dict[str, int], mention_counts: dict[str, int]) -> dic
     return weights
 
 
+def add_meaning(
+    seeds: dict[str, float], similar: dict[str, float], mention_counts: dict[str, int], threshold: float
+) -> dict[str, float]:
+    """Add concepts that are close in meaning to the question.
+
+    `similar` maps entity key -> similarity, all at or above `threshold`. They
+    count for less than a named concept: at most its weight, and at most half of
+    it when the question also names one.
+    """
+    most = 0.5 if seeds else 1.0
+    combined = dict(seeds)
+    plain = seed_weights(dict.fromkeys(similar, 1), mention_counts)
+    for key, similarity in similar.items():
+        if key not in seeds:
+            closeness = 0.5 + 0.5 * (similarity - threshold) / max(1.0 - threshold, 1e-6)
+            combined[key] = most * closeness * plain[key]
+    return combined
+
+
 def spread(
     seeds: dict[str, float],
     neighbours_by_hop: list[dict[str, set[str]]],

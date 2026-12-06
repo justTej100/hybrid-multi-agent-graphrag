@@ -87,6 +87,11 @@ def execute(sql: str, params=()) -> None:
         conn.execute(sql, params)
 
 
+def vector_literal(values: list[float]) -> str:
+    """How pgvector reads a vector."""
+    return '[' + ','.join(f'{value:.8f}' for value in values) + ']'
+
+
 def schema_statements() -> list[str]:
     """schema.sql split into single statements."""
     sql = SCHEMA_FILE.read_text(encoding='utf-8')

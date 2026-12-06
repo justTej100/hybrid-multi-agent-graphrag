@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from api.routers.auth import require_admin
 from data.chunks import count_vectors, embedding_status, list_chunks
+from data.graph import concepts_missing
 from data.documents import get_document, list_documents
 from ingestion.embeddings import EMBED_MODEL
 from llm_policy import overview
@@ -51,7 +52,7 @@ async def admin_stats() -> dict:
         'total_vectors': total_vectors,
         'documents': per_doc,
         # Chunks without a vector from the current model cannot be found by search.
-        'embedding': await embedding_status(EMBED_MODEL),
+        'embedding': {**await embedding_status(EMBED_MODEL), 'concepts_missing': await concepts_missing(EMBED_MODEL)},
     }
 
 

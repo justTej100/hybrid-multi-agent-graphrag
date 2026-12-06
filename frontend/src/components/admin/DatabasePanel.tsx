@@ -79,6 +79,11 @@ export default function DatabasePanel() {
               books workflow with the task reembed.
             </p>
           )}
+          {stats.embedding.missing === 0 && stats.embedding.concepts_missing > 0 && (
+            <p className="page-sub">
+              {stats.embedding.concepts_missing} concepts can only be found by name so far. The next ingestion run embeds them.
+            </p>
+          )}
           {stats.embedding.old_vectors && stats.embedding.missing === 0 && (
             <p className="page-sub">
               Vectors from the previous model are still stored. Run the workflow with reembed and delete old vectors to remove them.

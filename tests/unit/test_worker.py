@@ -35,10 +35,14 @@ class CountingEmbedder(HashEmbedder):
 
     def __init__(self) -> None:
         self.seen: Counter[str] = Counter()
+        self.concepts: Counter[str] = Counter()
         self.requests: list[int] = []
         self.fail = lambda texts: None
 
     def embed_documents(self, texts, title=''):
+        if not texts[0].startswith('Page'):  # concepts, which come after the pages
+            self.concepts.update(texts)
+            return super().embed_documents(texts, title)
         self.requests.append(len(texts))
         if error := self.fail(texts):
             raise error
@@ -362,3 +366,11 @@ async def test_the_daily_allowance_pauses_the_book_and_the_next_day_finishes_it(
     assert (await _progress())['embedded'] == 40
     assert set(_numbers(embedder.seen).values()) == {1}
     assert (await get_document(BOOK))['ingest_note'] is None
+
+
+async def test_concepts_are_embedded_after_the_pages_and_only_once(embedder, extractor, monkeypatch) -> None:
+    await _queue(monkeypatch, 3)
+    await _worker().run()
+    assert embedder.concepts == {'variance: spread of data': 1, 'data: observations': 1}
+    await _worker().run()
+    assert set(embedder.concepts.values()) == {1}

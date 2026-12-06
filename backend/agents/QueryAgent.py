@@ -60,10 +60,14 @@ async def _run_vector_search(query: str, scope: dict | None) -> list[dict]:
     return await search_chunks(query, document_ids, limit=12)
 
 
-async def _run_graph_search(query: str, scope: dict | None) -> str:
-    """Return related-concept lines, or an empty string when the graph is off."""
+async def _run_graph_search(query: str, scope: dict | None, embedded: str) -> str:
+    """Return related-concept lines, or an empty string when the graph is off.
+
+    `embedded` is a text the vector search embeds anyway, so meaning costs nothing extra here.
+    """
     from data.documents import get_scope_document_ids
     from knowledge_graph.service import get_kg_adapter
+    from retrieval import vector_for_graph
 
     adapter = get_kg_adapter()
     if adapter is None:
@@ -80,6 +84,7 @@ async def _run_graph_search(query: str, scope: dict | None) -> str:
             query,
             10,
             book_id,
+            *await vector_for_graph(embedded),
         )
     except Exception:
         logger.exception('Knowledge graph search failed')
@@ -167,6 +172,9 @@ def make_query_node(llm, retriever: Retriever | None = None) -> Callable[[dict],
         chunks: list[dict] = []
         graph_facts: list[str] = []
 
+        vector_queries = [
+            (call.get('args') or {}).get('query') or query for call in tool_calls if call.get('name') == 'vector_search'
+        ]
         for call in tool_calls:
             name = call.get('name')
             args = call.get('args') or {}
@@ -174,7 +182,7 @@ def make_query_node(llm, retriever: Retriever | None = None) -> Callable[[dict],
             if name == 'vector_search':
                 chunks.extend(await search(tool_query, scope))
             elif name == 'graph_search':
-                result = await _run_graph_search(tool_query, scope)
+                result = await _run_graph_search(tool_query, scope, (vector_queries or [query])[0])
                 if result:
                     graph_facts.append(result)
 

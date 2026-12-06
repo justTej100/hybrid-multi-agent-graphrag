@@ -129,7 +129,7 @@ def test_no_entity_match_returns_nothing() -> None:
     adapter = _adapter({'entities': [_entity('variance')], 'relationships': []})
     adapter.extract_and_store('p', 'book', 1)
     result = adapter.retrieve_pages('what is the capital of France', book_ids=['book'])
-    assert result == {'pages': [], 'facts': [], 'edges': [], 'seeds': []}
+    assert result == {'pages': [], 'facts': [], 'edges': [], 'seeds': [], 'by_meaning': []}
 
 
 def test_delete_book_removes_its_pages_and_orphan_entities() -> None:
