@@ -50,6 +50,8 @@ class PipelineState(TypedDict, total=False):
     tutor_plan: Optional[dict]
 
     refined_query: Optional[str]
+    steps: Optional[list[str]]  # smaller searches, when one is not enough
+    extra_calls: int  # model calls spent on filling in steps, over all retries
     retrieved_chunks: Optional[list[dict]]
     retrieved_graph_facts: Optional[list[str]]
 

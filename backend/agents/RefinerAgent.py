@@ -3,13 +3,16 @@ RefinerAgent
 ------------
 LCEL chain: prompt -> llm -> string output.
 Rewrites raw user input (+ EvalAgent feedback on retry) into a retrieval-
-ready query (answer mode) or topic description (quiz mode).
+ready query (answer mode) or topic description (quiz mode). A question that needs
+several facts also gets a list of smaller searches (see steps.py).
 """
 
 from typing import Callable
 
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
+
+from agents.steps import INSTRUCTIONS, parse
 
 ANSWER_PROMPT = ChatPromptTemplate.from_messages(
     [
@@ -18,6 +21,7 @@ ANSWER_PROMPT = ChatPromptTemplate.from_messages(
             "Rewrite the user's question into a precise, unambiguous search query "
             "suitable for retrieval against a document database. Expand "
             "abbreviations, resolve vague references, keep it concise. "
+            + INSTRUCTIONS + " "
             "{feedback_note}",
         ),
         ("human", "{user_input}"),
@@ -52,11 +56,11 @@ def make_refiner_node(llm) -> Callable[[dict], dict]:
             else ""
         )
 
-        chain = quiz_chain if state.get("mode") in {"quiz", "flashcards"} else answer_chain
-        refined = await chain.ainvoke(
+        topic = state.get("mode") in {"quiz", "flashcards"}
+        refined = await (quiz_chain if topic else answer_chain).ainvoke(
             {"user_input": state["user_input"], "feedback_note": feedback_note}
         )
-
-        return {**state, "refined_query": refined}
+        query, steps = (refined, []) if topic else parse(refined)
+        return {**state, "refined_query": query, "steps": steps}
 
     return refiner_agent

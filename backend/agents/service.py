@@ -142,6 +142,10 @@ async def run_study(
         raise LLMError('Something went wrong while answering.', 502) from None
 
     chunks = final.get('retrieved_chunks') or []
+    retrieval = dict(final.get('retrieval_meta') or {'mode': retrieval_mode})
+    if retrieval.get('steps') and not is_admin:
+        # What a later step searched for can hold the answer to an earlier one.
+        retrieval['steps'] = [{key: step[key] for key in step if key != 'searched'} for step in retrieval['steps']]
     return StudyResult(
         query=query,
         query_type=mode,
@@ -152,7 +156,7 @@ async def run_study(
             'retry_count': final.get('retry_count') or 0,
             'mode': mode,
             'refined_query': final.get('refined_query'),
-            'retrieval': final.get('retrieval_meta') or {'mode': retrieval_mode},
+            'retrieval': retrieval,
         },
         models=used,
         structured=final.get('structured'),

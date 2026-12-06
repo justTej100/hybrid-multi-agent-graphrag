@@ -22,6 +22,8 @@ from typing import Awaitable, Callable, Literal
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
+from agents.steps import readable
+
 # Moves that may state the idea. Everything else must only ask or hint.
 REVEALING_MOVES = {'reveal', 'confirm_and_extend'}
 
@@ -39,6 +41,7 @@ class TutorPlan(BaseModel):
         description='A safe one-sentence question that moves the student forward without stating the target idea'
     )
     rationale: str = Field(description='One sentence on why this move')
+    step: int = Field(default=0, description='The number of the STEP being worked on, or 0 when there are no steps')
 
 
 class LeakCheck(BaseModel):
@@ -62,7 +65,7 @@ PLAN_PROMPT = ChatPromptTemplate.from_messages(
             'If the student asks you to just tell them the answer, give one more hint unless they have been stuck for '
             'two or more turns.\n'
             'Always write a fallback_question that moves forward without stating the target idea.\n\n'
-            'CONTEXT:\n{context}',
+            '{steps}CONTEXT:\n{context}',
         ),
         ('human', 'CONVERSATION:\n{conversation}'),
     ]
@@ -84,7 +87,7 @@ WRITE_PROMPT = ChatPromptTemplate.from_messages(
             'excerpt. Questions and hints need no citation.\n\n'
             'PLAN:\nmove: {move}\nhint_level: {hint_level}\nstudent_state: {student_state}\n'
             'target_idea (private, do not state unless allowed): {target_idea}\n\n'
-            '{feedback}'
+            '{later}{feedback}'
             'CONTEXT:\n{context}',
         ),
         ('human', 'CONVERSATION:\n{conversation}\n\nWrite the tutor\'s next message.'),
@@ -110,6 +113,25 @@ def feedback_block(feedback: str | None) -> str:
     return f'The reviewer rejected your previous draft. Fix this:\n{feedback}\n\n' if feedback else ''
 
 
+def steps_block(steps: list[str] | None) -> str:
+    """Tells the planner to take a question with several steps one step at a time."""
+    if not steps:
+        return ''
+    lines = '\n'.join(f'{number}. {step}' for number, step in enumerate(readable(steps), start=1))
+    return (
+        'The question is best answered in these STEPS:\n'
+        f'{lines}\n'
+        'Work on the first step the student has not reached yet, and set step to its number. The target idea is the '
+        'answer to that step only. Move to the next step once the student has reached it. '
+        'Never use the answer to a later step in the target idea or the fallback_question.\n\n'
+    )
+
+
+def later_steps(steps: list[str] | None, plan: dict) -> list[str]:
+    """The steps after the one being worked on. Their answers are still the student's to find."""
+    return readable(steps or [])[max(int(plan.get('step') or 1), 1) :]
+
+
 def make_tutor_writer(llm) -> Callable[[dict, str], Awaitable[tuple[str, dict]]]:
     """Return async fn(state, context) -> (reply text, plan dict)."""
     plan_chain = PLAN_PROMPT | llm.with_structured_output(TutorPlan)
@@ -122,7 +144,10 @@ def make_tutor_writer(llm) -> Callable[[dict, str], Awaitable[tuple[str, dict]]]
         if existing and state.get('eval_feedback'):
             plan = TutorPlan(**existing)
         else:
-            plan = await plan_chain.ainvoke({'context': context, 'conversation': conversation})
+            plan = await plan_chain.ainvoke(
+                {'context': context, 'conversation': conversation, 'steps': steps_block(state.get('steps'))}
+            )
+        later = later_steps(state.get('steps'), plan.model_dump())
         reply = await write_chain.ainvoke(
             {
                 'context': context,
@@ -132,6 +157,7 @@ def make_tutor_writer(llm) -> Callable[[dict, str], Awaitable[tuple[str, dict]]]
                 'student_state': plan.student_state,
                 'target_idea': plan.target_idea,
                 'feedback': feedback_block(state.get('eval_feedback')),
+                'later': f'Do not give away the answers to these later questions: {" / ".join(later)}\n\n' if later else '',
             }
         )
         content = reply.content if hasattr(reply, 'content') else str(reply)
@@ -142,10 +168,13 @@ def make_tutor_writer(llm) -> Callable[[dict, str], Awaitable[tuple[str, dict]]]
     return write
 
 
-def make_leak_checker(llm) -> Callable[[str, dict], Awaitable[LeakCheck]]:
+def make_leak_checker(llm) -> Callable[[str, dict, list[str]], Awaitable[LeakCheck]]:
+    """Return async fn(draft, plan, later steps). A plan whose move may state its idea is checked for later steps only."""
     chain = LEAK_PROMPT | llm.with_structured_output(LeakCheck)
 
-    async def check(draft: str, plan: dict) -> LeakCheck:
-        return await chain.ainvoke({'draft': draft, 'target_idea': plan.get('target_idea', '')})
+    async def check(draft: str, plan: dict, later: list[str]) -> LeakCheck:
+        targets = [] if plan.get('move') in REVEALING_MOVES else [plan.get('target_idea', '')]
+        targets += [f'the answer to the question "{step}"' for step in later]
+        return await chain.ainvoke({'draft': draft, 'target_idea': ' OR '.join(targets)})
 
     return check

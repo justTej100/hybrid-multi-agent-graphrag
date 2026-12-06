@@ -63,14 +63,14 @@ def _pages_from_chunks(chunks: list[dict]) -> list[PageHit]:
     return list(hits.values())
 
 
-def _fuse(vector_pages: list[PageHit], graph_pages: list[PageHit]) -> list[PageHit]:
+def _fuse(*rankings: list[PageHit]) -> list[PageHit]:
     """Reciprocal-rank fusion: each ranking adds 1 / (RRF_K + rank) to a page's score."""
     fused: dict[tuple[str, int], PageHit] = {}
-    for name, ranking in (('vector', vector_pages), ('graph', graph_pages)):
+    for ranking in rankings:
         for rank, hit in enumerate(ranking, start=1):
             entry = fused.setdefault(hit.key, PageHit(hit.document_id, hit.page_number, 0.0, []))
             entry.score += 1.0 / (RRF_K + rank)
-            entry.sources.append(name)
+            entry.sources += [name for name in hit.sources if name not in entry.sources]
     return sorted(fused.values(), key=lambda hit: (-hit.score, hit.document_id, hit.page_number))
 
 
@@ -112,6 +112,16 @@ async def _context_chunks(
             if len(chunks) >= max_chunks:
                 return chunks
     return chunks
+
+
+async def merge(results: list[Retrieval], *, k: int = 10, chunk_limit: int = 12) -> Retrieval:
+    """One result from several searches. The best page of each search comes before the second best of any."""
+    pages = _fuse(*(result.pages for result in results))[:k]
+    found = [chunk for result in results for chunk in result.chunks]
+    chunks = await _context_chunks(pages, found, max_pages=k, max_chunks=chunk_limit)
+    facts = list(dict.fromkeys(fact for result in results for fact in result.graph_facts))
+    first = results[0]
+    return Retrieval(first.mode, pages, chunks, facts[:10], {'mode': first.mode, 'documents': first.meta['documents']})
 
 
 async def retrieve(

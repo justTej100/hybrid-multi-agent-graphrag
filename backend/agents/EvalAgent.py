@@ -18,7 +18,7 @@ from typing import Callable
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
-from agents.TutorAgent import REVEALING_MOVES, make_leak_checker
+from agents.TutorAgent import REVEALING_MOVES, later_steps, make_leak_checker
 from citations import assign_book_labels, extract_citation_refs, is_citation_only
 
 MAX_RETRIES = 2
@@ -184,8 +184,9 @@ def make_eval_node(llm) -> Callable[[dict], dict]:
 
         if mode == 'tutor':
             plan = state.get('tutor_plan') or {}
-            if plan.get('move') not in REVEALING_MOVES:
-                leak = await leak_check(draft, plan)
+            later = later_steps(state.get('steps'), plan)
+            if plan.get('move') not in REVEALING_MOVES or later:
+                leak = await leak_check(draft, plan, later)
                 if leak.reveals_target:
                     if state['retry_count'] + 1 > MAX_RETRIES and plan.get('fallback_question'):
                         safe = plan['fallback_question']

@@ -10,6 +10,9 @@ Two ways to retrieve, chosen by `state["retrieval_mode"]`:
                     No LLM decision. The named strategy from `retrieval.py`
                     runs, the same code the benchmark scores.
 
+A question the Refiner split into steps skips that decision: every step runs the
+named strategy (hybrid for "auto") and the page rankings are merged.
+
 `state["scope"]` is the same scope dict the API uses
 ({"type": "library"} or {"type": "document", "document_id": "..."}).
 """
@@ -23,7 +26,8 @@ logger = logging.getLogger(__name__)
 from langchain_core.messages import HumanMessage
 from langchain_core.tools import tool
 
-from retrieval import MODES, retrieve
+from agents.steps import MAX_EXTRA_CALLS, CannotSplit, fill, needs_filling, readable
+from retrieval import MODES, Retrieval, merge, retrieve
 
 Retriever = Callable[[str, dict | None], Awaitable[list[dict]]]
 
@@ -92,11 +96,54 @@ def make_query_node(llm, retriever: Retriever | None = None) -> Callable[[dict],
     search = retriever or _run_vector_search
     llm_with_tools = llm.bind_tools(TOOLS)
 
+    async def search_steps(steps: list[str], scope: dict | None, mode: str, used: list[int]) -> Retrieval:
+        """Run the steps in order. `used` counts the extra model calls, also when this fails."""
+        results: list[Retrieval] = []
+        searched: list[str] = []
+        for number, step in enumerate(steps):
+            if needs_filling(step):
+                if used[0] >= MAX_EXTRA_CALLS:
+                    raise CannotSplit
+                used[0] += 1
+                step = await fill(llm, steps, number, [result.chunks for result in results])
+            results.append(await retrieve(step, scope, mode, k=12, vector_search=retriever))
+            searched.append(step)
+        if not any(result.chunks for result in results):
+            raise CannotSplit
+        merged = await merge(results, k=12)
+        merged.meta['steps'] = [
+            {
+                'question': question,
+                'searched': text,
+                'pages': [{'document_id': hit.document_id, 'page_number': hit.page_number} for hit in result.pages[:3]],
+            }
+            for question, text, result in zip(readable(steps), searched, results)
+        ]
+        merged.meta['extra_calls'] = used[0]
+        return merged
+
     async def query_agent(state: dict) -> dict:
         query = state['refined_query']
         scope = state.get('scope')
 
         mode = state.get('retrieval_mode') or 'auto'
+        steps = state.get('steps') or []
+        if steps:
+            used = [state.get('extra_calls') or 0]
+            try:
+                result = await search_steps(steps, scope, mode if mode in MODES else 'hybrid', used)
+            except Exception as exc:
+                logger.info('Searching step by step failed (%s). Searching once instead', type(exc).__name__)
+                state = {**state, 'steps': [], 'extra_calls': used[0]}
+            else:
+                return {
+                    **state,
+                    'extra_calls': used[0],
+                    'retrieved_chunks': result.chunks,
+                    'retrieved_graph_facts': ['\n'.join(result.graph_facts)] if result.graph_facts else [],
+                    'retrieval_meta': result.meta,
+                }
+
         if mode in MODES:
             result = await retrieve(query, scope, mode, k=12, vector_search=retriever)
             return {
