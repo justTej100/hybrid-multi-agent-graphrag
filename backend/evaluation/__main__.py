@@ -49,6 +49,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument('--modes', type=_csv_modes, default=list(MODES))
     run.add_argument('--baseline', default='vector')
     run.add_argument('--concurrency', type=int, default=1)
+    run.add_argument('--no-rerank', action='store_true', help='score the order before the reranker')
 
     embedders = sub.add_parser('embedders', help='compare embedding models on a question file')
     embedders.add_argument('--models', type=_csv, default=['bge', 'gemini'], help='the first one is the baseline')
@@ -89,6 +90,7 @@ async def _run(args: argparse.Namespace, questions: list[Question], out_dir: Pat
         depth=max(*args.ks, args.primary_k),
         scope=args.scope,
         concurrency=args.concurrency,
+        rerank=not args.no_rerank,
     )
     return _report(args, run, args.baseline, out_dir)
 
@@ -176,7 +178,8 @@ def cmd_demo(args: argparse.Namespace) -> int:
         await build_demo_library()
         questions = load_questions(Path(__file__).with_name('sample_questions.json'))
         ns = argparse.Namespace(
-            modes=list(MODES), ks=[1, 3, 5], primary_k=3, scope='library', page_slack=0, baseline='vector', concurrency=1
+            modes=list(MODES), ks=[1, 3, 5], primary_k=3, scope='library', page_slack=0, baseline='vector', concurrency=1,
+            no_rerank=True,
         )
         _print('DEMO: toy library, keyword-overlap stand-in for embeddings. Numbers show the plumbing works, not how good retrieval is.\n')
         return await _run(ns, questions, None)

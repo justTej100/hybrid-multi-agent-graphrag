@@ -65,7 +65,20 @@ class CloudflareError(Exception):
         self.status_code = status_code
 
 
-def _error(response) -> Exception:
+def cloudflare_client(account_id: str, token: str, timeout: float, transport=None):
+    """An HTTP client for Workers AI models, called by posting to their name."""
+    import httpx  # the hourly queue check runs without it
+
+    return httpx.Client(
+        base_url=f'https://api.cloudflare.com/client/v4/accounts/{quote(account_id, safe="")}/ai/run/',
+        headers={'Authorization': f'Bearer {token}'},
+        timeout=timeout,
+        transport=transport,
+    )
+
+
+def cloudflare_error(response) -> Exception:
+    """What a refused request means."""
     try:
         codes = {error.get('code') for error in response.json().get('errors') or []}
     except (ValueError, AttributeError):
@@ -77,7 +90,7 @@ def _error(response) -> Exception:
     if response.status_code == 404 or codes & _NO_SUCH_ROUTE:
         return ServiceBlocked(SERVICE, 'the model or CLOUDFLARE_ACCOUNT_ID was not found')
     if response.status_code == 410:
-        return ServiceBlocked(SERVICE, 'this embedding model has been retired')
+        return ServiceBlocked(SERVICE, 'this model has been retired')
     return CloudflareError(response.status_code)
 
 
@@ -85,14 +98,7 @@ class CloudflareEmbedder:
     model = EMBED_MODEL
 
     def __init__(self, account_id: str, token: str, transport=None):
-        import httpx  # the hourly queue check runs without it
-
-        self._client = httpx.Client(
-            base_url=f'https://api.cloudflare.com/client/v4/accounts/{quote(account_id, safe="")}/ai/run/',
-            headers={'Authorization': f'Bearer {token}'},
-            timeout=TIMEOUT_SECONDS,
-            transport=transport,
-        )
+        self._client = cloudflare_client(account_id, token, TIMEOUT_SECONDS, transport)
 
     def neurons(self, texts: list[str]) -> float:
         # Two tokens mark the start and end of every text.
@@ -102,7 +108,7 @@ class CloudflareEmbedder:
     def _embed(self, texts: list[str]) -> list[list[float]]:
         response = self._client.post(CLOUDFLARE_MODEL, json={'text': texts, 'pooling': POOLING})
         if response.status_code != 200:
-            raise _error(response)
+            raise cloudflare_error(response)
         result = response.json().get('result') or {}
         if result.get('pooling', POOLING) != POOLING:
             raise ServiceBlocked(SERVICE, f'it answered with {result["pooling"]} pooling, not {POOLING}')

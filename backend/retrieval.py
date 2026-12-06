@@ -4,6 +4,8 @@
     graph   : knowledge-graph entity match + spreading weight, ranked by page
     hybrid  : reciprocal-rank fusion of the vector and graph page rankings
 
+The best results then get a second look by a reranker, if there is one (reranking.py).
+
 Every mode returns the same thing: a ranked list of (document, page) hits plus
 context chunks for the answer model. The evaluation harness scores the ranked
 pages, and the chat pipeline reads the chunks, so what gets benchmarked is
@@ -23,6 +25,7 @@ from data.connection import using_postgres
 from data.documents import get_scope_document_ids
 from ingestion.errors import describe
 from knowledge_graph.service import get_kg_adapter
+from reranking import CANDIDATES, get_reranker, rerank
 
 logger = logging.getLogger(__name__)
 
@@ -164,12 +167,14 @@ async def retrieve(
     chunk_limit: int = 12,
     vector_search: Retriever | None = None,
     strict: bool = False,
+    candidates: int = CANDIDATES,
 ) -> Retrieval:
     """Run one retrieval strategy.
 
     `k` is how many ranked pages to return. `strict=True` raises GraphUnavailable
     instead of quietly falling back to vector search; the benchmark uses it so a
-    missing graph can never make 'hybrid' secretly equal 'vector'.
+    missing graph can never make 'hybrid' secretly equal 'vector'. `candidates` is
+    how many chunks the reranker may look at, 0 for none.
     """
     if mode not in MODES:
         raise ValueError(f'Unknown retrieval mode {mode!r}; use one of {", ".join(MODES)}.')
@@ -217,9 +222,25 @@ async def retrieve(
     else:
         pages = _fuse(vector_pages, graph_pages) if graph_pages else vector_pages
 
+    if not pages or candidates < 2 or get_reranker() is None:
+        meta['rerank'] = 'off'
+    else:
+        pool = vector_chunks
+        if mode != 'vector':
+            pool = await _context_chunks(pages, vector_chunks, max_pages=candidates // 2, max_chunks=candidates)
+        ordered, meta['rerank'] = await rerank(query, pool[:candidates], candidates)
+        if meta['rerank'] == 'ok':
+            by_key = {hit.key: hit for hit in pages}
+            best = list(dict.fromkeys((str(chunk['document_id']), int(chunk['page_number'])) for chunk in ordered))
+            reranked = [by_key.pop(key) for key in best if key in by_key] + list(by_key.values())
+            # The reranker compares a page with the words of the question. The graph finds pages that matter
+            # without sharing them, so where it had a say, both orders count.
+            pages = reranked if mode == 'vector' else _fuse(pages, reranked)
+            vector_chunks = ordered + vector_chunks
+
     pages = pages[:k]
     if mode == 'vector':
-        chunks = vector_chunks[:chunk_limit]
+        chunks = list({chunk['chunk_id']: chunk for chunk in vector_chunks}.values())[:chunk_limit]
     else:
         chunks = await _context_chunks(pages, vector_chunks, max_pages=min(k, 8), max_chunks=chunk_limit)
     return Retrieval(mode, pages, chunks, graph_facts[:10], meta)

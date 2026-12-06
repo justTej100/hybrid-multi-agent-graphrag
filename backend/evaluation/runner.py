@@ -10,6 +10,7 @@ from pathlib import Path
 from data.connection import using_postgres
 from data.documents import get_scope_document_ids, list_documents
 from evaluation.dataset import DatasetError, Question, resolve_book, resolve_gold
+from reranking import CANDIDATES
 from retrieval import MODES, GraphUnavailable, Retrieval, retrieve
 
 
@@ -48,6 +49,7 @@ async def run_benchmark(
     depth: int = 10,
     scope: str = 'library',
     concurrency: int = 1,
+    rerank: bool = True,
 ) -> Run:
     """Retrieve `depth` pages per question and mode, using the app's own retrieval code."""
     from knowledge_graph.service import get_kg_adapter
@@ -62,7 +64,7 @@ async def run_benchmark(
         )
 
     async def search(question: str, where: dict, mode: str) -> Retrieval:
-        return await retrieve(question, where, mode, k=depth, strict=True)
+        return await retrieve(question, where, mode, k=depth, strict=True, candidates=CANDIDATES if rerank else 0)
 
     return await _run_all(questions, modes, search, await _ready_documents(), depth, scope, concurrency)
 
@@ -95,7 +97,7 @@ async def compare_embedders(
             allowed = set(map(str, await get_scope_document_ids(limits)))
             return await asyncio.to_thread(searches[name].search, text, allowed, max(12, depth * 3))
 
-        return await retrieve(question, where, 'vector', k=depth, vector_search=vector_search)
+        return await retrieve(question, where, 'vector', k=depth, vector_search=vector_search, candidates=0)
 
     return await _run_all(questions, models, search, documents, depth, scope, 1)
 

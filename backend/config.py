@@ -103,6 +103,11 @@ def concept_match_threshold() -> float:
         return 0.7
 
 
+def rerank_enabled() -> bool:
+    """Whether search results get a second look by a reranking model (RERANK). On unless it says no."""
+    return os.environ.get('RERANK', '').strip().lower() not in {'no', 'false', '0', 'off'}
+
+
 def ingest_concurrency() -> int:
     """Pages sent to DeepSeek at the same time (INGEST_CONCURRENCY)."""
     return min(32, _whole_number('INGEST_CONCURRENCY', 8, minimum=1))

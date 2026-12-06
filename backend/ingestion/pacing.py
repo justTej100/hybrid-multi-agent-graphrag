@@ -19,6 +19,10 @@ from ingestion.embeddings import QUERY_PREFIX, SERVICE, Embedder
 from ingestion.errors import ServiceBlocked, status_code
 
 
+# Only for embedding questions, once reranking has used the rest. Enough for some hundreds of them.
+KEPT_FOR_SEARCH = 200
+
+
 class EmbeddingBudget:
     """Embeds through a daily limit in neurons. Raises ServiceBlocked, before calling, when a request would pass it."""
 
@@ -35,6 +39,11 @@ class EmbeddingBudget:
     @classmethod
     def for_questions(cls) -> EmbeddingBudget:
         return cls(FREE_NEURONS_PER_DAY)
+
+    @classmethod
+    def for_reranking(cls) -> EmbeddingBudget:
+        """Stops before questions do: a search in the normal order is better than no search."""
+        return cls(FREE_NEURONS_PER_DAY - KEPT_FOR_SEARCH)
 
     async def _within(self, neurons: float, call, *args):
         day = await self._spend(neurons, self.per_day)
@@ -53,3 +62,6 @@ class EmbeddingBudget:
 
     async def question(self, embedder: Embedder, text: str) -> list[float]:
         return await self._within(embedder.neurons([QUERY_PREFIX + text]), embedder.embed_query, text)
+
+    async def rerank(self, reranker, query: str, texts: list[str]) -> list[float]:
+        return await self._within(reranker.neurons(query, texts), reranker.scores, query, texts)

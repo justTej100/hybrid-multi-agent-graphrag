@@ -27,6 +27,7 @@ from langchain_core.messages import HumanMessage
 from langchain_core.tools import tool
 
 from agents.steps import MAX_EXTRA_CALLS, CannotSplit, fill, needs_filling, readable
+from reranking import CANDIDATES, rerank
 from retrieval import MODES, Retrieval, merge, retrieve
 
 Retriever = Callable[[str, dict | None], Awaitable[list[dict]]]
@@ -47,9 +48,10 @@ def graph_search(query: str) -> str:
 
 
 TOOLS = [vector_search, graph_search]
+MAX_SEARCHES = 4
 
 
-async def _run_vector_search(query: str, scope: dict | None) -> list[dict]:
+async def _run_vector_search(query: str, scope: dict | None, candidates: int = CANDIDATES) -> list[dict]:
     """Return chunk dicts with page_number and text so later agents can cite pages."""
     from data.documents import get_scope_document_ids
     from retrieval import search_chunks
@@ -57,7 +59,8 @@ async def _run_vector_search(query: str, scope: dict | None) -> list[dict]:
     document_ids = await get_scope_document_ids(scope)
     if not document_ids:
         return []
-    return await search_chunks(query, document_ids, limit=12)
+    chunks, _ = await rerank(query, await search_chunks(query, document_ids, limit=max(12, candidates)), candidates)
+    return chunks[:12]
 
 
 async def _run_graph_search(query: str, scope: dict | None, embedded: str) -> str:
@@ -98,7 +101,6 @@ async def _run_graph_search(query: str, scope: dict | None, embedded: str) -> st
 
 def make_query_node(llm, retriever: Retriever | None = None) -> Callable[[dict], dict]:
     """Return an async LangGraph node. Run the graph with `.ainvoke()`."""
-    search = retriever or _run_vector_search
     llm_with_tools = llm.bind_tools(TOOLS)
 
     async def search_steps(steps: list[str], scope: dict | None, mode: str, used: list[int]) -> Retrieval:
@@ -111,7 +113,11 @@ def make_query_node(llm, retriever: Retriever | None = None) -> Callable[[dict],
                     raise CannotSplit
                 used[0] += 1
                 step = await fill(llm, steps, number, [result.chunks for result in results])
-            results.append(await retrieve(step, scope, mode, k=12, vector_search=retriever))
+            results.append(
+                await retrieve(
+                    step, scope, mode, k=12, vector_search=retriever, candidates=CANDIDATES // len(steps)
+                )
+            )
             searched.append(step)
         if not any(result.chunks for result in results):
             raise CannotSplit
@@ -125,6 +131,7 @@ def make_query_node(llm, retriever: Retriever | None = None) -> Callable[[dict],
             for question, text, result in zip(readable(steps), searched, results)
         ]
         merged.meta['extra_calls'] = used[0]
+        merged.meta['rerank'] = ', '.join(sorted({result.meta['rerank'] for result in results if 'rerank' in result.meta}))
         return merged
 
     async def query_agent(state: dict) -> dict:
@@ -165,7 +172,8 @@ def make_query_node(llm, retriever: Retriever | None = None) -> Callable[[dict],
         )
         ai_msg = await llm_with_tools.ainvoke([HumanMessage(content=instruction)])
 
-        tool_calls = ai_msg.tool_calls or [
+        # A model that asks for a dozen searches would use up the day's allowance for everyone.
+        tool_calls = ai_msg.tool_calls[:MAX_SEARCHES] or [
             {'name': 'vector_search', 'args': {'query': query}},
         ]
 
@@ -175,12 +183,18 @@ def make_query_node(llm, retriever: Retriever | None = None) -> Callable[[dict],
         vector_queries = [
             (call.get('args') or {}).get('query') or query for call in tool_calls if call.get('name') == 'vector_search'
         ]
+
+        async def search(text: str) -> list[dict]:
+            if retriever is not None:
+                return await retriever(text, scope)
+            return await _run_vector_search(text, scope, CANDIDATES // max(1, len(vector_queries)))
+
         for call in tool_calls:
             name = call.get('name')
             args = call.get('args') or {}
             tool_query = args.get('query') or query
             if name == 'vector_search':
-                chunks.extend(await search(tool_query, scope))
+                chunks.extend(await search(tool_query))
             elif name == 'graph_search':
                 result = await _run_graph_search(tool_query, scope, (vector_queries or [query])[0])
                 if result:
@@ -188,7 +202,7 @@ def make_query_node(llm, retriever: Retriever | None = None) -> Callable[[dict],
 
         if not chunks:
             # The model chose only the graph, or the graph found nothing. Never answer from no text.
-            chunks = await search(query, scope)
+            chunks = await search(query)
 
         return {
             **state,

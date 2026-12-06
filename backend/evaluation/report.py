@@ -7,7 +7,7 @@ import io
 import json
 import random
 import statistics
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -30,6 +30,7 @@ def score_run(run: Run, ks: list[int], slack: int = 0) -> list[dict]:
                 'latency_ms': result.latency_ms,
                 'error': result.error,
                 'graph': result.meta.get('graph'),
+                'rerank': result.meta.get('rerank'),
                 **scores,
             }
         )
@@ -162,6 +163,16 @@ def render_markdown(
         out.append(f'{len(errors)} retrieval call(s) failed and were scored as misses:')
         for row in errors[:10]:
             out.append(f'- {row["id"]} ({row["mode"]}): {row["error"]}')
+        out.append('')
+
+    states = Counter(row['rerank'] for row in rows if row['rerank'])
+    if states['ok'] or states['skipped']:
+        out.append('## Reranking')
+        out.append('')
+        out.append(
+            f'Reranked: {states["ok"]} calls. Skipped because it failed or the daily allowance was short: '
+            f'{states["skipped"]}. If any were skipped, run again before comparing modes.'
+        )
         out.append('')
 
     if 'graph' in run.modes or 'hybrid' in run.modes:
