@@ -19,7 +19,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
 from agents.TutorAgent import REVEALING_MOVES, later_steps, make_leak_checker
-from citations import assign_book_labels, extract_citation_refs, is_citation_only
+from citations import assign_book_labels, extract_citation_refs, is_citation_only, says_not_covered
 
 MAX_RETRIES = 2
 _PROSE_MODES = {'chat', 'summary', 'answer'}
@@ -135,6 +135,23 @@ def make_eval_node(llm) -> Callable[[dict], dict]:
         chunks = state.get('retrieved_chunks') or []
         facts = state.get('retrieved_graph_facts') or []
         mode = state.get('mode') or 'chat'
+
+        if says_not_covered(draft) and mode in {*_PROSE_MODES, 'tutor'}:
+            # Nothing was claimed, so there is nothing to check.
+            return {
+                **state,
+                'eval_passed': True,
+                'eval_feedback': None,
+                'eval_detail': _detail(
+                    passed=True,
+                    score=1.0,
+                    claims_checked=0,
+                    claims_grounded=0,
+                    ungrounded_claims=[],
+                    explanation='The books do not cover this question.',
+                    citation_errors=[],
+                ),
+            }
 
         if mode in _PROSE_MODES:
             if is_citation_only(draft):

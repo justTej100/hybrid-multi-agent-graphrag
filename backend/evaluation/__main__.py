@@ -6,6 +6,7 @@ Run from backend:
     python -m evaluation generate --out ../eval/questions.json --single 20 --cross-chapter 10 --cross-book 10
     python -m evaluation review   ../eval/questions.json
     python -m evaluation run      ../eval/questions.json --modes vector,graph,hybrid
+    python -m evaluation answers  ../eval/questions.json --modes vector,hybrid
     python -m evaluation embedders ../eval/questions.json --models bge,gemini
 """
 
@@ -17,7 +18,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from evaluation.dataset import DatasetError, Question, load_questions, save_questions
+from evaluation.answers import ask_app, render, run_answers
+from evaluation.dataset import TYPES, DatasetError, Question, load_questions, save_questions
 from evaluation.report import render_markdown, score_run, write_outputs
 from evaluation.runner import Run, compare_embedders, run_benchmark
 from retrieval import MODES, GraphUnavailable
@@ -54,15 +56,21 @@ def build_parser() -> argparse.ArgumentParser:
     embedders = sub.add_parser('embedders', help='compare embedding models on a question file')
     embedders.add_argument('--models', type=_csv, default=['bge', 'gemini'], help='the first one is the baseline')
 
-    for command in (run, embedders):
+    answers = sub.add_parser('answers', help='how often the app says the books do not cover a question')
+    answers.add_argument('--modes', type=_csv_modes, default=list(MODES))
+    answers.add_argument('--provider', default=None, help='answer with this provider (default: the models set for the admin)')
+
+    for command in (run, embedders, answers):
         command.add_argument('questions', type=Path)
+        command.add_argument('--include-drafts', action='store_true', help='also run questions not yet reviewed')
+        command.add_argument('--types', default='', help='comma list: ' + ','.join(TYPES))
+        command.add_argument('--out', type=Path, default=None, help='output folder (default eval/results/<timestamp>)')
+
+    for command in (run, embedders):
         command.add_argument('--ks', type=_csv_ints, default=[1, 3, 5, 10], help='cutoffs to report (default 1,3,5,10)')
         command.add_argument('--primary-k', type=int, default=5, help='cutoff used in the headline tables (default 5)')
         command.add_argument('--scope', choices=['library', 'document'], default='library')
         command.add_argument('--page-slack', type=int, default=0, help='count pages within N of a gold page (default 0)')
-        command.add_argument('--include-drafts', action='store_true', help='also run questions not yet reviewed')
-        command.add_argument('--types', default='', help='comma list: single-fact,cross-chapter,cross-book')
-        command.add_argument('--out', type=Path, default=None, help='output folder (default eval/results/<timestamp>)')
 
     gen = sub.add_parser('generate', help='draft questions from your books with an LLM')
     gen.add_argument('--out', type=Path, required=True, help='question file to create or extend')
@@ -102,6 +110,26 @@ async def _embedders(args: argparse.Namespace, questions: list[Question], out_di
     return _report(args, run, args.models[0], out_dir)
 
 
+async def _answers(args: argparse.Namespace, questions: list[Question], out_dir: Path) -> int:
+    async def ask(question: Question, mode: str) -> bool:
+        return await ask_app(question, mode, args.provider)
+
+    _print(f'Asking {len(questions)} questions in {len(args.modes)} mode(s). Each takes at least 2 model calls.')
+    markdown = render(await run_answers(questions, args.modes, ask, _print), args.modes)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / 'answers.md').write_text(markdown + '\n', encoding='utf-8')
+    _print(f'{markdown}\nWrote: {out_dir / "answers.md"}')
+    return 0
+
+
+def _with_pages(questions: list[Question]) -> list[Question]:
+    """The questions a search can be scored on. The others have no right page to find."""
+    kept = [question for question in questions if question.answerable]
+    if len(kept) < len(questions):
+        _print(f'{len(questions) - len(kept)} unanswerable question(s) left out. `answers` uses them.\n')
+    return kept
+
+
 def _report(args: argparse.Namespace, run: Run, baseline: str, out_dir: Path | None) -> int:
     if args.primary_k not in args.ks:
         args.ks = sorted({*args.ks, args.primary_k})
@@ -132,11 +160,13 @@ def cmd_run(args: argparse.Namespace) -> int:
         questions = [q for q in questions if q.reviewed]
         if skipped:
             _print(f'Skipping {len(skipped)} unreviewed draft(s). Run `review`, or pass --include-drafts.\n')
+    if args.command != 'answers':
+        questions = _with_pages(questions)
     if not questions:
         _print('No questions to run.')
         return 1
     out_dir = args.out or DEFAULT_OUT / datetime.now().strftime('%Y%m%d-%H%M%S')
-    start = _embedders if args.command == 'embedders' else _run
+    start = {'run': _run, 'embedders': _embedders, 'answers': _answers}[args.command]
     return asyncio.run(start(args, questions, out_dir))
 
 
@@ -176,7 +206,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
 
     async def go() -> int:
         await build_demo_library()
-        questions = load_questions(Path(__file__).with_name('sample_questions.json'))
+        questions = _with_pages(load_questions(Path(__file__).with_name('sample_questions.json')))
         ns = argparse.Namespace(
             modes=list(MODES), ks=[1, 3, 5], primary_k=3, scope='library', page_slack=0, baseline='vector', concurrency=1,
             no_rerank=True,
@@ -189,7 +219,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    handlers = {'run': cmd_run, 'embedders': cmd_run, 'generate': cmd_generate, 'review': cmd_review, 'demo': cmd_demo}
+    handlers = {'run': cmd_run, 'embedders': cmd_run, 'answers': cmd_run, 'generate': cmd_generate, 'review': cmd_review, 'demo': cmd_demo}
     try:
         return handlers[args.command](args)
     except (DatasetError, GraphUnavailable, RuntimeError) as exc:

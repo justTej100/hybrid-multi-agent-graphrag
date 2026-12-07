@@ -26,6 +26,7 @@ def score_run(run: Run, ks: list[int], slack: int = 0) -> list[dict]:
             {
                 'id': question.id,
                 'type': question.type,
+                'hops': question.hop_group,
                 'mode': result.mode,
                 'latency_ms': result.latency_ms,
                 'error': result.error,
@@ -42,11 +43,12 @@ def _mean(values: list[float]) -> float:
 
 
 def summarize(rows: list[dict], modes: list[str], metrics: list[str]) -> dict[str, dict[str, dict]]:
-    """{type or 'all': {mode: {metric: mean, 'n': count, 'p50_ms': latency}}}"""
+    """{'all', type or hop group: {mode: {metric: mean, 'n': count, 'p50_ms': latency}}}"""
     groups: dict[str, list[dict]] = defaultdict(list)
     for row in rows:
         groups['all'].append(row)
         groups[row['type']].append(row)
+        groups[row['hops']].append(row)
     summary: dict[str, dict[str, dict]] = {}
     for group, group_rows in groups.items():
         summary[group] = {}
@@ -70,10 +72,11 @@ def paired_bootstrap(differences: list[float], iterations: int = 2000, seed: int
     return _mean(differences), means[int(0.025 * iterations)], means[int(0.975 * iterations) - 1]
 
 
-def compare(rows: list[dict], baseline: str, mode: str, metric: str, question_type: str | None = None) -> dict:
-    """Paired comparison of `mode` against `baseline` on one metric."""
-    base = {r['id']: r[metric] for r in rows if r['mode'] == baseline and (question_type in (None, r['type']))}
-    other = {r['id']: r[metric] for r in rows if r['mode'] == mode and (question_type in (None, r['type']))}
+def compare(rows: list[dict], baseline: str, mode: str, metric: str, group: str | None = None) -> dict:
+    """Paired comparison of `mode` against `baseline` on one metric, for one type or hop group or for all."""
+    rows = [row for row in rows if group in (None, row['type'], row.get('hops'))]
+    base = {r['id']: r[metric] for r in rows if r['mode'] == baseline}
+    other = {r['id']: r[metric] for r in rows if r['mode'] == mode}
     shared = sorted(set(base) & set(other))
     diffs = [other[qid] - base[qid] for qid in shared]
     mean, low, high = paired_bootstrap(diffs)
@@ -121,7 +124,8 @@ def render_markdown(
     )
     out.append('')
 
-    order = ['all'] + sorted(t for t in summary if t != 'all')
+    hop_groups = [group for group in ('single-hop', 'multi-hop') if group in summary]
+    order = ['all', *hop_groups] + sorted(t for t in summary if t not in ('all', *hop_groups))
     for group in order:
         n = summary[group][run.modes[0]]['n']
         out.append(f'## {"All questions" if group == "all" else group} (n={n})')
@@ -221,6 +225,7 @@ def write_outputs(
                 'id': result.question_id,
                 'question': by_id[result.question_id].question,
                 'type': by_id[result.question_id].type,
+                'hops': by_id[result.question_id].hops,
                 'mode': result.mode,
                 'gold': sorted([list(page) for page in run.gold[result.question_id]]),
                 'ranked': [list(page) for page in result.ranked],

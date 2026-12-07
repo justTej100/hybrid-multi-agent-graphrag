@@ -23,6 +23,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
 from agents.steps import readable
+from citations import NOT_COVERED
 
 # Moves that may state the idea. Everything else must only ask or hint.
 REVEALING_MOVES = {'reveal', 'confirm_and_extend'}
@@ -33,7 +34,7 @@ class TutorPlan(BaseModel):
     student_state: Literal['new_topic', 'on_track', 'partial', 'misconception', 'stuck', 'reached'] = Field(
         description='What the latest student message shows'
     )
-    move: Literal['ask', 'hint', 'probe_misconception', 'confirm_and_extend', 'reveal'] = Field(
+    move: Literal['ask', 'hint', 'probe_misconception', 'confirm_and_extend', 'reveal', 'not_covered'] = Field(
         description='The next tutoring move'
     )
     hint_level: int = Field(description='0 for no hint, then 1 (gentle) to 3 (almost the answer)')
@@ -62,6 +63,7 @@ PLAN_PROMPT = ChatPromptTemplate.from_messages(
             '- misconception -> probe_misconception: a question whose honest answer exposes the contradiction.\n'
             '- stuck, after two hints or when they say they give up -> reveal: explain the idea plainly, then check understanding.\n'
             '- reached -> confirm_and_extend: confirm in a sentence, then raise one harder question.\n'
+            '- if the context has nothing on what the student asks -> not_covered, whatever their state.\n'
             'If the student asks you to just tell them the answer, give one more hint unless they have been stuck for '
             'two or more turns.\n'
             'Always write a fallback_question that moves forward without stating the target idea.\n\n'
@@ -81,6 +83,8 @@ WRITE_PROMPT = ChatPromptTemplate.from_messages(
             '- End with exactly one question (it may be the whole reply).\n'
             '- Unless the move is "reveal" or "confirm_and_extend", do NOT state the target idea, not even in '
             'other words. Point toward it with a question or a hint of the plan\'s level.\n'
+            f'- If the move is "not_covered", start with exactly "{NOT_COVERED}", say in one sentence what the context '
+            'is about, and ask whether they want to work on that. Do not answer from your own knowledge.\n'
             '- If the student is right, say so plainly. If they are wrong, do not call it stupid and do not give the '
             'right answer; ask a question that lets them see the problem.\n'
             '- Use only facts from the CONTEXT. When you state a fact, cite it with the exact tag printed before the '

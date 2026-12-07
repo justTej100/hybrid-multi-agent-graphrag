@@ -68,6 +68,20 @@
         {"book": "Regression Notes", "pages": [6]}
       ],
       "reviewed": true
+    },
+    {
+      "id": "demo-10",
+      "question": "How does a random forest choose the variable to split on?",
+      "type": "unanswerable",
+      "gold": [],
+      "reviewed": true
+    },
+    {
+      "id": "demo-11",
+      "question": "What is the difference between a prior and a posterior distribution?",
+      "type": "unanswerable",
+      "gold": [],
+      "reviewed": true
     }
   ]
 }

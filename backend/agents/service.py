@@ -7,6 +7,7 @@ import traceback
 from dataclasses import dataclass
 
 from agents.LangGraphPipeline import build_pipeline
+from citations import says_not_covered
 from ingestion.errors import ServiceBlocked, describe
 from llm_fallback import ModelError
 
@@ -157,6 +158,7 @@ async def run_study(
             'mode': mode,
             'refined_query': final.get('refined_query'),
             'retrieval': retrieval,
+            'not_covered': says_not_covered(final.get('draft_response') or ''),
         },
         models=used,
         structured=final.get('structured'),

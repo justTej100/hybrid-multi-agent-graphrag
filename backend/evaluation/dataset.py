@@ -6,7 +6,8 @@ File format (JSON):
       {
         "id": "q001",
         "question": "Why does ridge regression shrink coefficients but never to exactly zero?",
-        "type": "single-fact",                      # single-fact | cross-chapter | cross-book
+        "type": "single-fact",                      # single-fact | cross-chapter | cross-book | unanswerable
+        "hops": 1,                                  # facts that must be combined; optional
         "gold": [{"book": "ESL", "pages": [64, 65]}],
         "reviewed": true,
         "notes": ""
@@ -15,6 +16,10 @@ File format (JSON):
 
 `book` is a document id or a title (case-insensitive; a unique fragment is enough).
 Pages are the PDF page numbers the app stores and cites.
+`hops` defaults to 1 for single-fact and 2 for the cross types. Set it when a
+cross-chapter question can be answered from either place, or needs three facts.
+An unanswerable question has no `gold`: the right answer is that the books do
+not cover it. Only `python -m evaluation answers` uses those.
 """
 
 from __future__ import annotations
@@ -23,7 +28,8 @@ import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-TYPES = ('single-fact', 'cross-chapter', 'cross-book')
+UNANSWERABLE = 'unanswerable'
+TYPES = ('single-fact', 'cross-chapter', 'cross-book', UNANSWERABLE)
 
 
 class DatasetError(ValueError):
@@ -45,6 +51,19 @@ class Question:
     reviewed: bool = False
     notes: str = ''
     source: dict = field(default_factory=dict)
+    hops: int = 0  # facts to combine; follows from the type when not given, and stays 0 when unanswerable
+
+    def __post_init__(self) -> None:
+        if not self.hops and self.answerable:
+            self.hops = 1 if self.type == 'single-fact' else 2
+
+    @property
+    def answerable(self) -> bool:
+        return self.type != UNANSWERABLE
+
+    @property
+    def hop_group(self) -> str:
+        return 'multi-hop' if self.hops > 1 else 'single-hop'
 
     def to_dict(self) -> dict:
         data = asdict(self)
@@ -81,10 +100,17 @@ def _parse_question(raw: dict, index: int) -> Question:
         if any(page < 1 for page in page_numbers):
             raise DatasetError(f'{where} has a page below 1; pages start at 1.')
         gold.append(GoldRef(book, page_numbers))
-    if not gold:
+    if qtype == UNANSWERABLE:
+        if gold or raw.get('hops'):
+            raise DatasetError(f'{where} is unanswerable, so it cannot have "gold" pages or "hops".')
+    elif not gold:
         raise DatasetError(f'{where} has no "gold" pages.')
     if qtype == 'cross-book' and len({ref.book.lower() for ref in gold}) < 2:
         raise DatasetError(f'{where} is cross-book but its gold names only one book.')
+
+    hops = raw.get('hops') or 0
+    if not isinstance(hops, int) or isinstance(hops, bool) or hops < 0:
+        raise DatasetError(f'{where} needs a whole number for "hops".')
 
     return Question(
         id=qid,
@@ -94,6 +120,7 @@ def _parse_question(raw: dict, index: int) -> Question:
         reviewed=bool(raw.get('reviewed', False)),
         notes=str(raw.get('notes') or ''),
         source=raw.get('source') if isinstance(raw.get('source'), dict) else {},
+        hops=hops,
     )
 
 

@@ -14,7 +14,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
 from agents.TutorAgent import feedback_block, make_tutor_writer
-from citations import assign_book_labels, citation_tag
+from citations import NOT_COVERED, assign_book_labels, citation_tag
 
 
 class QuizQuestion(BaseModel):
@@ -37,6 +37,12 @@ class FlashcardSet(BaseModel):
     items: List[Flashcard] = Field(description='Flashcards generated from the context')
 
 
+NOT_COVERED_RULE = (
+    'If the excerpts do not contain the answer, do not answer from your own knowledge. Reply with exactly '
+    f'"{NOT_COVERED}" and one sentence on what the excerpts are about, without page tags. If they answer only '
+    'part of the question, answer that part and say what is missing.'
+)
+
 ANSWER_SYSTEM = (
     'You are a personal tutor. The student uploaded their textbooks. '
     'Always write a complete answer in your own words — paragraphs that explain and teach. '
@@ -44,7 +50,8 @@ ANSWER_SYSTEM = (
     'Cite with the exact tag printed at the start of each excerpt, such as [pN] or [bK pN] '
     '(bK names the book when excerpts come from more than one). '
     'Put 1-3 page refs at the end on a "References:" line — never make the whole reply '
-    'just page tags. Never invent page numbers not shown in the excerpts.\n\n'
+    'just page tags. Never invent page numbers not shown in the excerpts. '
+    + NOT_COVERED_RULE + '\n\n'
     'Context:\n{context}'
 )
 
@@ -59,7 +66,8 @@ ANSWER_PROMPT = ChatPromptTemplate.from_messages(
             '- Minimum 4 sentences of explanation in your own words.\n'
             '- Summarize topics clearly (bullet points if helpful).\n'
             '- End with "References:" and 1-3 tags copied exactly from the excerpts, like [p1] or [b2 p1].\n'
-            '- NEVER reply with only [pN] tags.',
+            '- NEVER reply with only [pN] tags.\n'
+            f'- The only exception: "{NOT_COVERED}" when the excerpts do not hold the answer.',
         ),
     ]
 )
@@ -70,7 +78,8 @@ SUMMARY_PROMPT = ChatPromptTemplate.from_messages(
             'system',
             'Write a clear study summary of the material in the context. '
             'Explain the ideas in your own words. Cite pages with [pN] and end with a References line. '
-            'Never invent page numbers that are not in the excerpts.\n\n'
+            'Never invent page numbers that are not in the excerpts. '
+            + NOT_COVERED_RULE + '\n\n'
             'Context:\n{context}',
         ),
         ('human', '{feedback}Summarize this topic: {user_input}'),

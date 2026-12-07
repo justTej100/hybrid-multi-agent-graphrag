@@ -11,6 +11,9 @@ parsed for backward compatibility.
 
 from __future__ import annotations
 
+# How every answer starts when the books have nothing on the question. The checker and the benchmark look for it.
+NOT_COVERED = "Your books don't cover this."
+
 import re
 from urllib.parse import quote
 
@@ -118,3 +121,9 @@ def resolve_document_id(page: int, sources: list[dict], sentence: int = 0, label
 def pdf_href(document_id: str, page: int) -> str:
     """Build a viewer URL for one page."""
     return f'/pdf/{quote(document_id, safe="")}?page={page}'
+
+
+def says_not_covered(text: str) -> bool:
+    """Whether an answer opens by saying the books have nothing on the question."""
+    opening = re.sub(r'[^a-z ]', '', text.replace('\u2019', "'").lower()).strip()
+    return opening.startswith(re.sub(r'[^a-z ]', '', NOT_COVERED.lower()))
