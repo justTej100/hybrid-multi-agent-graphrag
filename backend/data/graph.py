@@ -140,7 +140,7 @@ class PostgresGraph:
                 cur.executemany(
                     """
                     INSERT INTO kg_entity_embeddings (entity_key, model, text_md5, embedding)
-                    SELECT key, %s, md5(%s), %s::halfvec FROM kg_entities WHERE key = %s
+                    SELECT key, %s::text, md5(%s::text), %s::halfvec FROM kg_entities WHERE key = %s
                     ON CONFLICT (entity_key) DO UPDATE SET
                         model = EXCLUDED.model, text_md5 = EXCLUDED.text_md5, embedding = EXCLUDED.embedding
                     """,
