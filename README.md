@@ -69,9 +69,17 @@ Search can run three ways, chosen per question from the Tutor page (or `retrieva
 | Mode | What it does |
 |---|---|
 | `vector` | Embedding similarity over chunks |
-| `graph` | Matches concepts named in the question to the knowledge graph, spreads weight along relationships (two hops), and ranks the pages that mention them |
+| `graph` | Finds the concepts the question names, or means, in the knowledge graph, spreads weight along relationships (two hops), and ranks the pages that mention them |
 | `hybrid` | Reciprocal-rank fusion of the two page rankings |
 | `auto` (default) | The language model picks which tools to call |
+
+Three things happen around every search:
+
+- **Questions that need several facts are split** into two or three smaller searches, and the results are merged. Simple questions stay one search with no extra model call. The tutor uses the steps to guide a student one at a time.
+- **The best results are reranked** by a second small model on Workers AI, inside the same free daily allowance. If it fails or the allowance is short, the normal order is used.
+- **If the books do not cover a question, the answer says so** instead of filling the gap.
+
+How much each of these helps on real textbooks has not been measured yet. See decisions 26 to 30 in [design decisions](docs/design-decisions.md).
 
 The graph is one shared graph across books: a concept found in two books is one node, tied to each book's pages. The retrieval code in `backend/retrieval.py` is the same code the benchmark scores, so benchmark results describe what the tutor actually sees.
 
@@ -111,6 +119,7 @@ The next steps, in order:
 │   ├── agents/                  LangGraph pipeline: Refiner → Query → Response → Eval, plus the Socratic tutor
 │   ├── evaluation/              retrieval benchmark (python -m evaluation)
 │   ├── retrieval.py             vector / graph / hybrid retrieval, shared by chat and the benchmark
+│   ├── reranking.py             second look at the best results
 │   ├── citations.py, storage.py, config.py, mail/
 │   ├── llm_providers.py, llm_policy.py, llm_fallback.py   models and keys, who may use what, what happens on failure
 │   └── requirements.txt
@@ -150,10 +159,11 @@ Upload flow:
   choose pages in the browser → PDF straight to Supabase Storage → one queue row per page
       → worker (GitHub Actions in production, inside the API in development)
           → page text → chunks → bge embeddings (Cloudflare) → chunk_embeddings   (then the book is ready)
-          → DeepSeek extracts concepts and relationships per page → kg_* tables
+          → DeepSeek (or text rules) extracts concepts and relationships per page → kg_* tables
+          → concepts → bge embeddings → kg_entity_embeddings
 
 Question flow:
-  Refiner → Query (vector / graph / hybrid / auto) → Response (answer, quiz, flashcards or tutor move)
+  Refiner (splits if needed) → Query (vector / graph / hybrid / auto, then rerank) → Response (answer, quiz, flashcards or tutor move)
           → Eval (citations, groundedness, quiz validity, answer-leak check) → JSON → React UI
 ```
 
@@ -241,6 +251,9 @@ Copy `.env.example` to `.env`. Full key setup is below.
 | `GUESTS_MAY_USE_PAID_MODELS` | Optional | `yes` lets guests' questions reach paid models (default `no`) |
 | `INGEST_RUNNER` | Optional | Who processes books: `local` (inside the API) or `github`. Default `local`, or `github` in production |
 | `INGEST_CONCURRENCY` | Optional | Pages sent to DeepSeek at once (default `8`, at most `32`) |
+| `GRAPH_BUILDER` | Optional | `ai` (default) or `free`: build the graph with text rules, without DeepSeek. Free, but simpler, and its quality is not measured |
+| `CONCEPT_MATCH_THRESHOLD` | Optional | How close in meaning a question must be to a concept it does not name, 0 to 1 (default `0.7`) |
+| `RERANK` | Optional | `no` turns off the second look at search results (default on, about 2 to 3 neurons per question) |
 | `INGEST_NEURONS_PER_DAY` | Optional | How much of Cloudflare's 10,000 free neurons a day books may use (default `9000`, at most `10000`). See [embedding limits](docs/hosting.md#embedding-limits) |
 | `GITHUB_DISPATCH_TOKEN` / `GITHUB_DISPATCH_REPO` | Production | Lets the API start the GitHub workflow right after an upload. Without them books wait for the hourly run. `GITHUB_DISPATCH_REF` picks the branch (default `main`) |
 | `PROXY_SECRET` | Production | The same value as on the Cloudflare Worker, so the API can trust the visitor address it sends |
@@ -313,7 +326,7 @@ Skip this until login, upload, and search already work. The graph is stored in t
 1. Open [platform.deepseek.com](https://platform.deepseek.com) and create an API key
 2. Paste it as `DEEPSEEK_API_KEY`
 
-DeepSeek also answers the admin once its key is set. Set `ADMIN_LLM_PROVIDER=gemini` to keep Gemini, and `GRAPH_LLM` to build the graph with another model.
+DeepSeek also answers the admin once its key is set. Set `ADMIN_LLM_PROVIDER=gemini` to keep Gemini, and `GRAPH_LLM` to build the graph with another model. `GRAPH_BUILDER=free` builds a simpler graph with no model at all.
 
 ### Supabase (database + PDF storage)
 
@@ -476,7 +489,7 @@ Why the roadmap leans on the knowledge graph as a map of what you know, not just
 
 **RAG and GraphRAG**
 
-This paper is evidence and inspiration for how Argus searches:
+Two papers are evidence and inspiration for how Argus searches. The first:
 
 > Haoyu Han, Li Ma, Yu Wang, Harry Shomer, Kai Guo, Yongjia Lei, Zhisheng Qi, Zhigang Hua, Bo Long, Hui Liu, Charu Aggarwal, Jiliang Tang. "RAG vs. GraphRAG: A Systematic Evaluation and Key Insights." KDD '26, August 2026. [doi.org/10.1145/3770855.3817575](https://doi.org/10.1145/3770855.3817575) ([code](https://github.com/haoyuhan1/RAGvsGraphRAG))
 
@@ -487,6 +500,20 @@ What it supports here:
 - **Searching only graph triplets does poorly** (41.2 on MultiHop-RAG), which is why our graph points to pages and the model reads the original text.
 
 These are the paper's results on news, Wikipedia-style and novel datasets. They are not measurements of Argus or of textbooks, and Argus does not implement HippoRAG2. The [benchmark](backend/evaluation/README.md) is there to measure our own.
+
+The second, a preprint:
+
+> Dongzhe Fan, Zheyi Xue, Siyuan Liu, Qiaoyu Tan. "Do We Still Need GraphRAG? Benchmarking RAG and GraphRAG for Agentic Search Systems." arXiv:2604.09666, April 2026. [arxiv.org/abs/2604.09666](https://arxiv.org/abs/2604.09666)
+
+What it supports here:
+
+- **Graphs help mainly on multi-hop questions**, the ones where one fact leads to the next.
+- **Plain search is competitive on simple questions**, so those stay a single search.
+- **Repeated search with question splitting narrows only part of the gap.** That is why Argus splits questions and still keeps the graph.
+
+Read the size of the gap with care. The paper's plain search went through a full 2018 copy of Wikipedia, while its graphs were built from the passages that came with each question, which is a much easier place to look. Its gap of about 27 points is probably overstated; Han et al. found about 3.
+
+Argus implements neither HippoRAG2 nor LinearRAG. The optional [graph without a model](docs/design-decisions.md#30-a-graph-without-a-model-as-an-option) borrows one idea from [LinearRAG (Zhuang et al., arXiv 2510.10114)](https://arxiv.org/abs/2510.10114): linking concepts by where they appear instead of asking a model.
 
 **Knowledge graphs, prerequisites and mastery**
 

@@ -17,7 +17,7 @@ In development the API does the work itself. In production GitHub Actions does (
 ```
 python -m ingestion run                  process everything queued
 python -m ingestion pending              is anything queued? yes or no
-python -m ingestion reembed              embed all stored chunks again after a model change
+python -m ingestion reembed              embed all stored chunks and concepts again after a model change
 python -m ingestion reembed --drop-old   the same, then delete the old vectors
 ```
 
@@ -30,6 +30,7 @@ python -m ingestion reembed --drop-old   the same, then delete the old vectors
 | `pdf.py`, `furniture.py`, `chunking.py`, `tokens.py` | Page text, without headers and page numbers, cut into chunks that fit the embedding model |
 | `embeddings.py`, `pacing.py` | Vectors from Cloudflare Workers AI, inside its free daily allowance |
 | `extractor.py` | Asks DeepSeek, or the models in `GRAPH_LLM`, for a page's concepts and relationships |
-| `reembed.py` | Moves stored chunks to a new embedding model |
+| `free_extractor.py` | Finds concepts with text rules instead, when `GRAPH_BUILDER=free` |
+| `reembed.py` | Embeds concepts, and moves stored chunks and concepts to a new embedding model |
 | `errors.py` | Tells a used-up limit from a failed page, and words both without book text |
 | `logs.py` | Keeps titles, text and secrets out of the public GitHub logs |

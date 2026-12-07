@@ -29,6 +29,11 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 | 23 | [The admin chooses pages before anything is sent to a model](#23-the-admin-chooses-pages-before-anything-is-sent-to-a-model) | Active |
 | 24 | [bge-base-en-v1.5 on Cloudflare Workers AI](#24-bge-base-en-v15-on-cloudflare-workers-ai) | Active, quality not yet measured |
 | 25 | [A model per agent, with backups that cannot cost guests money](#25-a-model-per-agent-with-backups-that-cannot-cost-guests-money) | Active |
+| 26 | [Split a question only when it needs several facts](#26-split-a-question-only-when-it-needs-several-facts) | Active, benefit not yet measured |
+| 27 | [Find concepts by meaning as well as by name](#27-find-concepts-by-meaning-as-well-as-by-name) | Active, threshold not yet tuned |
+| 28 | [Rerank the best results, on by default](#28-rerank-the-best-results-on-by-default) | Active, benefit not yet measured |
+| 29 | [Say when the books do not cover a question, and measure it](#29-say-when-the-books-do-not-cover-a-question-and-measure-it) | Active |
+| 30 | [A graph without a model, as an option](#30-a-graph-without-a-model-as-an-option) | Off by default, quality not measured |
 
 ---
 
@@ -75,6 +80,8 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 **Decision.** Ingestion sends each page to DeepSeek and stores the concepts and relationships it returns. Every read (viewer, retrieval) is plain SQL.
 
 **Why.** DeepSeek is cheap for bulk extraction, and keeping models out of the read path means the public graph costs nothing per visitor and works when no API key is set on the server.
+
+**Later.** The graph can also be built without a model, see 30. Reading it may use the question's embedding, see 27, but never needs it.
 
 **Cost.** Extraction quality depends on one model. A book processed without `DEEPSEEK_API_KEY` is searchable but has no graph; *Build graph* on the Admin page adds it later.
 
@@ -298,3 +305,74 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 **Cost.** More settings, and answers can change in style when a backup steps in. Failures are remembered per process, so a restart forgets them.
 
 **Revisit when** there are more providers than fit in a list of variables.
+
+### 26. Split a question only when it needs several facts
+
+**Context.** "What does the algorithm that elects Raft's leader need to stay correct?" needs one fact to look up the next. One search for the whole sentence tends to find only one of them.
+
+**Decision.** The Refiner, which rewrites every question anyway, may add two or three smaller searches. A later one can say `[1]` for what the first one finds. The page rankings are merged with reciprocal-rank fusion, so the best page of each step comes before the second best of any.
+
+- **Simple questions cost nothing extra.** The Refiner writes one query, and everything runs as before.
+- **Filling in `[1]` takes one short model call**, at most two per question with retries included. Split questions skip the call in which the model picks its tools, so in `auto` the total goes from one fewer to one more.
+- **Any failure means one search for the whole question**: steps that make no sense, a finding the excerpts do not contain, an error, or the cap.
+- **The tutor teaches one step at a time.** It aims at the first step the student has not reached, and replies are checked for giving away the later ones. This can add one check to a reply that reveals or confirms something.
+- The steps are in the answer's `meta`. What a later step searched for can hold the answer to an earlier one, so only the admin sees that part.
+
+**Evidence.** [Do We Still Need GraphRAG? (Fan et al., preprint)](https://arxiv.org/abs/2604.09666) finds that repeated search with question splitting makes plain search much better and closes part of the gap to graph search, not all of it. See the [caveat in the README](../README.md#research-and-sources).
+
+**Cost.** The Refiner can split a question that did not need it, which takes longer and spreads the excerpts thinner.
+
+**Revisit when** the answers to multi-hop questions have been compared with and without it. The benchmark scores the search before any splitting.
+
+### 27. Find concepts by meaning as well as by name
+
+**Context.** Graph search began only when the question contained a concept's name. "How far apart are the values?" never reached *variance*.
+
+**Decision.** Each concept gets a vector from its name and description, made by the model that embeds pages (24) and paid from the same daily budget. The question's vector is compared with them, and up to five concepts at or above a similarity of 0.7 (`CONCEPT_MATCH_THRESHOLD`) are added.
+
+- **No second call.** The question is embedded once, for pages and concepts together.
+- **A named concept counts for more** than a similar one.
+- **Below the threshold nothing matches**, so an unrelated question still finds no graph pages. Without a vector, matching by name still works.
+- Vectors are made after a book's pages, because pages matter more when the allowance is short. What is missing is worked out from the tables, so an interrupted run carries on, and a changed description is embedded again. `reembed` covers them.
+- There is no vector index. Comparing some tens of thousands of concepts one by one is exact and fast enough, and an index would double the space.
+
+**Cost.** By estimate a few hundred neurons and a few megabytes per 500-page book. **The threshold is a guess.** This model gives even unrelated texts fairly high scores, so 0.7 may let some through.
+
+**Revisit when** the benchmark on real books shows how often a match by meaning helps or misleads.
+
+### 28. Rerank the best results, on by default
+
+**Decision.** `@cf/baai/bge-reranker-base` on Workers AI reads the question together with each of the best 24 chunks and puts them in a new order. In `vector` that order is used. In `graph` and `hybrid` it is merged with the earlier one, because a graph page can matter without sharing words with the question.
+
+**Why on.** It costs [283 neurons per million tokens](https://developers.cloudflare.com/workers-ai/platform/pricing/), about 21 times less than embedding the same text. By estimate that is 2 to 3 neurons per question, so the 1,000 neurons kept from books cover some hundreds of questions a day. It needs no new key.
+
+- **Same daily budget**, and it stops at 9,800 of the 10,000 so that it can never use up what questions need to be searched at all.
+- **It is skipped without an error** when the budget is short, the service fails or it takes more than 5 seconds. `meta` says so, and the benchmark counts it.
+- When a question is split, its steps share the 24 chunks.
+- `RERANK=no` turns it off.
+
+**Cost.** One more request per search, so a slower answer. Cloudflare documents neither the model's input limit nor a rate limit for it, and does not say whether the question is charged once or per chunk. We count it per chunk. **Whether it finds better pages here has not been measured.**
+
+**Revisit when** the benchmark has been run with and without it (`--no-rerank`).
+
+### 29. Say when the books do not cover a question, and measure it
+
+**Context.** Nothing told the model what to do when the excerpts did not hold the answer, so it could fill the gap from its own knowledge.
+
+**Decision.** Answers then start with one fixed sentence, "Your books don't cover this." The tutor has a move for it. The checker accepts such an answer at once, because it claims nothing. `meta.not_covered` reports it.
+
+`python -m evaluation answers` asks the whole app both kinds of question and shows, for each retrieval mode, how often it declines when it should and how often it declines when it should not. Both numbers matter: an app that always declines would be perfect on the first. Questions also carry the number of facts they need, so every result is split into single-hop and multi-hop.
+
+**Cost.** A fixed sentence is easy to count but can be missed when a model rewords it, which counts as not declining. The checker cannot tell a wrong "not covered" from a right one, so weak search now shows up as a refusal rather than a poor answer.
+
+### 30. A graph without a model, as an option
+
+**Decision.** With `GRAPH_BUILDER=free` plain text rules build the graph: phrases that come back on at least three pages, names and abbreviations, and words the text defines. Concepts in the same sentence are linked as *related to*, with that sentence as the evidence. A book then costs nothing on DeepSeek. The default stays `ai`.
+
+- It needs no new dependency and takes seconds for a whole book. It runs wherever books are processed, which in production is GitHub, not Render.
+- Each page records what built its graph.
+- The idea of building the graph without a model comes from [LinearRAG](https://arxiv.org/abs/2510.10114). This is not LinearRAG, which finds entities with a trained model and searches in a different way.
+
+**Why not the default.** The rules do not know what a link means. There is no *requires* or *part of*, which the graph viewer shows and the planned mastery features need. On one textbook, looked at by hand, most concepts were sensible terms, but there were also stray words such as "false" and halves of longer terms. Descriptions are rare. **Its effect on search has not been measured**, and it works for English only.
+
+**Changing over.** The setting applies to pages processed from then on. To rebuild a book with a model, upload it again.

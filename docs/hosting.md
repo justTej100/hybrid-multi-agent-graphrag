@@ -115,7 +115,7 @@ What the Worker (`frontend/worker/index.js`) does:
 
 If the token is missing or expired, uploads still work. They wait for the hourly run, and the Admin page says so.
 
-Optional repository **variables** on the same page: `INGEST_CONCURRENCY` (pages sent to DeepSeek at once, default 8, at most 32), `INGEST_NEURONS_PER_DAY` (9000, at most 10000), `SUPABASE_BUCKET`, `DEEPSEEK_MODEL`, and `GRAPH_LLM` and `LLM_PROVIDERS` ([models and keys](#models-and-keys)).
+Optional repository **variables** on the same page: `INGEST_CONCURRENCY` (pages sent to DeepSeek at once, default 8, at most 32), `INGEST_NEURONS_PER_DAY` (9000, at most 10000), `SUPABASE_BUCKET`, `DEEPSEEK_MODEL`, `GRAPH_BUILDER` (`free` builds the graph with text rules and never calls DeepSeek; default `ai`), and `GRAPH_LLM` and `LLM_PROVIDERS` ([models and keys](#models-and-keys)).
 
 The workflow's logs are public. They contain counts and kinds of error only, never titles or book text.
 
@@ -172,7 +172,9 @@ Using Workers AI for chat spends the same 10,000 neurons a day as the embeddings
 Cloudflare gives every account 10,000 neurons a day, starting again at 00:00 UTC. This model costs 6,058 neurons per million tokens, so that is about 1.65 million tokens a day.
 
 - **A 500-page book** gives roughly 1,400 chunks and takes an estimated 2,500 to 3,700 neurons. That is two or three books a day, and a book needs only about 15 requests. These are calculations, not measurements.
-- **Books may use 9,000 a day** (`INGEST_NEURONS_PER_DAY`). The other 1,000 are kept for questions, which cost less than one neuron each unless they are long.
+- **Books may use 9,000 a day** (`INGEST_NEURONS_PER_DAY`). The other 1,000 are kept for questions.
+- **A question** takes about 3 neurons by estimate: well under 1 to embed it, or each of its steps when it is split, and 2 to 3 to rerank the results. Reranking stops at 9,800 a day so that searching itself always has some left. `RERANK=no` on Render turns it off.
+- **Concepts** are embedded after a book's pages, by estimate a few hundred neurons for a 500-page book. If the allowance runs out, the next run carries on, and until then those concepts are found by name only.
 - **The API and the hourly runs share one count**, kept in Postgres. Cloudflare does not report what a request cost, so the count is an estimate that runs high. Anything else you run on Workers AI in the same account is not in it.
 - **When the day's share is used up**, the run stops, everything done so far is saved, and a later run carries on after 00:00 UTC. The Admin page says so. No page is marked as failed.
 - **It never goes past the free 10,000**, whatever the settings, also if you upgrade the account to a paid Workers plan. Going further would need a change in the code.

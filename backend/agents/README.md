@@ -14,6 +14,8 @@ Each agent gets its own list of models from `llm_policy.py`. Without settings th
 
 `RefinerAgent.py` rewrites the student question into a retrieval query and carries the requested mode forward. Later retries see the evaluation failure so the next query can aim at missing evidence.
 
+`steps.py` reads the smaller searches the Refiner may add for a question that needs several facts, and fills a later one in with what an earlier one found.
+
 `QueryAgent.py` resolves which ready documents the question may use, runs vector search, and, when the graph is on, asks the knowledge graph for related concepts. Scope is the whole library or one document id. Sources keep the document id, title, page number, and text the UI and the citation checker need.
 
 `ResponseAgent.py` writes the student-facing result. Chat and summary are prose with `[pN]` citations. Quiz is a set of questions, each with choices and the index of the correct choice. Flashcards are items with a front, a back, and citation markers. Those shapes are what the Quiz and Flashcards screens render.
