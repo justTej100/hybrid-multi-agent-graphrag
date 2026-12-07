@@ -419,3 +419,24 @@ def test_saving_concept_vectors_while_books_are_deleted_never_deadlocks(database
 
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(work, range(45)))
+
+
+def test_each_page_remembers_what_built_its_graph(database) -> None:
+    from data import pages
+
+    async def scenario() -> str:
+        book = await _book(3)
+        claims = await pages.claim_pages('embed', 9, 60)
+        await pages.save_embedded([_embedded(claim) for claim in claims], 'hash-embedder')
+        first, second, _ = await pages.claim_pages('graph', 9, 60)
+        assert await pages.save_graph(first, *_edge('one'), 'free')
+        assert await pages.save_graph(second, *_edge('two'))
+        return book
+
+    book = _run(scenario())
+    rows = _rows('SELECT graph_builder FROM ingestion_pages ORDER BY page_number')
+    assert [row['graph_builder'] for row in rows] == ['free', 'ai', None]
+    assert _run(pages.progress())[book]['graph_free'] == 1
+    _run(pages.set_skipped(book, [1]))
+    assert _run(pages.progress())[book]['graph_free'] == 0
+    assert _run(pages.skipped_pages(book)) == {1}

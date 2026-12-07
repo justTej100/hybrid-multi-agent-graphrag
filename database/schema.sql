@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS pending_uploads (
 -- runs out and another worker takes them. After a failure lease_until is the
 -- earliest time to try again, with no lease_token.
 --   embed_status: pending, done, failed, skipped (left out by the admin)
---   graph_status: the same, plus not_built (no DeepSeek key when it was its turn)
+--   graph_status: the same, plus not_built (no model was set up when it was its turn)
 CREATE TABLE IF NOT EXISTS ingestion_pages (
     document_id UUID NOT NULL
         REFERENCES documents(id)
@@ -60,6 +60,11 @@ CREATE TABLE IF NOT EXISTS ingestion_pages (
     lease_until TIMESTAMPTZ,
     PRIMARY KEY (document_id, page_number)
 );
+
+-- What built the graph of this page: ai (a model) or free (plain text rules).
+-- Null until it is built, for blank pages, and for pages from before this was kept.
+ALTER TABLE ingestion_pages ADD COLUMN IF NOT EXISTS graph_builder TEXT
+    CHECK (graph_builder IN ('ai', 'free'));
 
 CREATE TABLE IF NOT EXISTS chunks (
     chunk_id TEXT PRIMARY KEY,

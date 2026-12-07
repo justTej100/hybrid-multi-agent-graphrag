@@ -23,6 +23,8 @@ export type Ingestion = {
   graph_built: number;
   graph_left: number;
   graph_not_built: number;
+  /** Pages whose graph was made by text rules instead of a model. */
+  graph_free: number;
   failed: number;
   failed_pages: { page_number: number; step: 'embedding' | 'graph'; error: string | null }[];
   active: boolean;

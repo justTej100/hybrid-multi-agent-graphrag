@@ -91,6 +91,11 @@ def ingest_neurons_per_day() -> int:
     return min(FREE_NEURONS_PER_DAY, _whole_number('INGEST_NEURONS_PER_DAY', 9_000))
 
 
+def graph_builder() -> str:
+    """What finds the concepts of a new book: 'ai' (a model) or 'free' (plain text rules). Set with GRAPH_BUILDER."""
+    return 'free' if os.environ.get('GRAPH_BUILDER', '').strip().lower() == 'free' else 'ai'
+
+
 def concept_match_threshold() -> float:
     """How close a question must be to a concept it does not name (CONCEPT_MATCH_THRESHOLD, 0 to 1).
 

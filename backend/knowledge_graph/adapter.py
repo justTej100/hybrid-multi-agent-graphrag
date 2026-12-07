@@ -33,21 +33,26 @@ class KnowledgeGraphAdapter:
         self.store = store
         self.extractor = extractor
         self.can_extract = extractor is not None
+        # 'ai' or 'free' (ingestion/free_extractor.py). Kept with every page it reads.
+        self.builder = getattr(extractor, 'builder', 'ai')
         self.resolver = EntityResolver()
         self.hops = hops
         self.decay = decay
 
     # ------------------------------------------------------------------ ingest
 
-    def read_page(self, text: str, title: str = '') -> dict:
+    def read_page(self, text: str, title: str = '', pages: tuple[str, ...] = ()) -> dict:
         """Ask the extractor about one page and tidy its answer, without saving anything.
+
+        `pages` is the text of the whole book, which only the free builder uses.
 
         Returns {'entities': [{key, name, type, description}], 'edges': [{source, target, type, evidence}],
                  'listed': how many of the entities the model named itself}.
         """
         if self.extractor is None:
             raise RuntimeError('Graph extraction needs DEEPSEEK_API_KEY or GRAPH_LLM.')
-        graph = self.extractor.extract(text, title) or {}
+        extra = (pages,) if self.builder == 'free' else ()
+        graph = self.extractor.extract(text, title, *extra) or {}
         entities = self.resolver.resolve_entities(graph.get('entities') or [])
         listed = len(entities)
         known = {entity['key'] for entity in entities}

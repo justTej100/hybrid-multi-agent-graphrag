@@ -41,10 +41,11 @@ export default function IngestionStatus({ doc, busy, onContinue }: Props) {
       {working && !doc.ingest_note && !state.active && doc.status !== 'error' && <p>Waiting for a worker to start.</p>}
       {state.graph_not_built > 0 && (
         <p>
-          No concept graph for {state.graph_not_built} page{state.graph_not_built === 1 ? '' : 's'}: DEEPSEEK_API_KEY was not set where the
+          No concept graph for {state.graph_not_built} page{state.graph_not_built === 1 ? '' : 's'}: no model was set up where the
           book was processed. Search works without it.
         </p>
       )}
+      {working && state.graph_free > 0 && <p>The graph is built with text rules, not a model (GRAPH_BUILDER=free).</p>}
       {state.failed > 0 && (
         <details className="ingest-problem">
           <summary>{state.failed} page{state.failed === 1 ? '' : 's'} failed. The rest of the book works.</summary>

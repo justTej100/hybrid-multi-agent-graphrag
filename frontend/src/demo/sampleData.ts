@@ -16,6 +16,7 @@ export function ingestion(pages: number, changes: Partial<Ingestion> = {}): Inge
     graph_built: pages,
     graph_left: 0,
     graph_not_built: 0,
+    graph_free: 0,
     failed: 0,
     failed_pages: [],
     active: false,

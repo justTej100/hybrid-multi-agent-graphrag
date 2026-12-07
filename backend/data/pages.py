@@ -109,7 +109,7 @@ class _Postgres:
         return row['seconds']
 
     @staticmethod
-    def _finish(conn, claim: Claim, changes: str) -> bool:
+    def _finish(conn, claim: Claim, changes: str, values: tuple = ()) -> bool:
         """Mark the page finished if this worker still holds it and the book still exists."""
         if not conn.execute('SELECT 1 FROM documents WHERE id = %s FOR KEY SHARE', (claim.document_id,)).fetchone():
             return False
@@ -119,7 +119,7 @@ class _Postgres:
             SET {changes}, last_error = NULL, lease_token = NULL, lease_until = NULL
             WHERE document_id = %s AND page_number = %s AND lease_token = %s
             """,
-            (claim.document_id, claim.page_number, claim.token),
+            (*values, claim.document_id, claim.page_number, claim.token),
         )
         return updated.rowcount == 1
 
@@ -140,9 +140,9 @@ class _Postgres:
                 saved += 1
         return saved
 
-    def save_graph(self, claim: Claim, entities: list[dict], edges: list[dict]) -> bool:
+    def save_graph(self, claim: Claim, entities: list[dict], edges: list[dict], builder: str) -> bool:
         with connect() as conn:
-            if not self._finish(conn, claim, "graph_status = 'done'"):
+            if not self._finish(conn, claim, "graph_status = 'done', graph_builder = %s", (builder,)):
                 return False
             graph.write_page(conn, claim.document_id, claim.page_number, entities, edges)
         return True
@@ -338,7 +338,7 @@ class _Postgres:
             left_out = conn.execute(
                 """
                 UPDATE ingestion_pages
-                SET embed_status = 'skipped', graph_status = 'skipped', last_error = NULL,
+                SET embed_status = 'skipped', graph_status = 'skipped', graph_builder = NULL, last_error = NULL,
                     lease_token = NULL, lease_until = NULL
                 WHERE document_id = %s AND embed_status <> 'skipped' AND page_number = ANY(%s::int[])
                 RETURNING page_number
@@ -384,6 +384,7 @@ class _Postgres:
                    COUNT(*) FILTER (WHERE embed_status = 'done' AND graph_status = 'done') AS graph_built,
                    COUNT(*) FILTER (WHERE embed_status = 'done' AND graph_status = 'pending') AS graph_left,
                    COUNT(*) FILTER (WHERE graph_status = 'not_built') AS graph_not_built,
+                   COUNT(*) FILTER (WHERE graph_builder = 'free') AS graph_free,
                    COUNT(*) FILTER (WHERE embed_status = 'failed' OR graph_status = 'failed') AS failed,
                    COALESCE(BOOL_OR(lease_token IS NOT NULL AND lease_until > NOW()), false) AS active
             FROM ingestion_pages
@@ -449,12 +450,12 @@ class _Memory:
             saved += 1
         return saved
 
-    def save_graph(self, claim: Claim, entities: list[dict], edges: list[dict]) -> bool:
+    def save_graph(self, claim: Claim, entities: list[dict], edges: list[dict], builder: str) -> bool:
         row = self._held(claim)
         if row is None:
             return False
         graph.get_store().save_page(claim.document_id, claim.page_number, entities, edges)
-        row.update(graph_status='done', last_error=None, lease_token=None, lease_until=None)
+        row.update(graph_status='done', graph_builder=builder, last_error=None, lease_token=None, lease_until=None)
         return True
 
     def fail(self, claim: Claim, stage: str, message: str, wait: float) -> None:
@@ -529,6 +530,7 @@ class _Memory:
                     'graph_status': state,
                     'embed_tries': 0,
                     'graph_tries': 0,
+                    'graph_builder': None,
                     'last_error': None,
                     'lease_token': None,
                     'lease_until': None,
@@ -577,7 +579,7 @@ class _Memory:
             if row['embed_status'] == 'skipped' and number not in skipped:
                 row.update(embed_status='pending', graph_status='pending', embed_tries=0, graph_tries=0)
             elif row['embed_status'] != 'skipped' and number in skipped:
-                row.update(embed_status='skipped', graph_status='skipped', last_error=None)
+                row.update(embed_status='skipped', graph_status='skipped', graph_builder=None, last_error=None)
                 row.update(lease_token=None, lease_until=None)
                 left_out.append(number)
         memory.chunks[:] = [
@@ -621,6 +623,7 @@ class _Memory:
                     'graph_built': sum(pair == ('done', 'done') for pair in pairs),
                     'graph_left': sum(pair == ('done', 'pending') for pair in pairs),
                     'graph_not_built': sum(state == 'not_built' for _, state in pairs),
+                    'graph_free': sum(row['graph_builder'] == 'free' for row in rows.values()),
                     'failed': sum('failed' in pair for pair in pairs),
                     'active': any(bool(row['lease_token']) and row['lease_until'] > now for row in rows.values()),
                 }
@@ -652,9 +655,15 @@ async def save_embedded(pages: list[EmbeddedPage], model: str | None) -> int:
     return await _run('save_embedded', pages, model)
 
 
-async def save_graph(claim: Claim, entities: list[dict], edges: list[dict]) -> bool:
+async def skipped_pages(document_id: str) -> set[int]:
+    """The pages the admin left out of this book."""
+    rows = await _run('notable', document_id)
+    return {row['page_number'] for row in rows if row['embed_status'] == 'skipped'}
+
+
+async def save_graph(claim: Claim, entities: list[dict], edges: list[dict], builder: str = 'ai') -> bool:
     """Store one page's concepts and mark it done, together. False if the page was no longer ours."""
-    return await _run('save_graph', claim, entities, edges)
+    return await _run('save_graph', claim, entities, edges, builder)
 
 
 async def fail_page(claim: Claim, stage: str, message: str, wait: float = 0) -> None:

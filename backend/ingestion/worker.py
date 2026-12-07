@@ -36,6 +36,7 @@ from data.pages import (
     set_note,
     set_pages,
     settle,
+    skipped_pages,
 )
 from data.uploads import forget_upload, stale_uploads
 from ingestion.chunking import chunk_pages
@@ -63,6 +64,7 @@ BOOKS_IN_MEMORY = 3
 class Book:
     title: str
     pages: dict[int, str]
+    texts: tuple[str, ...]  # the same, for the free graph builder, without the pages the admin left out
 
 
 class _Service:
@@ -227,7 +229,9 @@ class Worker:
             return None
         logger.info('Opened a book of %d pages', len(pages))
         clean = await asyncio.to_thread(strip_page_furniture, pages)
-        return Book(document['title'], {page['page_number']: page['text'].strip() for page in clean})
+        texts = {page['page_number']: page['text'].strip() for page in clean}
+        skipped = await skipped_pages(document_id)
+        return Book(document['title'], texts, tuple(text for number, text in texts.items() if number not in skipped))
 
     async def _claim(self, stage: str, limit: int) -> list[Claim]:
         claims = await claim_pages(stage, limit, LEASE_SECONDS, self._unusable)
@@ -375,7 +379,7 @@ class Worker:
             text = book.pages.get(claim.page_number, '')
             try:
                 page = await asyncio.get_running_loop().run_in_executor(
-                    self._threads, kg.read_page, text, book.title
+                    self._threads, kg.read_page, text, book.title, book.texts
                 )
             except Exception as exc:
                 await self._graph.failed(claim, exc)
@@ -384,7 +388,7 @@ class Worker:
             # This answer has been paid for, so a hiccup in the database should not lose it.
             for attempt in range(3):
                 try:
-                    self.graphed += await save_graph(claim, page['entities'], page['edges'])
+                    self.graphed += await save_graph(claim, page['entities'], page['edges'], kg.builder)
                     break
                 except Exception as exc:
                     if attempt == 2 or not is_outage(exc):

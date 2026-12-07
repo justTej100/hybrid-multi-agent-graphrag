@@ -374,3 +374,21 @@ async def test_concepts_are_embedded_after_the_pages_and_only_once(embedder, ext
     assert embedder.concepts == {'variance: spread of data': 1, 'data: observations': 1}
     await _worker().run()
     assert set(embedder.concepts.values()) == {1}
+
+
+async def test_a_whole_book_without_a_model(embedder, monkeypatch) -> None:
+    from ingestion.free_extractor import FreeExtractor
+
+    texts = ['The osmotic pressure rises in the root cap.', 'The osmotic pressure falls in the root cap.', 'Osmotic pressure.']
+    monkeypatch.setattr(module, 'download_pdf', lambda path: make_pdf(*texts))
+    await create_upload(BOOK, 'Garden Book', None, False, f'documents/{BOOK}/book.pdf')
+    assert await confirm_upload(BOOK, 3, [3])
+    store = MemoryGraph()
+    set_kg_adapter(KnowledgeGraphAdapter(store, FreeExtractor()))
+    try:
+        await _worker().run()
+    finally:
+        set_kg_adapter(None)
+    state = await _progress()
+    assert (state['graph_built'], state['graph_free'], state['failed']) == (2, 2, 0)
+    assert {'osmotic pressure', 'root cap'} <= set(store.entities)
