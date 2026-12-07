@@ -439,4 +439,4 @@ def test_each_page_remembers_what_built_its_graph(database) -> None:
     assert _run(pages.progress())[book]['graph_free'] == 1
     _run(pages.set_skipped(book, [1]))
     assert _run(pages.progress())[book]['graph_free'] == 0
-    assert _run(pages.skipped_pages(book)) == {1}
+    assert _run(pages.skipped_pages(book)) == [1]

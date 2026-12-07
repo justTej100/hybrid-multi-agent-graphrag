@@ -152,7 +152,8 @@ def test_knowledge_graph_ingestion_and_search(integration_client) -> None:
 
     from agents.QueryAgent import _run_graph_search
 
-    facts = asyncio.run(_run_graph_search('what is variance', {'type': 'document', 'document_id': document_id}))
+    scope = {'type': 'document', 'document_id': document_id}
+    facts = asyncio.run(_run_graph_search('what is variance', scope, 'what is variance'))
     assert 'variance' in facts.lower()
     assert 'data' in facts.lower()
 

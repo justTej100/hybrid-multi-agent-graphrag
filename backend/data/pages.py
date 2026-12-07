@@ -655,12 +655,6 @@ async def save_embedded(pages: list[EmbeddedPage], model: str | None) -> int:
     return await _run('save_embedded', pages, model)
 
 
-async def skipped_pages(document_id: str) -> set[int]:
-    """The pages the admin left out of this book."""
-    rows = await _run('notable', document_id)
-    return {row['page_number'] for row in rows if row['embed_status'] == 'skipped'}
-
-
 async def save_graph(claim: Claim, entities: list[dict], edges: list[dict], builder: str = 'ai') -> bool:
     """Store one page's concepts and mark it done, together. False if the page was no longer ours."""
     return await _run('save_graph', claim, entities, edges, builder)
@@ -737,6 +731,7 @@ async def progress() -> dict[str, dict[str, Any]]:
 
 
 async def skipped_pages(document_id: str) -> list[int]:
+    """The pages the admin left out of this book."""
     rows = await _run('notable', str(document_id))
     return [row['page_number'] for row in rows if row['embed_status'] == 'skipped']
 
