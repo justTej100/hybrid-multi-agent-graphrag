@@ -28,6 +28,7 @@ python -m ingestion reembed --drop-old   the same, then delete the old vectors
 | `worker.py` | Claims pages and runs both steps |
 | `runner.py`, `dispatch.py` | Start the work: in this process, or by asking GitHub |
 | `pdf.py`, `furniture.py`, `chunking.py`, `tokens.py` | Page text, without headers and page numbers, cut into chunks that fit the embedding model |
+| `exercises.py` | Pairs exercises with their printed solutions by chapter and number, with plain rules |
 | `embeddings.py`, `pacing.py` | Vectors from Cloudflare Workers AI, inside its free daily allowance |
 | `extractor.py` | Asks DeepSeek, or the models in `GRAPH_LLM`, for a page's concepts and relationships |
 | `free_extractor.py` | Finds concepts with text rules instead, when `GRAPH_BUILDER=free` |

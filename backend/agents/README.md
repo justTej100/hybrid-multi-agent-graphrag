@@ -27,3 +27,5 @@ Each agent gets its own list of models from `llm_policy.py`. Without settings th
 `models.py` makes a list of models look like one to an agent: it calls the first and moves on to the next when `llm_fallback.py` says so.
 
 `service.py` is the only function the HTTP layer should call. `run_study` invokes the graph. `set_llm` installs the fake or live model for the process. Model API failures become `LLMError` with status 502, 503 or 429, a message that is safe for anyone, and a detail for the admin. Neither quotes the provider.
+
+With an `exercise_id`, the tutor works on an exercise from a book. Only its planner and the checkers in `EvalAgent.py` see the printed solution, and `service.py` never returns it. See decision 31 in `docs/design-decisions.md`.

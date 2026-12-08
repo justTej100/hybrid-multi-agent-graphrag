@@ -6,6 +6,8 @@ The file walks the product the UI depends on. Health. Anonymous chat is rejected
 
 `test_uploads.py` covers the two-step upload, choosing and changing pages, and retry and resume.
 
+`test_exercises_api.py` covers practice, the match report and the tutor on an exercise. It checks that no response holds a solution before it is asked for.
+
 Two cases match the session and graph work. An admin chat creates a session that the session list returns, and a follow-up stays on that session. A guest chat does not add a session, and a guest who asks for the session list is forbidden. The graph routes are public. Without a database `/graph/data` reports the graph disabled. With the offline demo graph loaded, a visitor sees the most-mentioned concepts and only the edges between them, and a concept returns short excerpts from every book that mentions it, its links, and whether the PDF may be opened (admin yes, visitor no).
 
 When a screen and the API disagree, this file is the contract to fix first. The React pages read the same JSON fields these assertions check.

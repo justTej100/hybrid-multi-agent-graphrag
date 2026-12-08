@@ -34,6 +34,7 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 | 28 | [Rerank the best results, on by default](#28-rerank-the-best-results-on-by-default) | Active, benefit not yet measured |
 | 29 | [Say when the books do not cover a question, and measure it](#29-say-when-the-books-do-not-cover-a-question-and-measure-it) | Active |
 | 30 | [A graph without a model, as an option](#30-a-graph-without-a-model-as-an-option) | Off by default, quality not measured |
+| 31 | [Pair exercises with their printed solutions by rules, and keep solutions apart](#31-pair-exercises-with-their-printed-solutions-by-rules-and-keep-solutions-apart) | Active |
 
 ---
 
@@ -269,7 +270,7 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 
 **Cost.** One more step for each upload. The rules are for English books. A repeated line at the top of pages that is real content could be removed as a header.
 
-**Next.** Matching exercises to their solutions, which are often at the back of the book, is not built. This is why answers and exercises are never suggested for skipping.
+**Since then.** Pages with printed solutions have their own mark, which is suggested too. See [decision 31](#31-pair-exercises-with-their-printed-solutions-by-rules-and-keep-solutions-apart).
 
 ### 24. bge-base-en-v1.5 on Cloudflare Workers AI
 
@@ -376,3 +377,19 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 **Why not the default.** The rules do not know what a link means. There is no *requires* or *part of*, which the graph viewer shows and the planned mastery features need. On one textbook, looked at by hand, most concepts were sensible terms, but there were also stray words such as "false" and halves of longer terms. Descriptions are rare. **Its effect on search has not been measured**, and it works for English only.
 
 **Changing over.** The setting applies to pages processed from then on. To rebuild a book with a model, upload it again.
+
+### 31. Pair exercises with their printed solutions by rules, and keep solutions apart
+
+**Context.** Textbooks print exercises in the chapters and their solutions at the back, or in a separate manual. With the solutions in the search index, any chat could quote one by accident.
+
+**Decision.** A page is now *included*, *skipped* or *solutions*. Solution pages are never embedded, searched, cited or read for the graph. The worker reads them only to pair each solution with its exercise by chapter and number (`backend/ingestion/exercises.py`). This uses plain rules and no model, so it costs nothing.
+
+- **A wrong pair is worse than none.** Unclear numbers, two lists in one chapter and solutions without an exercise are left unmatched and listed in the admin's report. Solutions that only point elsewhere are kept but not given to students. Items far longer than the rest wait for the admin. Nothing is ever written by a model.
+- **A separate manual** is a PDF marked as the solution manual of a book. The book's own solutions come first and the manual fills the gaps. If its solutions share too few words with the questions, as with another edition, it is not used until the admin says so.
+- **It runs again** when pages or manuals change. A counter per book (`exercise_runs`) records that a match is wanted, so an interrupted run is picked up later. Corrections by the admin are kept.
+- **Solutions have their own table.** The query that lists exercises for students does not read it. One route returns a solution, and only when someone asks for it.
+- **The tutor** compares an attempt with the solution. Only the planner and the checkers see the solution. No tutoring move may state it, and a reply is also compared with it word for word, without a model. A reply that keeps failing is replaced by a fixed question. To see the solution, the student presses *Show solution*.
+
+**Cost.** One more thing to check for each book, though the pages are suggested. The rules are for English books with numbered exercises. Solutions on pages that were not marked stay searchable, and the report warns about them. The word-for-word check does not catch a reworded solution; that depends on the model that checks the reply. A shared PDF still shows its solution pages to anyone who scrolls there.
+
+**Revisit when** formulas are read properly. The text is stored as the PDF gives it, with its pages, so matching again replaces it.

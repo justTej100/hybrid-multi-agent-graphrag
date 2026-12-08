@@ -28,7 +28,7 @@ flowchart LR
 |---|---|---|---|
 | Home | Pitch, counts, sign-in card, book titles | Pitch, counts, question box, links to the graph and the tutor | Same as a guest |
 | Graph | Full graph, concept panel, excerpts | + "Study this concept", Open page for shared books | + Open page for every book |
-| Tutor | Sent to Home to sign in | Learn, Quiz, Flashcards on Gemini, rate-limited; Books: Study, Preview (shared PDFs), flashcard signup | + model picker (every model with a key), saved threads, send flashcards to subscribers, Preview for every book |
+| Tutor | Sent to Home to sign in | Learn, Practice, Quiz, Flashcards on Gemini, rate-limited; Books: Study, Preview (shared PDFs), flashcard signup | + model picker (every model with a key), saved threads, send flashcards to subscribers, Preview for every book |
 | Admin | Sent to Home | Sent to Home | Upload, delete, share PDF, open/close flashcard signup, Models panel (which model each agent uses, whether keys are set), Database panel |
 
 The nav has no logo or site name. Its page links sit in the centre: **Home** and **Graph** always, **Tutor** after sign-in and **Admin** for the admin, with the current page underlined. The account links sit at the right edge: the signed-in email (admin) or *Guest (rate limited)* and Logout, or Sign in for a visitor, which goes straight to Google. Below 760 px the account links drop under the page links. Sign in appears only once the `/me` check has finished, so a signed-in person never sees it flash.
@@ -86,7 +86,7 @@ A visitor gets a centred landing column with the sign-in card and the book title
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│  Learn   Quiz   Flashcards   Books The tutor asks and hints… │
+│  Learn  Practice  Quiz  Flashcards  Books   The tutor asks…  │
 ├───────────────────────────────┬──────────────────────────────┤
 │ [Whole library ▾] ☑ Socratic  │ TEXTBOOK                     │
 │ [Search: tutor decides ▾]     │                              │
@@ -101,6 +101,7 @@ A visitor gets a centred landing column with the sign-in card and the book title
 
 - **Tabs** are kept in the URL (`?tab=quiz`), so a tab can be bookmarked and Back works. Changing tab drops a one-off `?q=` so the Learn tab does not ask the same question again.
 - **Learn** is a chat with the answer on the left and the cited page on the right. `[pN]` markers in an answer and each source row open that page. Scope (whole library or one book), the Socratic switch, the retrieval mode and, for the admin, the model sit in one row above the thread.
+- **Practice** shows the exercises printed in a book, one chapter at a time, as cards. *Show solution* fetches the printed solution; until then the browser does not have it. The page numbers of both open the PDF for anyone who may open it. *Work on it with the tutor* opens Learn with the exercise above the thread (`?exercise=`), where the tutor checks an attempt and gives hints.
 - **Quiz** writes multiple-choice questions. Picking a choice locks the question and outlines the right answer in green and a wrong pick in red.
 - **Flashcards** shows cards that flip on click, with citation chips and *Email me*. The admin also gets *Send to subscribers*.
 - **Books** lists every book with *Study* (opens Learn scoped to that book) and *Preview* (the PDF, for shared books; every book for the admin), and the flashcard signup for books the admin has opened it on.
@@ -134,11 +135,13 @@ Everything only the admin uses lives here: uploading and deleting books, sharing
 
 **Choosing pages.** Picking a PDF opens a grid with every page. Nothing is uploaded until *Upload and process N pages* is pressed.
 
-- Suggested pages start out skipped, each with a short reason such as *Index*. A skipped page is dimmed, has a dashed border and says *Skip*, so it does not rely on colour.
-- Click a page to switch it, or type ranges such as `1-12, 480-491`. The field and the grid always agree. *Use suggestions* and *Include all* start over.
-- With the keyboard, the arrow keys move between pages, Home and End jump to the first and last, and Space switches one.
+- A page is included, skipped or marked as solutions. Suggested pages start out marked, each with a short reason such as *Index*. A skipped page is dimmed, has a dashed border and says *Skip*. A page with solutions has a white border and says *Solutions*. Neither relies on colour.
+- Click a page to go from included to skipped to solutions, or type ranges such as `1-12, 480-491` in the field for each. The fields and the grid always agree, and a page has one use. *Use suggestions* and *Include all* start over.
+- With the keyboard, the arrow keys move between pages, Home and End jump to the first and last, and Space changes one.
 - Thumbnails are drawn only for pages in view, so a long book stays quick to scroll.
 - *Choose pages* on a book reopens the same grid. Newly included pages are processed; newly skipped ones leave search and the graph.
+
+**Exercises.** *Exercises* on a book opens the match report: found, matched, pointer-only and unmatched exercises per chapter, and whatever was unclear. Each chapter opens to its pairs, where a solution can be corrected, added or removed, and a change undone. A PDF can be made the solution manual of another book here or at upload.
 
 **Progress.** A book shows one bar at a time: *Making it searchable: X of Y pages*, then *Searchable, building graph: X of Y pages*. It turns READY after the first. Failed pages are counted in red, open to a list with the page number and reason, and have a *Retry failed pages* button. A paused book says why. The page updates itself every few seconds while something is running.
 - **Narrow screens.** Below 900 px the two columns stack, answer first.

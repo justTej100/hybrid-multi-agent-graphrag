@@ -24,6 +24,8 @@ These tests import backend modules directly. They do not start the HTTP server. 
 
 `test_extractor.py` and `test_furniture.py` check the graph prompt and the removal of headers and page numbers.
 
+`test_exercises.py` checks the pairing rules on made-up books, and `test_exercise_matching.py` checks the same inside the worker: page changes, manuals, and the admin's decisions.
+
 `test_public_logs.py` checks that ingestion logs hold no titles, text or secrets. `test_ingest_workflow.py` checks the GitHub workflow file. `test_layout.py` checks that SQL stays in the data layer.
 
 `test_pipeline.py` runs the LangGraph loop with the fake model. It covers a passing evaluation, a retry, and stopping at the retry limit.

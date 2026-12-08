@@ -19,7 +19,7 @@ Design notes live in [docs](docs/README.md): [UI design](docs/ui-design.md), [de
 1. **Explore the knowledge graph** without signing in: click a concept to read short excerpts from every book that discusses it, and follow its links to related concepts
 2. **Sign in** with Google for the tutor (any account; `ADMIN_EMAIL` gets full access)
 3. **Upload** PDF textbooks (admin) and choose which pages to use → each page is embedded with an open model on Cloudflare Workers AI and mined for concepts with DeepSeek, with progress on the Admin page
-4. **Study** on the Tutor page: Learn (the Socratic tutor, or plain answers), Quiz, or Flashcards. Answers cite textbook pages (guests: cooldown + daily chat cap)
+4. **Study** on the Tutor page: Learn (the Socratic tutor, or plain answers), Practice (the book's own exercises), Quiz, or Flashcards. Answers cite textbook pages (guests: cooldown + daily chat cap)
 5. **Flashcard signup** — admin opens a textbook for signup; guests subscribe/unsubscribe; admin can email a deck to all subscribers
 6. **View** the PDF in-panel; citation chips jump to the right page
 7. **Inspect** the database on `/admin` (admins only)
@@ -33,7 +33,7 @@ Citations are **page-level**: `[pN]`, or `[bK pN]` when excerpts come from sever
 | Home page, sign-in and book titles | ✓ | ✓ | ✓ |
 | Book list with Study, Preview and flashcard signup (Tutor, Books tab) | | ✓ | ✓ |
 | Knowledge graph and concept excerpts | ✓ | ✓ | ✓ |
-| Tutor page: Learn (Socratic tutor), Quiz, Flashcards | | ✓ (Gemini, rate-limited) | ✓ (Gemini or DeepSeek) |
+| Tutor page: Learn (Socratic tutor), Practice, Quiz, Flashcards | | ✓ (Gemini, rate-limited) | ✓ (Gemini or DeepSeek) |
 | Open a book's PDF | | shared books only | ✓ |
 | Admin page: upload books, choose their pages, delete or share them, database view | | | ✓ |
 
@@ -88,6 +88,7 @@ The graph is one shared graph across books: a concept found in two books is one 
 - **Who gets which model.** Signed-in guests use Gemini's free tier. The admin can also use DeepSeek, which is the admin default when its key is set. The Tutor page shows a model picker to anyone with more than one choice. `POST /chat` takes an optional `provider`, and a guest asking for `deepseek` gets a 403.
 - **More providers and backups.** Any OpenAI-compatible service can be added with environment variables, and each agent can have its own list of models, tried in order when one is out of quota or down. Guests never reach a paid model, not even as a backup, unless you allow it. The Admin page shows which model each agent uses. See [models and keys](docs/hosting.md#models-and-keys).
 - **Socratic tutor.** On by default in the Tutor's Learn tab (untick *Socratic tutor* for plain answers) (`mode: "tutor"` in the API). A planner decides what the student has shown and the next move (ask, hint, probe a misconception, confirm, or reveal). A writer then replies in under about 100 words ending in one question. A leak check rejects replies that state the answer, and if one keeps leaking after the retries it is replaced by the planner's safe question. The tutor reveals only when the student has been stuck for a couple of turns or asks outright after hints. Quizzes still cover multiple choice, and are now checked so the right answer is always one of the choices.
+- **Practice with the book's own exercises.** Mark the pages with printed solutions, or upload a separate solution manual, and each exercise is paired with its solution by chapter and number. No model is used. Students see the solution when they ask for it, and the tutor checks their attempt against it and gives hints. The admin gets a report of what was matched and can correct it. Solutions stay out of search and citations. See [decision 31](docs/design-decisions.md#31-pair-exercises-with-their-printed-solutions-by-rules-and-keep-solutions-apart).
 - **Book-aware citations.** With one book in play a tag is `[p42]`. When excerpts come from several books it is `[b2 p42]`, and the checker confirms that page exists in that book. Before, `[p42]` passed if any retrieved book had a page 42.
 - **Sharing PDFs.** Every book has a *shared* flag, off by default. Guests can study from any book (the tutor and answers use all of them, and cite pages) but can only open the PDF of books you have shared. Tick the box at upload or use *Share PDF* on the Admin page. Existing books become private when the column is added, so share the ones you are allowed to. Guests also no longer see where files live in storage. Answers still show short cited excerpts from unshared books, so only share, or keep private, according to what you are allowed to do.
 - **Reviewer feedback now reaches the writer.** When the checker rejects a draft, the writer sees why on the retry.
@@ -103,7 +104,7 @@ The next steps, in order:
 1. **Deploy for free:** Render (API), Cloudflare Workers static assets (frontend), Supabase (Postgres, vectors, graph and PDFs), GitHub Actions (book processing), with a scheduled ping so nothing sleeps. The code is ready; [hosting](docs/hosting.md) has the steps.
 2. **Mastery on the graph:** every tutor exchange updates a per-concept mastery score, and the graph is coloured by it.
 3. **Spaced review, teach-back and a daily plan:** a scheduler picks the concepts that are due, the tutor writes questions on them, and a teach-back mode marks your own explanations against the book. See [Research and sources](#research-and-sources) for why.
-4. **Exercises matched to their solutions**, which are often at the back of the book, as ready-made practice.
+4. **Equations and figures** read properly from the PDF, also in exercises and solutions, which are plain text for now.
 5. A lightweight classifier to route a query to the right book(s) before retrieval runs.
 
 ## Repo layout
@@ -112,7 +113,7 @@ The next steps, in order:
 .
 ├── database/                    schema.sql: every table, index and security rule. SQL only
 ├── backend/                     FastAPI app (import root; run uvicorn with --app-dir backend)
-│   ├── api/                     app factory, routers (auth, documents, chat, graph, flashcards, admin), schemas
+│   ├── api/                     app factory, routers (auth, documents, chat, exercises, graph, flashcards, admin), schemas
 │   ├── data/                    the layer between the app and the database: the only code with SQL
 │   ├── ingestion/               book processing: page text, chunks, embeddings, concept extraction, the worker
 │   ├── knowledge_graph/         what the graph means: concept names, relationship types, ranking
@@ -153,7 +154,7 @@ FastAPI (backend/api/main.py)
 backend/data (the only code with SQL)
     │
     ▼
-Postgres / Supabase: documents, ingestion_pages (queue), chunks, chunk_embeddings (pgvector), kg_*
+Postgres / Supabase: documents, ingestion_pages (queue), exercises, exercise_solutions, chunks, chunk_embeddings (pgvector), kg_*
 
 Upload flow:
   choose pages in the browser → PDF straight to Supabase Storage → one queue row per page
@@ -427,7 +428,13 @@ The first job lists the changed files with `dorny/paths-filter` and writes a tab
 | POST | `/documents/uploads` | Admin | Start an upload: returns a one-time address for the browser to send the PDF to |
 | POST | `/documents/uploads/{id}/complete` | Admin | The PDF has arrived: queue its chosen pages |
 | POST | `/documents` | Admin | Upload a PDF through the API (used with `STORAGE_BACKEND=local`) |
-| GET / PUT | `/documents/{id}/pages` | Admin | Read or change which pages are skipped |
+| GET / PUT | `/documents/{id}/pages` | Admin | Read or change which pages are skipped or hold solutions |
+| PUT | `/documents/{id}/manual` | Admin | Make a PDF the solution manual of a book, or a book again |
+| GET | `/documents/{id}/exercises` | Admin | Match report |
+| POST | `/documents/{id}/exercises/match` | Admin | Match the exercises again |
+| GET | `/exercises` | Yes | Exercises to practise, without solutions |
+| GET | `/exercises/{id}/solution` | Yes | The printed solution, when asked for |
+| PUT | `/exercises/{id}/solution` | Admin | Correct, keep, remove or undo one pair |
 | POST | `/documents/{id}/ingestion/{retry\|resume}` | Admin | Retry failed pages, or carry on with waiting ones |
 | GET | `/documents/{id}/status` | Yes | Ingestion status |
 | GET | `/documents/{id}/file` | Yes | PDF bytes (viewer) |

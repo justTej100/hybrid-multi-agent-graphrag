@@ -129,6 +129,8 @@ You do this on the live site. Nothing runs on your laptop.
 
 1. Sign in as the admin and open **Admin**. Choose a PDF of up to 50 MB.
 2. **Choose pages.** Your browser reads the PDF and suggests pages to skip, such as the cover, contents, references and index. Check the suggestions. Skipped pages are never sent to Cloudflare or DeepSeek.
+   - It also suggests which pages hold printed **solutions** to exercises. Check these too: unmarked solution pages can be searched and quoted by the tutor. Click a page to go from included to skipped to solutions, or type the page numbers.
+   - For a separate solution manual, choose the book it belongs to under *This PDF is*.
 3. Press upload. The PDF goes straight from the browser to Supabase, and the API starts the GitHub workflow.
 4. Follow the progress on the Admin page. You can close it.
    - **Making it searchable: X of Y pages.** Pages are being embedded.
@@ -136,6 +138,8 @@ You do this on the live site. Nothing runs on your laptop.
 5. A page that fails three times is listed with its reason. The rest of the book works, and *Retry failed pages* tries again.
 
 An interrupted run loses at most the pages it was working on. Every page is a row in a Postgres table, and the next run takes the rows that are not finished. You can change the chosen pages later with *Choose pages*.
+
+**Exercises.** Press *Exercises* on a book to see how many were matched to a solution, what was unclear and why. You can correct or remove a pair there. For a book you added before this existed, first mark its solution pages with *Choose pages*.
 
 ### Models and keys
 
