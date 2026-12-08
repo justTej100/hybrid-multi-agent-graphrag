@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { formatRanges, parseRanges } from '../src/pagePicker/ranges.ts';
-import { suggestSkips } from '../src/pagePicker/suggestions.ts';
+import { suggestSkips, suggestSolutions } from '../src/pagePicker/suggestions.ts';
 
 const WORDS = 'soil light water root leaf stem seed bloom frost shade'.split(' ');
 /** An ordinary page: running header, ten lines of prose, page number. */
@@ -152,4 +152,35 @@ test('bad ranges say what is wrong', () => {
   assert.match(parseRanges('5-13', 12).error, /1-12/);
   assert.match(parseRanges('9-2', 12).error, /backwards/);
   assert.match(parseRanges('1 2', 12).error, /not a page/);
+});
+
+const answers = (from) => Array.from({ length: 8 }, (_, i) => `${from + i}. Water it more`);
+const solved = (pages, outline) => [...suggestSolutions(pages, outline, suggestSkips(pages, outline)).keys()];
+
+test('solutions at the back are found up to the next section', () => {
+  const pages = book(120, {
+    5: ['Table of Contents', 'Exercise Solutions', ...Array.from({ length: 12 }, (_, i) => `${i + 1}. Growing . . . . . ${i * 9 + 9}`)],
+    30: ['Exercises', ...answers(1)],
+    100: ['APPENDIX A', 'Exercise Solutions', 'Chapter 1: Soil', ...answers(1)],
+    101: ['Chapter 2: Light', ...answers(1)],
+    103: ['Chapter 3: Water', ...answers(1)], // 102 is one long solution
+    104: ['Appendix B', 'Tools', ...answers(1)],
+    109: ['Index', ...Array.from({ length: 20 }, (_, i) => `${WORDS[i % 10]}, ${i + 3}, ${i + 40}`)],
+  });
+  assert.deepEqual(solved(pages), [100, 101, 102, 103]);
+});
+
+test('solutions after every chapter are found, and the next chapter is not', () => {
+  const pages = book(60, {
+    10: chapter(1, 'Soil'),
+    20: ['Solutions', ...answers(1)],
+    21: chapter(2, 'Light'),
+    30: ['Answers to the odd-numbered exercises', ...answers(1)],
+    31: chapter(3, 'Water'),
+  });
+  assert.deepEqual(solved(pages), [20, 30]);
+});
+
+test('a chapter about solutions in water is not marked', () => {
+  assert.deepEqual(solved(book(60, { 10: chapter(1, 'Solutions'), 11: prose(11) })), []);
 });

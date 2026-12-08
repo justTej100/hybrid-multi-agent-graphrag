@@ -26,7 +26,9 @@ There are three screens: Home and Graph, which anyone can open, and Tutor, which
 
 `components` are the pieces those screens share. See that readme.
 
-`pagePicker` is the page chooser: `suggestions.ts` holds the rules that suggest pages to skip, `ranges.ts` reads and writes `1-12, 40`, `pdfSource.ts` reads the PDF in the browser, and `PagePicker.tsx` draws the grid.
+`pagePicker` is the page chooser: `suggestions.ts` holds the rules that suggest pages to skip and pages with solutions, `ranges.ts` reads and writes `1-12, 40`, `pdfSource.ts` reads the PDF in the browser, and `PagePicker.tsx` draws the grid.
+
+`exerciseText.ts` joins the line breaks a PDF leaves in the text of an exercise.
 
 `styles` is the single stylesheet. See that readme.
 

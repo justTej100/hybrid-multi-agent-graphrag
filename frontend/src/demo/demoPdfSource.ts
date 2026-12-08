@@ -22,6 +22,9 @@ function prose(page: number): string[] {
 const references = (from: number) =>
   Array.from({ length: 11 }, (_, i) => `[${from + i}] A. Sample and B. Example: On growing ${PARTS[i % 6]}s, Invented Journal, 2011.`);
 
+const questions = PARTS.map((part, i) => `${i + 1}. What does the ${part} do for the rest of the plant?`);
+const answers = PARTS.map((part, i) => `${i + 1}. The ${part} keeps the plant alive in its own way.`);
+
 const SPECIAL: Record<number, string[]> = {
   1: ['Sample Botany'],
   2: ['Sample Botany', 'An invented textbook', 'A. Sample'],
@@ -34,6 +37,9 @@ const SPECIAL: Record<number, string[]> = {
   20: ['Summary', ...prose(20).slice(4), 'References', ...references(1).slice(0, 2)],
   21: references(3),
   47: ['References', ...references(20)],
+  35: ['Exercises', ...questions],
+  58: ['Exercise Solutions', 'Chapter 1: Leaves', ...answers, 'Chapter 2: Roots', ...answers],
+  59: ['Chapter 3: Flowers', ...answers, 'Chapter 4: Seeds', ...answers],
   60: ['Glossary', ...prose(60)],
   61: ['Bibliography', ...references(40)],
   62: ['Index', ...Array.from({ length: 18 }, (_, i) => `${PARTS[i % 6]} care, ${i + 9}, ${i + 30}`)],
@@ -63,7 +69,7 @@ export async function openPdf(): Promise<OpenPdf> {
       const lines = linesOf(page);
       const short = lines.length < 5;
       lines.forEach((line, i) => {
-        const heading = line.length < 24 && (i < 2 || line === 'References');
+        const heading = line.length < 24 && (i < 2 || line === 'References' || line.startsWith('Chapter '));
         ctx.fillStyle = heading ? '#111' : '#777';
         ctx.font = `${heading ? 'bold 8px' : '4.5px'} Inter, sans-serif`;
         ctx.fillText(line, 9, (short ? 46 : 15) + i * (short ? 13 : 8), width - 18);

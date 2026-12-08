@@ -1,16 +1,22 @@
 import { useRef, useState } from 'react';
 import { MAX_PDF_MB, uploadBook } from '../../api';
 import PagePicker from '../../pagePicker/PagePicker';
+import type { Document, PageChoice } from '../../types';
 
-type Props = { onUploaded: () => void };
+type Props = {
+  /** Books a solution manual can belong to. */
+  books: Document[];
+  onUploaded: () => void;
+};
 
 /** Upload a book: pick the PDF, choose its pages, confirm. Nothing leaves the browser before the last step. */
-export default function UploadPanel({ onUploaded }: Props) {
+export default function UploadPanel({ books, onUploaded }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [shared, setShared] = useState(false);
+  const [manualFor, setManualFor] = useState('');
   const [sent, setSent] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -37,7 +43,7 @@ export default function UploadPanel({ onUploaded }: Props) {
     setFile(chosen);
   };
 
-  const upload = async (pageCount: number, skippedPages: number[]) => {
+  const upload = async (pageCount: number, choice: PageChoice) => {
     if (!file) return;
     setBusy(true);
     setError('');
@@ -45,7 +51,14 @@ export default function UploadPanel({ onUploaded }: Props) {
     try {
       const { worker } = await uploadBook(
         file,
-        { title: title.trim() || file.name.replace(/\.pdf$/i, ''), description: description.trim(), shared, pageCount, skippedPages },
+        {
+          title: title.trim() || file.name.replace(/\.pdf$/i, ''),
+          description: description.trim(),
+          shared,
+          manualFor: manualFor || null,
+          pageCount,
+          choice,
+        },
         setSent,
       );
       setMessage(
@@ -57,6 +70,7 @@ export default function UploadPanel({ onUploaded }: Props) {
       setTitle('');
       setDescription('');
       setShared(false);
+      setManualFor('');
       onUploaded();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Upload failed');
@@ -106,6 +120,15 @@ export default function UploadPanel({ onUploaded }: Props) {
         <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />
         Let guests open this PDF (only tick this if you may share the book)
       </label>
+      {books.length > 0 && (
+        <label className="doc-meta match-manual">
+          This PDF is{' '}
+          <select value={manualFor} disabled={busy} onChange={(e) => setManualFor(e.target.value)}>
+            <option value="">a book to study</option>
+            {books.map((book) => <option key={book.id} value={book.id}>the solution manual of {book.title}</option>)}
+          </select>
+        </label>
+      )}
       {!file && !message && !error && (
         <p className="doc-meta upload-msg">Up to {MAX_PDF_MB} MB. You choose the pages next, before anything is uploaded.</p>
       )}
@@ -114,10 +137,11 @@ export default function UploadPanel({ onUploaded }: Props) {
       {sent !== null && <p className="doc-meta upload-msg" role="status">Uploading… {Math.round(sent * 100)}%</p>}
       {file && (
         <PagePicker
-          key={`${file.name}-${file.size}-${file.lastModified}`}
+          key={`${file.name}-${file.size}-${file.lastModified}-${Boolean(manualFor)}`}
           file={file}
+          manual={Boolean(manualFor)}
           busy={busy}
-          confirmLabel={(kept) => `Upload and process ${kept} page${kept === 1 ? '' : 's'}`}
+          confirmLabel={(kept) => `Upload and ${manualFor ? 'read' : 'process'} ${kept} page${kept === 1 ? '' : 's'}`}
           onConfirm={upload}
           onCancel={clear}
         />

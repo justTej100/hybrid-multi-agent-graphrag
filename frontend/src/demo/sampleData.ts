@@ -4,13 +4,14 @@
  * answers. None of it comes from a real book.
  */
 import type { AdminModels, AdminStats, ConceptDetail, GraphEdge, GraphNode, StudySession } from '../api';
-import type { Document, FlashcardOffer, Ingestion, MeResponse, Source } from '../types';
+import type { Document, FlashcardOffer, Ingestion, MatchReport, MatchedExercise, MeResponse, Source } from '../types';
 
 /** A finished book's progress, with changes for the ones that are not. */
 export function ingestion(pages: number, changes: Partial<Ingestion> = {}): Ingestion {
   return {
     pages,
     skipped: 0,
+    solutions: 0,
     embedded: pages,
     embed_left: 0,
     graph_built: pages,
@@ -43,9 +44,11 @@ export const BOOKS: Document[] = [
     total_pages: 168,
     shared: true,
     flashcards_open: false,
-    ingestion: ingestion(157, {
+    exercises: { waiting: false, error: null, found: 6, matched: 4 },
+    ingestion: ingestion(155, {
       skipped: 11,
-      graph_built: 156,
+      solutions: 2,
+      graph_built: 154,
       failed: 1,
       failed_pages: [{ page_number: 73, step: 'graph', error: 'UnusableAnswer' }],
     }),
@@ -366,3 +369,49 @@ export const ADMIN_MODELS: AdminModels = {
     { agent: 'graph', admin: [DEEPSEEK], guests: [] },
   ],
 };
+
+const exercise = (
+  chapter: number,
+  number: number,
+  page: number,
+  question: string,
+  solution: string | null,
+  changes: Partial<MatchedExercise> = {},
+): MatchedExercise => ({
+  id: `exercise-${chapter}-${number}`,
+  document_id: 'book-plants',
+  chapter,
+  number,
+  question,
+  page_number: page,
+  held: false,
+  locked: false,
+  solution,
+  solution_document_id: solution === null ? null : 'book-plants',
+  solution_page: solution === null ? null : 158 + chapter,
+  pointer: false,
+  ...changes,
+});
+
+/** Invented exercises of an invented book. */
+export const EXERCISES: MatchedExercise[] = [
+  exercise(1, 1, 34, 'Why do most leaves look green?', 'Chlorophyll absorbs red and blue light and reflects much of the green light, which is what reaches your eye.'),
+  exercise(1, 2, 34, 'A leaf is kept in green light only. What happens to its rate of photosynthesis, and why?', 'It drops sharply. Chlorophyll absorbs little green light, so less energy reaches the light reactions.'),
+  exercise(1, 3, 35, 'Design an experiment that shows a plant releases oxygen.', null),
+  exercise(2, 1, 67, 'Which two products of the light reactions does the Calvin cycle need?', 'ATP and NADPH.'),
+  exercise(2, 2, 67, 'The Calvin cycle does not use light itself. Why does it still stop soon after dark in most plants?', 'It runs out of ATP and NADPH, which only the light reactions supply.'),
+  exercise(2, 3, 68, 'Measure the oxygen given off by pondweed at three distances from a lamp.', 'See the lab booklet.', { pointer: true }),
+];
+
+export const MATCH_REPORT: Omit<MatchReport, 'exercises' | 'chapters'> = {
+  waiting: false,
+  error: null,
+  warnings: [],
+  duplicates: [],
+  orphans: [[2, 7]],
+  gaps: [],
+  manuals: [],
+};
+
+export const EXERCISE_REPLY =
+  'You are right that the light reactions matter here. Think about what they hand over to the next stage. What would the Calvin cycle run out of first once the light is gone?';

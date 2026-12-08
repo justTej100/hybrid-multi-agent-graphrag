@@ -1,11 +1,13 @@
 import { useSearchParams } from 'react-router-dom';
 import FlashcardsTab from '../components/tutor/FlashcardsTab';
 import LearnTab from '../components/tutor/LearnTab';
+import PracticeTab from '../components/tutor/PracticeTab';
 import QuizTab from '../components/tutor/QuizTab';
 import BookManager from '../components/admin/BookManager';
 
 const TABS = [
   { id: 'learn', label: 'Learn', hint: 'The tutor asks and hints instead of handing you the answer' },
+  { id: 'practice', label: 'Practice', hint: 'Exercises printed in the books. The solution stays hidden until you ask for it' },
   { id: 'quiz', label: 'Quiz', hint: 'Multiple-choice questions written from the books' },
   { id: 'flashcards', label: 'Flashcards', hint: 'Cards to flip, with the page behind each one' },
   { id: 'books', label: 'Books', hint: 'Study a book, preview its PDF, or get flashcards by email' },
@@ -47,7 +49,8 @@ export default function TutorPage() {
         <span className="tutor-tab-hint">{current.hint}</span>
       </div>
       <div role="tabpanel">
-        {tab === 'learn' && <LearnTab />}
+        {tab === 'learn' && <LearnTab key={params.get('exercise') ?? ''} />}
+        {tab === 'practice' && <PracticeTab />}
         {tab === 'quiz' && <QuizTab />}
         {tab === 'flashcards' && <FlashcardsTab />}
         {tab === 'books' && <BookManager />}

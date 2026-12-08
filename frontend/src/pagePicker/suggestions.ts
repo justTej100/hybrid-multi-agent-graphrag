@@ -222,3 +222,50 @@ export function suggestSkips(pages: PageLines[], outline: OutlineEntry[] = []): 
 function headingOn(book: Book, page: number, kind: Kind): boolean {
   return book.lines(page).some((line) => headingKind(line) === kind);
 }
+
+const SOLUTIONS =
+  /^(appendix \w+[:.]? )?((exercise|problem) (solutions|answers)|answer key|((hints and|selected) )?(solutions|answers)( (to|for) .{0,40}(exercises|problems|questions))?)$/;
+/** "3. ", "3.2 ", "Solution 3". */
+const ITEM = /^(\d{1,3}(\.\d{1,3})?[.)]|\d{1,3}\.\d{1,3}\s|(solution|answer|exercise|problem|question|q|a)\.?\s?\d)/i;
+/** What can follow the solutions at the back of a book. */
+const AFTER = /^(appendix|glossary|index|bibliography|references|about the|colophon)\b/;
+/** A long solution can fill a page or two on which no new one starts. */
+const PAGES_WITHOUT_ITEM = 2;
+
+/**
+ * Pages with printed solutions to exercises: a heading that says so, with numbered items under it, and the
+ * pages after it for as long as the items go on.
+ */
+export function suggestSolutions(pages: PageLines[], outline: OutlineEntry[] = [], skipped: Suggestions = new Map()): Suggestions {
+  const book = new Book(pages, outline);
+  const found: Suggestions = new Map();
+  const items = (page: number) => book.lines(page).filter((line) => ITEM.test(line)).length;
+  const heading = (page: number) => book.lines(page).findIndex((line) => SOLUTIONS.test(plain(line)));
+  const sections = book.sections();
+
+  for (let page = 1; page <= book.count; page++) {
+    const at = heading(page);
+    if (at < 0 || found.has(page) || skipped.has(page)) continue;
+    const below = book.lines(page).slice(at + 1).filter((line) => ITEM.test(line)).length;
+    // "Solutions" is also a word in chemistry, and a contents page lists the heading.
+    if (!below && !(page < book.count && items(page + 1))) continue;
+    const index = sections.findIndex((entry) => entry.page === page && SOLUTIONS.test(plain(entry.title)));
+    const next = index < 0 ? undefined : sections.slice(index + 1).find((entry) => entry.level <= sections[index].level);
+    const end = next ? Math.max(page, next.page - 1) : null;
+
+    let last = page;
+    for (let current = page + 1; current <= (end ?? book.count); current++) {
+      const top = book.top(current);
+      const continues = top.some((line) => SOLUTIONS.test(line));
+      if (skipped.has(current) || (!continues && top.some((line) => line.length < 60 && AFTER.test(line)))) break;
+      if (end === null) {
+        // A chapter that opens without items is the next chapter, not the solutions of one.
+        if (!continues && !items(current) && book.startsChapter(current)) break;
+        if (current - last > PAGES_WITHOUT_ITEM) break;
+        if (items(current) || continues) last = current;
+      } else last = current;
+    }
+    for (let current = page; current <= last; current++) found.set(current, 'Solutions');
+  }
+  return found.size < pages.length ? found : new Map();
+}

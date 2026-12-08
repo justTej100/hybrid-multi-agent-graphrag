@@ -433,12 +433,12 @@ button {
   color: var(--text-muted);
 }
 
-.page-cell.skipped {
+.page-cell.skip {
   border-style: dashed;
   border-color: var(--text-muted);
 }
 
-.page-cell.skipped .page-cell-image {
+.page-cell.skip .page-cell-image {
   opacity: 0.28;
 }
 
@@ -447,6 +447,10 @@ button {
   justify-content: flex-end;
   gap: 0.5rem;
   margin-top: 0.75rem;
+}
+
+.page-cell.solutions {
+  border-color: var(--accent);
 }
 
 /* progress of a book */
@@ -1521,4 +1525,28 @@ button {
 /* With the concept panel open, the zoom buttons move left of it. */
 .graph-page:has(.graph-detail) .graph-zoom {
   right: calc(min(24rem, 100% - 2rem) + 2rem);
+}
+
+/* Exercises: practice cards and the admin's match report */
+.exercise { background: var(--bg-panel); }
+.exercise-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; font-size: 0.8rem; font-weight: 600; }
+.exercise-text { margin: 0.4rem 0; white-space: pre-line; overflow-wrap: anywhere; }
+.exercise-question { font-weight: 500; }
+.exercise-solution { margin-top: 0.75rem; padding-left: 0.75rem; border-left: 2px solid var(--accent); }
+.exercise-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.6rem; }
+.match-table { margin-top: 1rem; }
+.match-chapter { margin-top: 0.6rem; }
+.match-chapter summary { cursor: pointer; }
+.match-chapter ul { margin: 0; padding: 0; list-style: none; }
+.match-row { padding: 0.75rem 0; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+.match-page { width: 6rem; }
+.match-manual { display: block; margin-top: 0.75rem; }
+.match-manual select {
+  max-width: 100%;
+  padding: 0.35rem 0.6rem;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
 }

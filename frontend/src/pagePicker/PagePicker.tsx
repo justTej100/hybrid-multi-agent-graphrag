@@ -1,12 +1,13 @@
 /**
  * Choose which pages of a PDF to study before anything is uploaded or embedded.
  * The PDF is read here in the browser. Pages that look useless are preselected
- * with a reason, and everything can be changed.
+ * with a reason, pages with printed solutions are marked as such, and everything can be changed.
  */
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { openPdf, type OpenPdf } from './pdfSource';
+import type { PageChoice } from '../types';
 import { formatRanges, parseRanges } from './ranges';
-import { suggestSkips, type PageLines, type Suggestions } from './suggestions';
+import { suggestSkips, suggestSolutions, type PageLines, type Suggestions } from './suggestions';
 
 const THUMB_WIDTH = 116;
 /** Pages drawn at the same time. More makes scrolling stutter. */
@@ -61,24 +62,27 @@ class Thumbnails {
   }
 }
 
+type PageState = 'include' | 'skip' | 'solutions';
+type Sets = Record<'skip' | 'solutions', Set<number>>;
+const LABELS: Record<PageState, string> = { include: 'included', skip: 'skipped', solutions: 'solutions' };
+
 type CellProps = {
   page: number;
-  skipped: boolean;
+  state: PageState;
   reason?: string;
   focusable: boolean;
   thumbnails: Thumbnails | null;
   onToggle: (page: number) => void;
 };
 
-const PageCell = memo(function PageCell({ page, skipped, reason, focusable, thumbnails, onToggle }: CellProps) {
+const PageCell = memo(function PageCell({ page, state, reason, focusable, thumbnails, onToggle }: CellProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => (thumbnails && canvasRef.current ? thumbnails.watch(canvasRef.current) : undefined), [thumbnails]);
   return (
     <button
       type="button"
-      className={skipped ? 'page-cell skipped' : 'page-cell'}
-      aria-pressed={skipped}
-      aria-label={`Skip page ${page}${reason ? `, ${reason}` : ''}`}
+      className={`page-cell ${state}`}
+      aria-label={`Page ${page}, ${LABELS[state]}${reason ? `. Looks like: ${reason}` : ''}`}
       tabIndex={focusable ? 0 : -1}
       data-cell={page}
       onClick={() => onToggle(page)}
@@ -88,7 +92,7 @@ const PageCell = memo(function PageCell({ page, skipped, reason, focusable, thum
       </span>
       <span className="page-cell-label">
         <span>{page}</span>
-        {skipped && <span className="page-cell-state">Skip</span>}
+        {state !== 'include' && <span className="page-cell-state">{state === 'skip' ? 'Skip' : 'Solutions'}</span>}
       </span>
       <span className="page-cell-reason">{reason ?? ''}</span>
     </button>
@@ -97,32 +101,34 @@ const PageCell = memo(function PageCell({ page, skipped, reason, focusable, thum
 
 type Props = {
   file: Blob;
-  /** Pages already left out, when changing a book that was uploaded before. */
-  initialSkipped?: number[];
+  /** The choice made before, when changing a book that was uploaded already. */
+  initial?: PageChoice;
+  /** A solution manual: every page that is not skipped holds solutions. */
+  manual?: boolean;
   confirmLabel: (kept: number) => string;
   busy: boolean;
-  onConfirm: (pageCount: number, skipped: number[]) => void;
+  onConfirm: (pageCount: number, choice: PageChoice) => void;
   onCancel: () => void;
 };
 
-export default function PagePicker({ file, initialSkipped, confirmLabel, busy, onConfirm, onCancel }: Props) {
+export default function PagePicker({ file, initial, manual = false, confirmLabel, busy, onConfirm, onCancel }: Props) {
   const [pdf, setPdf] = useState<OpenPdf | null>(null);
   const [error, setError] = useState('');
   const [read, setRead] = useState(0);
-  const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
-  const [skipped, setSkipped] = useState<Set<number>>(new Set(initialSkipped));
-  /** What is being typed in the range box. Null shows the current choice. */
-  const [draft, setDraft] = useState<string | null>(null);
+  const [suggestions, setSuggestions] = useState<Record<keyof Sets, Suggestions> | null>(null);
+  const [chosen, setChosen] = useState<Sets>({ skip: new Set(initial?.skipped), solutions: new Set(manual ? [] : initial?.solutions) });
+  /** What is being typed in a range box. The others show the current choice. */
+  const [draft, setDraft] = useState<{ kind: keyof Sets; text: string } | null>(null);
   const [rangeError, setRangeError] = useState('');
   const [focused, setFocused] = useState(1);
   const [thumbnails, setThumbnails] = useState<Thumbnails | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   // Once the person has chosen something, late suggestions must not overwrite it.
-  const touched = useRef(initialSkipped !== undefined);
+  const touched = useRef(initial !== undefined);
   const id = useId();
 
-  const choose = useCallback((pages: Set<number>) => {
-    setSkipped(pages);
+  const choose = useCallback((sets: Sets) => {
+    setChosen(sets);
     setDraft(null);
     setRangeError('');
   }, []);
@@ -149,15 +155,16 @@ export default function PagePicker({ file, initialSkipped, confirmLabel, busy, o
         }
       }
       if (cancelled) return;
-      const found = suggestSkips(pages, outline);
-      setSuggestions(found);
-      if (!touched.current) choose(new Set(found.keys()));
+      const skip = suggestSkips(pages, outline);
+      const solutions: Suggestions = manual ? new Map() : suggestSolutions(pages, outline, skip);
+      setSuggestions({ skip, solutions });
+      if (!touched.current) choose({ skip: new Set(skip.keys()), solutions: new Set(solutions.keys()) });
     })();
     return () => {
       cancelled = true;
       opened?.close();
     };
-  }, [file, choose]);
+  }, [file, manual, choose]);
 
   useEffect(() => {
     if (!pdf || !gridRef.current) return;
@@ -169,28 +176,35 @@ export default function PagePicker({ file, initialSkipped, confirmLabel, busy, o
   const toggle = useCallback((page: number) => {
     touched.current = true;
     setFocused(page);
-    setSkipped((before) => {
-      const next = new Set(before);
-      if (!next.delete(page)) next.add(page);
+    setChosen((before) => {
+      const next = { skip: new Set(before.skip), solutions: new Set(before.solutions) };
+      // Include, skip, solutions, and around again.
+      if (next.skip.delete(page)) {
+        if (!manual) next.solutions.add(page);
+      } else if (!next.solutions.delete(page)) next.skip.add(page);
       return next;
     });
     setDraft(null);
     setRangeError('');
-  }, []);
+  }, [manual]);
 
   const count = pdf?.pageCount ?? 0;
 
-  const applyRanges = (): Set<number> | null => {
-    if (draft === null) return skipped;
-    const parsed = parseRanges(draft, count);
+  const applyRanges = (): Sets | null => {
+    if (draft === null) return chosen;
+    const parsed = parseRanges(draft.text, count);
     if (parsed.error !== undefined) {
       setRangeError(parsed.error);
       return null;
     }
     const pages = new Set(parsed.pages);
+    const other = draft.kind === 'skip' ? 'solutions' : 'skip';
+    // A page has one use. The box that was changed last wins.
+    const rest = new Set([...chosen[other]].filter((page) => !pages.has(page)));
+    const next = draft.kind === 'skip' ? { skip: pages, solutions: rest } : { skip: rest, solutions: pages };
     touched.current = true;
-    choose(pages);
-    return pages;
+    choose(next);
+    return next;
   };
 
   const onGridKey = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -213,7 +227,35 @@ export default function PagePicker({ file, initialSkipped, confirmLabel, busy, o
   };
 
   const pages = useMemo(() => Array.from({ length: count }, (_, index) => index + 1), [count]);
-  const allSkipped = count > 0 && skipped.size >= count;
+  const left = chosen.skip.size + chosen.solutions.size;
+  const allSkipped = count > 0 && left >= count;
+  const suggested = suggestions ? suggestions.skip.size + suggestions.solutions.size : 0;
+  const summary = [
+    `Skipping ${chosen.skip.size} of ${count} pages`,
+    ...(chosen.solutions.size ? [`${chosen.solutions.size} with solutions`] : []),
+  ].join(', ');
+
+  const ranges = (kind: keyof Sets, label: string, placeholder: string) => (
+    <label className="page-picker-ranges">
+      <span>{label}</span>
+      <input
+        className="upload-input"
+        value={draft?.kind === kind ? draft.text : formatRanges(chosen[kind])}
+        placeholder={placeholder}
+        disabled={!pdf || busy}
+        aria-invalid={Boolean(rangeError) && draft?.kind === kind}
+        aria-describedby={`${id}-error`}
+        onChange={(event) => setDraft({ kind, text: event.target.value })}
+        onBlur={applyRanges}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            applyRanges();
+          }
+        }}
+      />
+    </label>
+  );
 
   if (error) {
     return (
@@ -229,38 +271,24 @@ export default function PagePicker({ file, initialSkipped, confirmLabel, busy, o
       <h3 className="page-picker-title" id={`${id}-title`}>Choose pages</h3>
       <p className="page-sub">
         Skipped pages are never sent to the AI services. The PDF itself is kept whole. Numbers count from the first page of the PDF,
-        so they may differ from the numbers printed in the book.
+        so they may differ from the numbers printed in the book.{' '}
+        {manual
+          ? 'All other pages are read for solutions and never searched.'
+          : 'Pages with solutions are matched to the exercises. They stay out of the search, so the tutor cannot quote them. Press a page to go from included to skipped to solutions.'}
       </p>
       <div className="page-picker-controls">
-        <label className="page-picker-ranges">
-          <span>Pages to skip</span>
-          <input
-            className="upload-input"
-            value={draft ?? formatRanges(skipped)}
-            placeholder="1-12, 498-512"
-            disabled={!pdf || busy}
-            aria-invalid={Boolean(rangeError)}
-            aria-describedby={`${id}-error`}
-            onChange={(event) => setDraft(event.target.value)}
-            onBlur={applyRanges}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                applyRanges();
-              }
-            }}
-          />
-        </label>
+        {ranges('skip', 'Pages to skip', '1-12, 498-512')}
+        {!manual && ranges('solutions', 'Pages with solutions', '480-497')}
         <button
           type="button"
           className="btn btn-ghost"
           disabled={!suggestions || busy}
           onClick={() => {
             touched.current = true;
-            choose(new Set(suggestions?.keys()));
+            choose({ skip: new Set(suggestions?.skip.keys()), solutions: new Set(suggestions?.solutions.keys()) });
           }}
         >
-          Use suggestions{suggestions ? ` (${suggestions.size})` : ''}
+          Use suggestions{suggestions ? ` (${suggested})` : ''}
         </button>
         <button
           type="button"
@@ -268,29 +296,29 @@ export default function PagePicker({ file, initialSkipped, confirmLabel, busy, o
           disabled={!pdf || busy}
           onClick={() => {
             touched.current = true;
-            choose(new Set());
+            choose({ skip: new Set(), solutions: new Set() });
           }}
         >
           Include all
         </button>
       </div>
       <p className="login-error page-picker-error" id={`${id}-error`} role="alert">
-        {rangeError || (allSkipped ? 'Keep at least one page.' : '')}
+        {rangeError || (allSkipped ? 'Keep at least one page to study from.' : '')}
       </p>
       <p className="page-picker-count" role="status">
         {!pdf
           ? 'Opening the PDF…'
           : suggestions
-            ? `Skipping ${skipped.size} of ${count} pages`
-            : `Skipping ${skipped.size} of ${count} pages. Looking for pages to skip: ${read} read…`}
+            ? summary
+            : `${summary}. Looking for pages to skip: ${read} read…`}
       </p>
-      <div className="page-grid" ref={gridRef} role="group" aria-label="Pages. Press one to skip or include it." onKeyDown={onGridKey}>
+      <div className="page-grid" ref={gridRef} role="group" aria-label="Pages. Press one to change what it is for." onKeyDown={onGridKey}>
         {pages.map((page) => (
           <PageCell
             key={page}
             page={page}
-            skipped={skipped.has(page)}
-            reason={suggestions?.get(page)}
+            state={chosen.skip.has(page) ? 'skip' : chosen.solutions.has(page) ? 'solutions' : 'include'}
+            reason={suggestions?.skip.get(page) ?? suggestions?.solutions.get(page)}
             focusable={page === focused}
             thumbnails={thumbnails}
             onToggle={toggle}
@@ -304,11 +332,13 @@ export default function PagePicker({ file, initialSkipped, confirmLabel, busy, o
           className="btn btn-primary"
           disabled={!pdf || busy || allSkipped}
           onClick={() => {
-            const chosen = applyRanges();
-            if (chosen && chosen.size < count) onConfirm(count, [...chosen].sort((a, b) => a - b));
+            const final = applyRanges();
+            if (!final || final.skip.size + final.solutions.size >= count) return;
+            const sorted = (pages: Set<number>) => [...pages].sort((a, b) => a - b);
+            onConfirm(count, { skipped: sorted(final.skip), solutions: sorted(final.solutions) });
           }}
         >
-          {busy ? 'Working…' : confirmLabel(count - skipped.size)}
+          {busy ? 'Working…' : confirmLabel(count - left)}
         </button>
       </div>
     </section>

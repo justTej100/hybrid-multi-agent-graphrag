@@ -3,7 +3,22 @@
  * All requests use credentials: 'include' for session cookies.
  * Dev: Vite proxies /auth, /documents, /chat, /admin, /me to localhost:8000.
  */
-import type { ChatMessage, Document, MeResponse, Provider, RetrievalMode, Scope, Source, StudyMode, StudyResponse } from './types';
+import type {
+  ChatMessage,
+  Document,
+  Exercise,
+  MatchReport,
+  MeResponse,
+  PageChoice,
+  Provider,
+  RetrievalMode,
+  Scope,
+  Solution,
+  SolutionDecision,
+  Source,
+  StudyMode,
+  StudyResponse,
+} from './types';
 import type { FlashcardOffer } from './types';
 
 export type { MeResponse, FlashcardOffer };
@@ -68,7 +83,7 @@ export function listDocuments(): Promise<Document[]> {
 export const MAX_PDF_MB = 50;
 
 type Worker = 'running' | 'waiting';
-type UploadDetails = { title: string; description: string; shared: boolean; pageCount: number; skippedPages: number[] };
+type UploadDetails = { title: string; description: string; shared: boolean; manualFor: string | null; pageCount: number; choice: PageChoice };
 type UploadStart = { mode: 'direct' } | { mode: 'signed'; id: string; upload_url: string };
 
 /** Send a file straight to storage, reporting progress from 0 to 1. fetch cannot report upload progress. */
@@ -88,18 +103,25 @@ function putFile(url: string, file: File, onProgress: (sent: number) => void): P
 /** Upload a book with the chosen pages: straight to storage, or through the API when it keeps files locally. */
 export async function uploadBook(
   file: File,
-  { title, description, shared, pageCount, skippedPages }: UploadDetails,
+  { title, description, shared, manualFor, pageCount, choice }: UploadDetails,
   onProgress: (sent: number) => void,
 ): Promise<{ id: string; worker: Worker }> {
   const start = await request<UploadStart>('/documents/uploads', {
     method: 'POST',
-    body: JSON.stringify({ title, description: description || null, shared, filename: file.name, size: file.size }),
+    body: JSON.stringify({
+      title,
+      description: description || null,
+      shared,
+      filename: file.name,
+      size: file.size,
+      manual_for: manualFor,
+    }),
   });
   if (start.mode === 'signed') {
     await putFile(start.upload_url, file, onProgress);
     return request(`/documents/uploads/${start.id}/complete`, {
       method: 'POST',
-      body: JSON.stringify({ page_count: pageCount, skipped_pages: skippedPages }),
+      body: JSON.stringify({ page_count: pageCount, skipped_pages: choice.skipped, solution_pages: choice.solutions }),
     });
   }
   const form = new FormData();
@@ -107,7 +129,9 @@ export async function uploadBook(
   form.append('title', title);
   if (description) form.append('description', description);
   form.append('shared', String(shared));
-  form.append('skipped_pages', skippedPages.join(','));
+  form.append('skipped_pages', choice.skipped.join(','));
+  form.append('solution_pages', choice.solutions.join(','));
+  if (manualFor) form.append('manual_for', manualFor);
   const res = await fetch('/documents', { method: 'POST', credentials: 'include', body: form });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
@@ -116,12 +140,44 @@ export async function uploadBook(
   return res.json();
 }
 
-export function getDocumentPages(id: string): Promise<{ page_count: number; skipped_pages: number[] }> {
+export function getDocumentPages(id: string): Promise<{ page_count: number; skipped_pages: number[]; solution_pages: number[] }> {
   return request(`/documents/${id}/pages`);
 }
 
-export function setDocumentPages(id: string, skippedPages: number[]): Promise<{ worker: Worker }> {
-  return request(`/documents/${id}/pages`, { method: 'PUT', body: JSON.stringify({ skipped_pages: skippedPages }) });
+export function setDocumentPages(id: string, choice: PageChoice): Promise<{ worker: Worker }> {
+  return request(`/documents/${id}/pages`, {
+    method: 'PUT',
+    body: JSON.stringify({ skipped_pages: choice.skipped, solution_pages: choice.solutions }),
+  });
+}
+
+/** Make a PDF the solution manual of a book, or an ordinary book again (null). */
+export function setManualFor(id: string, bookId: string | null): Promise<{ worker: Worker }> {
+  return request(`/documents/${id}/manual`, { method: 'PUT', body: JSON.stringify({ book_id: bookId }) });
+}
+
+/** The exercises there is a solution for. The solutions themselves are not in here. */
+export function listExercises(): Promise<Exercise[]> {
+  return request('/exercises');
+}
+
+export function getSolution(exerciseId: string): Promise<Solution> {
+  return request(`/exercises/${exerciseId}/solution`);
+}
+
+export function getMatchReport(documentId: string): Promise<MatchReport> {
+  return request(`/documents/${documentId}/exercises`);
+}
+
+export function matchExercises(documentId: string, trustManuals = false): Promise<{ worker: Worker }> {
+  return request(`/documents/${documentId}/exercises/match`, {
+    method: 'POST',
+    body: JSON.stringify({ trust_manuals: trustManuals }),
+  });
+}
+
+export function decideSolution(exerciseId: string, decision: SolutionDecision): Promise<unknown> {
+  return request(`/exercises/${exerciseId}/solution`, { method: 'PUT', body: JSON.stringify(decision) });
 }
 
 export async function getPdf(id: string): Promise<Blob> {
@@ -154,6 +210,7 @@ export function chat(
   sessionId?: string | null,
   retrievalMode: RetrievalMode = 'auto',
   provider: Provider = 'default',
+  exerciseId?: string,
 ): Promise<StudyResponse> {
   return request<StudyResponse>('/chat', {
     method: 'POST',
@@ -165,6 +222,7 @@ export function chat(
       session_id: sessionId || undefined,
       retrieval_mode: retrievalMode,
       provider,
+      exercise_id: exerciseId,
     }),
   });
 }

@@ -12,12 +12,65 @@ export type Document = {
   ingest_note?: string | null;
   /** Page-by-page progress. Admin only, and null for books added before pages were tracked. */
   ingestion?: Ingestion | null;
+  /** The book this PDF is the solution manual of. Admin only. */
+  manual_for?: string | null;
+  /** How matching its exercises went. Admin only, and null when it was never done. */
+  exercises?: { waiting: boolean; error: string | null; found: number; matched: number } | null;
 };
 
-/** Counts leave out skipped pages. */
+/** What the admin decided about the pages of a PDF. The others are studied. */
+export type PageChoice = { skipped: number[]; solutions: number[] };
+
+/** An exercise printed in a book. It never comes with its solution. */
+export type Exercise = {
+  id: string;
+  document_id: string;
+  document_title: string;
+  chapter: number;
+  number: number;
+  question: string;
+  page_number: number;
+};
+
+export type Solution = {
+  solution: string;
+  document_id: string;
+  document_title: string | null;
+  page_number: number;
+  can_open: boolean;
+};
+
+/** One exercise in the admin's report, with everything known about it. */
+export type MatchedExercise = Omit<Exercise, 'document_title'> & {
+  held: boolean;
+  locked: boolean;
+  solution: string | null;
+  solution_document_id: string | null;
+  solution_page: number | null;
+  pointer: boolean;
+};
+
+export type MatchReport = {
+  waiting: boolean;
+  error: string | null;
+  warnings: string[];
+  /** Chapter and number. */
+  duplicates: [number, number][];
+  orphans: [number, number][];
+  gaps: [number, number][];
+  manuals: { id: string; title: string }[];
+  chapters: { chapter: number; found: number; matched: number; pointers: number; unmatched: number[] }[];
+  exercises: MatchedExercise[];
+};
+
+export type SolutionDecision = { action: 'keep' | 'remove' | 'undo' } | { action: 'set'; text: string; page_number: number };
+
+/** Counts leave out skipped pages and pages with solutions. */
 export type Ingestion = {
   pages: number;
   skipped: number;
+  /** Pages with printed solutions. */
+  solutions: number;
   embedded: number;
   embed_left: number;
   graph_built: number;

@@ -42,6 +42,7 @@ const SCREENS = [
   { to: '/', label: 'Home' },
   { to: '/graph', label: 'Graph' },
   { to: '/tutor', label: 'Tutor: Learn' },
+  { to: '/tutor?tab=practice', label: 'Practice' },
   { to: '/tutor?tab=quiz', label: 'Quiz' },
   { to: '/tutor?tab=flashcards', label: 'Flashcards' },
   { to: '/tutor?tab=books', label: 'Books' },

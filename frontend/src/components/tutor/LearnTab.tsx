@@ -1,10 +1,11 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { chat, getSession, listDocuments, listSessions } from '../../api';
+import { Link, useSearchParams } from 'react-router-dom';
+import { chat, getSession, listDocuments, listExercises, listSessions } from '../../api';
 import AnswerBlock from '../AnswerBlock';
 import PdfViewer from '../PdfViewer';
 import { useMe } from '../../me';
-import type { ChatMessage, Document, Provider, RetrievalMode, Scope, Source } from '../../types';
+import ExerciseCard from './ExerciseCard';
+import type { ChatMessage, Document, Exercise, Provider, RetrievalMode, Scope, Source } from '../../types';
 
 type Turn = ChatMessage & { sources?: Source[] };
 
@@ -13,6 +14,8 @@ export default function LearnTab() {
   const [searchParams] = useSearchParams();
   const initialDoc = searchParams.get('document');
   const incoming = searchParams.get('q');
+  const exerciseId = searchParams.get('exercise');
+  const [exercise, setExercise] = useState<Exercise | null>(null);
   const [docs, setDocs] = useState<Document[]>([]);
   const [scopeType, setScopeType] = useState<'library' | 'document'>(initialDoc ? 'document' : 'library');
   const [documentId, setDocumentId] = useState(initialDoc ?? '');
@@ -38,6 +41,17 @@ export default function LearnTab() {
       .catch(() => setDocs([]));
   }, [initialDoc]);
 
+  useEffect(() => {
+    if (!exerciseId) return;
+    listExercises()
+      .then((list) => {
+        const found = list.find((item) => item.id === exerciseId);
+        if (found) setExercise(found);
+        else setError('This exercise is not available any more.');
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : 'The exercise could not be loaded'));
+  }, [exerciseId]);
+
   function scope(): Scope {
     if (scopeType === 'document' && documentId) return { type: 'document', document_id: documentId };
     return { type: 'library' };
@@ -52,7 +66,7 @@ export default function LearnTab() {
 
   async function ask(question: string, continueSession: boolean, prior?: Turn[]) {
     const trimmed = question.trim();
-    if (!trimmed || busy) return;
+    if (!trimmed || busy || (exerciseId && !exercise)) return;
     const history: Turn[] = [...(prior ?? messages), { role: 'user', content: trimmed }];
     setMessages(history);
     setPrompt('');
@@ -61,12 +75,13 @@ export default function LearnTab() {
     try {
       const response = await chat(
         history.map(({ role, content }) => ({ role, content })),
-        tutor ? 'tutor' : 'chat',
+        tutor || exerciseId ? 'tutor' : 'chat',
         scope(),
         false,
         continueSession ? sessionId.current : null,
         retrievalMode,
         provider,
+        exerciseId ?? undefined,
       );
       const saved = response.meta.session_id;
       if (typeof saved === 'string') sessionId.current = saved;
@@ -89,7 +104,7 @@ export default function LearnTab() {
       void ask(incoming, false, []);
       return;
     }
-    if (!me?.is_admin || started.current) return;
+    if (!me?.is_admin || started.current || exerciseId) return;
     started.current = 'resume';
     listSessions()
       .then((sessions) => (sessions[0] ? getSession(sessions[0].id) : null))
@@ -119,6 +134,10 @@ export default function LearnTab() {
     <div className="study-grid">
       <div className="study-col">
         <div className="scope-row">
+          {exerciseId ? (
+            <Link className="btn btn-ghost" to="/tutor?tab=practice">All exercises</Link>
+          ) : (
+          <>
           <select value={scopeType} onChange={(event) => setScopeType(event.target.value as 'library' | 'document')}>
             <option value="library">Whole library</option>
             <option value="document">One textbook</option>
@@ -136,6 +155,8 @@ export default function LearnTab() {
           <label className="tutor-toggle" title="The tutor asks questions and gives hints instead of explaining">
             <input type="checkbox" checked={tutor} onChange={(event) => setTutor(event.target.checked)} /> Socratic tutor
           </label>
+          </>
+          )}
           <select
             value={retrievalMode}
             onChange={(event) => setRetrievalMode(event.target.value as RetrievalMode)}
@@ -164,8 +185,26 @@ export default function LearnTab() {
           )}
         </div>
 
+        {exercise && (
+          <ExerciseCard
+            exercise={exercise}
+            canOpen={Boolean(me?.is_admin || docs.find((doc) => doc.id === exercise.document_id)?.shared)}
+            onOpenPage={(id, page, title) => {
+              setPdfDocId(id);
+              setPdfPage(page);
+              setPdfTitle(title);
+            }}
+          />
+        )}
+
         <div className="thread">
-          {messages.length === 0 && !busy && <p className="empty">Ask a question. Cited pages open in the textbook.</p>}
+          {messages.length === 0 && !busy && (
+            <p className="empty">
+              {exerciseId
+                ? 'Write your attempt. The tutor compares it with the printed solution and gives hints, not the answer.'
+                : 'Ask a question. Cited pages open in the textbook.'}
+            </p>
+          )}
           {messages.map((message, index) => (
             <div key={index} className={`bubble bubble-${message.role}`}>
               <div className="bubble-label">{message.role === 'user' ? 'You' : 'Argus'}</div>
@@ -209,7 +248,7 @@ export default function LearnTab() {
             rows={3}
             value={prompt}
             onChange={(event) => setPrompt(event.target.value)}
-            placeholder="Ask a follow-up"
+            placeholder={exerciseId ? 'Your attempt, or ask for a hint' : 'Ask a follow-up'}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey) {
                 event.preventDefault();
@@ -219,7 +258,7 @@ export default function LearnTab() {
           />
           <div className="composer-actions">
             <span />
-            <button type="submit" className="btn btn-primary" disabled={busy || !prompt.trim()}>
+            <button type="submit" className="btn btn-primary" disabled={busy || !prompt.trim() || Boolean(exerciseId && !exercise)}>
               {busy ? 'Working…' : 'Ask'}
             </button>
           </div>

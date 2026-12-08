@@ -10,6 +10,7 @@ import {
   listFlashcardOffers,
   setDocumentPages,
   setDocumentShared,
+  setManualFor,
   setFlashcardsOpen,
   subscribeFlashcards,
   unsubscribeFlashcards,
@@ -17,10 +18,11 @@ import {
 import ConfirmDeleteModal from '../ConfirmDeleteModal';
 import PagePicker from '../../pagePicker/PagePicker';
 import PdfViewer from '../PdfViewer';
+import ExerciseReport from './ExerciseReport';
 import IngestionStatus from './IngestionStatus';
 import UploadPanel from './UploadPanel';
 import { useMe } from '../../me';
-import type { Document, FlashcardOffer } from '../../types';
+import type { Document, FlashcardOffer, PageChoice } from '../../types';
 
 function StatusBadge({ status }: { status: string }) {
   const cls =
@@ -34,6 +36,7 @@ const POLL_MS = 4000;
 /** Pages are waiting and nothing says the work is paused, so the numbers will change soon. */
 function inProgress(doc: Document): boolean {
   const state = doc.ingestion;
+  if (doc.exercises?.waiting) return true;
   if (doc.status === 'error' || doc.ingest_note) return false;
   return state ? state.embed_left > 0 || state.graph_left > 0 : doc.status === 'processing';
 }
@@ -54,7 +57,8 @@ export default function BookManager({ manage = false }: Props) {
   const [searchFilter, setSearchFilter] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [error, setError] = useState('');
-  const [choosing, setChoosing] = useState<{ doc: Document; file: Blob; skipped: number[] } | null>(null);
+  const [choosing, setChoosing] = useState<{ doc: Document; file: Blob; choice: PageChoice } | null>(null);
+  const [reportId, setReportId] = useState<string | null>(null);
   const [previewDocId, setPreviewDocId] = useState<string | null>(null);
   const [previewPage, setPreviewPage] = useState(1);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
@@ -122,18 +126,19 @@ export default function BookManager({ manage = false }: Props) {
     act(
       doc.id,
       async () => {
-        const [{ skipped_pages }, file] = await Promise.all([getDocumentPages(doc.id), getPdf(doc.id)]);
+        const [{ skipped_pages, solution_pages }, file] = await Promise.all([getDocumentPages(doc.id), getPdf(doc.id)]);
         setPreviewDocId(null);
-        setChoosing({ doc, file, skipped: skipped_pages });
+        setReportId(null);
+        setChoosing({ doc, file, choice: { skipped: skipped_pages, solutions: solution_pages } });
       },
       'Could not open the pages',
     );
 
-  const savePages = (id: string, skipped: number[]) =>
+  const savePages = (id: string, choice: PageChoice) =>
     act(
       id,
       async () => {
-        await setDocumentPages(id, skipped);
+        await setDocumentPages(id, choice);
         setChoosing(null);
       },
       'Could not change the pages',
@@ -201,6 +206,10 @@ export default function BookManager({ manage = false }: Props) {
       'Subscription update failed',
     );
 
+  // Books that can have a solution manual, and the one whose exercises are shown.
+  const books = docs.filter((doc) => !doc.manual_for);
+  const reported = managing ? books.find((doc) => doc.id === reportId) : undefined;
+
   return (
     <div>
       <ConfirmDeleteModal
@@ -221,7 +230,7 @@ export default function BookManager({ manage = false }: Props) {
           : 'Study a book with the tutor, preview the PDFs you can open, or sign up for flashcards by email.'}
       </p>
 
-      {managing && <UploadPanel onUploaded={() => refresh(true)} />}
+      {managing && <UploadPanel books={books} onUploaded={() => refresh(true)} />}
 
       {choosing && (
         <div className="panel book-pages">
@@ -229,13 +238,24 @@ export default function BookManager({ manage = false }: Props) {
           <PagePicker
             key={choosing.doc.id}
             file={choosing.file}
-            initialSkipped={choosing.skipped}
+            initial={choosing.choice}
+            manual={Boolean(choosing.doc.manual_for)}
             busy={busyDoc === choosing.doc.id}
             confirmLabel={() => 'Save pages'}
-            onConfirm={(_count, skipped) => savePages(choosing.doc.id, skipped)}
+            onConfirm={(_count, choice) => savePages(choosing.doc.id, choice)}
             onCancel={() => setChoosing(null)}
           />
         </div>
+      )}
+
+      {reported && (
+        <ExerciseReport
+          key={reported.id}
+          doc={reported}
+          books={books.filter((doc) => doc.id !== reported.id)}
+          onChanged={() => refresh(true)}
+          onClose={() => setReportId(null)}
+        />
       )}
 
       {previewDocId && (
@@ -289,6 +309,11 @@ export default function BookManager({ manage = false }: Props) {
                   {doc.shared ? ' · PDF shared' : ' · PDF private'}
                   {doc.flashcards_open ? ' · Flashcard signup open' : ''}
                   {doc.ingestion?.skipped ? ` · ${doc.ingestion.skipped} pages skipped` : ''}
+                  {doc.ingestion?.solutions ? ` · ${doc.ingestion.solutions} pages of solutions` : ''}
+                  {doc.exercises?.found ? ` · ${doc.exercises.matched} of ${doc.exercises.found} exercises with a solution` : ''}
+                  {doc.manual_for
+                    ? ` · Solution manual of ${docs.find((book) => book.id === doc.manual_for)?.title ?? 'a deleted book'}`
+                    : ''}
                 </div>
                 {managing && (
                   <IngestionStatus
@@ -300,7 +325,7 @@ export default function BookManager({ manage = false }: Props) {
               </div>
             </div>
             <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
-              {doc.status === 'ready' && (
+              {doc.status === 'ready' && !doc.manual_for && (
                 <Link to={`/tutor?document=${doc.id}`} className="btn btn-ghost">
                   Study
                 </Link>
@@ -329,7 +354,29 @@ export default function BookManager({ manage = false }: Props) {
                   Choose pages
                 </button>
               )}
-              {managing && doc.status === 'ready' && (
+              {managing && doc.ingestion && !doc.manual_for && (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => {
+                    setChoosing(null);
+                    setReportId(reportId === doc.id ? null : doc.id);
+                  }}
+                >
+                  Exercises
+                </button>
+              )}
+              {managing && doc.manual_for && (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={busyDoc === doc.id}
+                  onClick={() => act(doc.id, () => setManualFor(doc.id, null), 'Could not change the manual')}
+                >
+                  Make it a book to study
+                </button>
+              )}
+              {managing && doc.status === 'ready' && !doc.manual_for && (
                 <button
                   type="button"
                   className="btn btn-ghost"

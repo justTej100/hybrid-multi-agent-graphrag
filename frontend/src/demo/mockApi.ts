@@ -3,17 +3,20 @@
  * It replaces window.fetch and answers each API path from sampleData.ts.
  * Changes (uploads, deletes, sharing) last until the page is reloaded.
  */
-import type { ChatMessage, Document, StudyMode } from '../types';
+import type { ChatMessage, Document, MatchReport, MatchedExercise, PageChoice, StudyMode } from '../types';
 import {
   ADMIN_ME,
   ADMIN_MODELS,
   ADMIN_STATS,
   BOOKS,
+  EXERCISES,
+  EXERCISE_REPLY,
   FLASHCARDS,
   GRAPH_EDGES,
   GRAPH_NODES,
   GUEST_ME,
   LAST_SESSION,
+  MATCH_REPORT,
   OFFERS,
   QUIZ,
   TUTOR_REPLIES,
@@ -41,7 +44,20 @@ const offers = OFFERS.map((offer) => ({ ...offer }));
 let nextId = 1;
 /** demoPdfSource.ts shows this many pages for any file. */
 const DEMO_PDF_PAGES = 64;
-const skippedPages = new Map<string, number[]>();
+const choices = new Map<string, PageChoice>();
+const exercises = EXERCISES.map((item) => ({ ...item }));
+
+/** What students get: exercises with a real solution, without it. */
+const practice = (item: MatchedExercise) => item.solution !== null && !item.pointer && !item.held;
+
+function chapters(rows: MatchedExercise[]): MatchReport['chapters'] {
+  return [...new Set(rows.map((item) => item.chapter))].map((chapter) => {
+    const own = rows.filter((item) => item.chapter === chapter);
+    const pointers = own.filter((item) => item.pointer).length;
+    const unmatched = own.filter((item) => item.solution === null).map((item) => item.number);
+    return { chapter, found: own.length, matched: own.length - pointers - unmatched.length, pointers, unmatched };
+  });
+}
 
 function json(body: unknown, status = 200): Response {
   return new Response(status === 204 ? null : JSON.stringify(body), {
@@ -77,7 +93,7 @@ function workOn(book: Document) {
   state.active = state.embed_left + state.graph_left > 0;
 }
 
-type ChatBody = { messages: ChatMessage[]; mode: StudyMode };
+type ChatBody = { messages: ChatMessage[]; mode: StudyMode; exercise_id?: string };
 
 function chatReply(body: ChatBody) {
   const question = body.messages.filter((m) => m.role === 'user').at(-1)?.content ?? '';
@@ -90,7 +106,9 @@ function chatReply(body: ChatBody) {
   }
   const asked = body.messages.filter((m) => m.role === 'user').length;
   const brief =
-    body.mode === 'tutor'
+    body.exercise_id
+      ? EXERCISE_REPLY
+      : body.mode === 'tutor'
       ? TUTOR_REPLIES[Math.min(asked - 1, TUTOR_REPLIES.length - 1)]
       : 'Photosynthesis happens in two stages. The **light reactions** use light to split water, release oxygen and store energy in ATP and NADPH [b2 p41]. The **Calvin cycle** then spends that ATP and NADPH to fix carbon dioxide into sugar [b2 p47].\n\n*(This is the direct answer you get with the Socratic tutor turned off.)*';
   return { ...base, type: 'chat', brief, sources: TUTOR_SOURCES, structured: null, meta: { session_id: 'session-demo' } };
@@ -115,7 +133,9 @@ async function route(method: string, path: string, params: URLSearchParams, init
   }
   if (path === '/documents' && method === 'GET') {
     books.forEach(workOn);
-    if (!admin) return json(books.filter((book) => signedIn || book.shared).map(({ ingestion: _hidden, ...book }) => book));
+    if (!admin) return json(books
+        .filter((book) => (signedIn || book.shared) && !book.manual_for)
+        .map(({ ingestion: _hidden, exercises: _report, manual_for: _manual, ...book }) => book));
     return json(books);
   }
   if ((match = path.match(/^\/documents\/([^/]+)\/file$/))) {
@@ -129,6 +149,40 @@ async function route(method: string, path: string, params: URLSearchParams, init
   if (path === '/chat' && method === 'POST') {
     await wait(900);
     return json(chatReply(body as ChatBody));
+  }
+  if (path === '/exercises') {
+    const title = (id: string) => books.find((book) => book.id === id)?.title ?? '';
+    return json(
+      exercises.filter(practice).map(({ id, document_id, chapter, number, question, page_number }) => ({
+        id, document_id, document_title: title(document_id), chapter, number, question, page_number,
+      })),
+    );
+  }
+  if ((match = path.match(/^\/exercises\/([^/]+)\/solution$/))) {
+    const item = exercises.find((row) => row.id === match![1]);
+    if (!item) return json({ detail: 'Not found' }, 404);
+    if (method === 'GET') {
+      const source = books.find((book) => book.id === item.solution_document_id);
+      return json({
+        solution: item.solution,
+        document_id: item.solution_document_id,
+        document_title: source?.title ?? null,
+        page_number: item.solution_page,
+        can_open: admin || Boolean(source?.shared),
+      });
+    }
+    if (!admin) return adminOnly();
+    const original = EXERCISES.find((row) => row.id === item.id)!;
+    if (body.action === 'undo') Object.assign(item, original);
+    else if (body.action === 'remove') Object.assign(item, { solution: null, solution_page: null, pointer: false, locked: true });
+    else if (body.action === 'keep') Object.assign(item, { held: false, locked: true });
+    else {
+      const placed = { solution: body.text, solution_page: body.page_number, solution_document_id: item.document_id };
+      Object.assign(item, { ...placed, pointer: false, held: false, locked: true });
+    }
+    const book = books.find((row) => row.id === item.document_id);
+    if (book?.exercises) book.exercises.matched = exercises.filter(practice).length;
+    return json({ ok: true });
   }
   if (path === '/sessions') return json(admin ? [LAST_SESSION] : []);
   if (path.startsWith('/sessions/')) return json(LAST_SESSION);
@@ -152,16 +206,32 @@ async function route(method: string, path: string, params: URLSearchParams, init
 
   if (path === '/flashcards/broadcast') return json({ sent: offers[0]?.subscriber_count ?? 0, failed: 0 });
   if (path === '/documents/uploads') return json({ mode: 'direct' });
+  if ((match = path.match(/^\/documents\/([^/]+)\/exercises$/))) {
+    const rows = exercises.filter((item) => item.document_id === match![1]);
+    return json({ ...MATCH_REPORT, orphans: rows.length ? MATCH_REPORT.orphans : [], chapters: chapters(rows), exercises: rows });
+  }
+  if ((match = path.match(/^\/documents\/([^/]+)\/exercises\/match$/))) {
+    const book = books.find((item) => item.id === match![1]);
+    if (book) book.exercises ??= { waiting: false, error: null, found: 0, matched: 0 };
+    return json({ worker: 'running' });
+  }
+  if ((match = path.match(/^\/documents\/([^/]+)\/manual$/))) {
+    const book = books.find((item) => item.id === match![1]);
+    if (book) book.manual_for = body.book_id;
+    return json({ worker: 'running' });
+  }
   if ((match = path.match(/^\/documents\/([^/]+)\/pages$/))) {
     const book = books.find((item) => item.id === match![1]);
     if (!book) return json({ detail: 'Not found' }, 404);
     if (method === 'PUT') {
-      skippedPages.set(book.id, body.skipped_pages);
+      choices.set(book.id, { skipped: body.skipped_pages, solutions: body.solution_pages });
       const skipped = body.skipped_pages.length;
-      book.ingestion = ingestion(DEMO_PDF_PAGES - skipped, { skipped });
+      const solutions = body.solution_pages.length;
+      book.ingestion = ingestion(DEMO_PDF_PAGES - skipped - solutions, { skipped, solutions });
       return json({ worker: 'running' });
     }
-    return json({ page_count: DEMO_PDF_PAGES, skipped_pages: skippedPages.get(book.id) ?? [1, 2, 3, 4, 5] });
+    const choice = choices.get(book.id) ?? { skipped: [1, 2, 3, 4, 5], solutions: [58, 59] };
+    return json({ page_count: DEMO_PDF_PAGES, skipped_pages: choice.skipped, solution_pages: choice.solutions });
   }
   if ((match = path.match(/^\/documents\/([^/]+)\/ingestion\/(retry|resume)$/))) {
     const state = books.find((item) => item.id === match![1])?.ingestion;
@@ -174,18 +244,21 @@ async function route(method: string, path: string, params: URLSearchParams, init
   if (path === '/documents' && method === 'POST') {
     const form = init?.body as FormData;
     const id = `upload-${nextId++}`;
-    const skipped = String(form.get('skipped_pages') || '').split(',').filter(Boolean).map(Number);
-    skippedPages.set(id, skipped);
-    const pages = DEMO_PDF_PAGES - skipped.length;
+    const list = (name: string) => String(form.get(name) || '').split(',').filter(Boolean).map(Number);
+    const skipped = list('skipped_pages');
+    const solutions = list('solution_pages');
+    choices.set(id, { skipped, solutions });
+    const pages = DEMO_PDF_PAGES - skipped.length - solutions.length;
     books.push({
       id,
       title: String(form.get('title') || 'Untitled'),
       description: (form.get('description') as string) || null,
       status: 'processing',
       total_pages: DEMO_PDF_PAGES,
-      ingestion: ingestion(pages, { skipped: skipped.length, embedded: 0, embed_left: pages, graph_built: 0, active: true }),
+      ingestion: ingestion(pages, { skipped: skipped.length, solutions: solutions.length, embedded: 0, embed_left: pages, graph_built: 0, active: true }),
       shared: form.get('shared') === 'true',
       flashcards_open: false,
+      manual_for: (form.get('manual_for') as string) || null,
     });
     return json({ id, worker: 'running' });
   }
