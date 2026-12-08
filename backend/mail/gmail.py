@@ -9,6 +9,7 @@ from email.mime.text import MIMEText
 from html import escape
 
 from citations import parse_citation_tag, pdf_href, resolve_document_id
+from mail.plain_math import plain_math
 
 
 
@@ -54,8 +55,8 @@ def build_flashcards_html(*, topic: str, items: list[dict], sources: list[dict])
     """Render a simple HTML email body for flashcard decks."""
     cards_html: list[str] = []
     for index, item in enumerate(items, start=1):
-        front = escape(str(item.get('front', '')))
-        back = escape(str(item.get('back', ''))).replace('\n', '<br>')
+        front = escape(plain_math(str(item.get('front', ''))))
+        back = escape(plain_math(str(item.get('back', '')))).replace('\n', '<br>')
         citations = item.get('citations') or []
         cite_html = _format_citation_links(citations, sources)
         cite_block = f'<p style="margin:8px 0 0;font-size:12px;color:#5b7a94;">{cite_html}</p>' if cite_html else ''
@@ -90,8 +91,8 @@ def build_flashcards_plain(*, topic: str, items: list[dict]) -> str:
     lines = [f'Argus flashcards — {topic}', '']
     for index, item in enumerate(items, start=1):
         lines.append(f'Card {index}')
-        lines.append(f"Q: {item.get('front', '')}")
-        lines.append(f"A: {item.get('back', '')}")
+        lines.append(f"Q: {plain_math(str(item.get('front', '')))}")
+        lines.append(f"A: {plain_math(str(item.get('back', '')))}")
         citations = item.get('citations') or []
         if citations:
             lines.append('Citations: ' + ', '.join(citations))
