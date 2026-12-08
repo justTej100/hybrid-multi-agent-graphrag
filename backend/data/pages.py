@@ -12,7 +12,7 @@ is thrown away instead of bringing it back.
 Two stages: 'embed' (chunks and vectors) and then 'graph' (concepts). A book is
 ready to study once no page is waiting for the first.
 
-Lock order, to avoid deadlocks: the document row, then page rows, then the graph.
+Lock order, to avoid deadlocks: the document row, then page rows, then the graph, then exercises.
 """
 
 import asyncio
@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from data import graph, memory
+from data import exercises, graph, memory
 from data.chunks import insert_chunks, remember_chunks
 from data.connection import connect, fetch_all, fetch_one, using_postgres
 
@@ -188,10 +188,14 @@ class _Postgres:
             conn.execute(
                 """
                 UPDATE documents d
-                SET status = CASE WHEN p.done > 0 THEN 'ready' ELSE 'error' END,
-                    error_message = CASE WHEN p.done > 0 THEN NULL WHEN p.failed > 0 THEN %s ELSE %s END
+                SET status = CASE WHEN p.done > 0 OR p.is_manual THEN 'ready' ELSE 'error' END,
+                    error_message = CASE WHEN p.done > 0 OR p.is_manual THEN NULL WHEN p.failed > 0 THEN %s ELSE %s END
                 FROM (
                     SELECT document_id,
+                           -- A solution manual has nothing to embed. It is ready as it is.
+                           BOOL_OR(is_solutions) AND EXISTS (
+                               SELECT 1 FROM documents m WHERE m.id = document_id AND m.manual_for IS NOT NULL
+                           ) AS is_manual,
                            COUNT(*) FILTER (WHERE embed_status = 'pending') AS waiting,
                            COUNT(*) FILTER (WHERE embed_status = 'done') AS done,
                            COUNT(*) FILTER (WHERE embed_status = 'failed') AS failed
@@ -233,30 +237,34 @@ class _Postgres:
         )
         return [row['id'] for row in rows]
 
-    def set_pages(self, document_id: str, count: int, skipped: list[int], scan_warning: bool | None) -> bool:
+    def set_pages(
+        self, document_id: str, count: int, skipped: list[int], scan_warning: bool | None, solutions: list[int]
+    ) -> bool:
         with connect() as conn:
             found = conn.execute(
                 """
                 UPDATE documents
                 SET total_pages = %s, has_scan_warning = COALESCE(%s::boolean, has_scan_warning)
-                WHERE id = %s
+                WHERE id = %s RETURNING manual_for
                 """,
                 (count, scan_warning, document_id),
-            )
-            if not found.rowcount:
+            ).fetchone()
+            if found is None:
                 return False
+            if found['manual_for']:
+                solutions = [number for number in range(1, count + 1) if number not in skipped]
             conn.execute(
                 'DELETE FROM ingestion_pages WHERE document_id = %s AND page_number > %s', (document_id, count)
             )
             conn.execute(
                 """
-                INSERT INTO ingestion_pages (document_id, page_number, embed_status, graph_status)
-                SELECT %(id)s::uuid, n, s.state, s.state
+                INSERT INTO ingestion_pages (document_id, page_number, embed_status, graph_status, is_solutions)
+                SELECT %(id)s::uuid, n, s.state, s.state, n = ANY(%(solutions)s::int[])
                 FROM generate_series(1, %(count)s::int) AS n,
-                     LATERAL (SELECT CASE WHEN n = ANY(%(skipped)s::int[]) THEN 'skipped' ELSE 'pending' END AS state) s
+                     LATERAL (SELECT CASE WHEN n = ANY(%(left_out)s::int[]) THEN 'skipped' ELSE 'pending' END AS state) s
                 ON CONFLICT DO NOTHING
                 """,
-                {'id': document_id, 'count': count, 'skipped': skipped},
+                {'id': document_id, 'count': count, 'left_out': [*skipped, *solutions], 'solutions': solutions},
             )
         return True
 
@@ -323,9 +331,21 @@ class _Postgres:
                 )
         return True
 
-    def set_skipped(self, document_id: str, skipped: list[int]) -> None:
+    def set_skipped(self, document_id: str, skipped: list[int], solutions: list[int]) -> None:
         with connect() as conn:
-            conn.execute('SELECT 1 FROM documents WHERE id = %s FOR NO KEY UPDATE', (document_id,))
+            book = conn.execute(
+                'SELECT manual_for FROM documents WHERE id = %s FOR NO KEY UPDATE', (document_id,)
+            ).fetchone()
+            if book is None:
+                return
+            if book['manual_for']:
+                rows = conn.execute('SELECT page_number FROM ingestion_pages WHERE document_id = %s', (document_id,))
+                solutions = [row['page_number'] for row in rows if row['page_number'] not in skipped]
+            conn.execute(
+                'UPDATE ingestion_pages SET is_solutions = page_number = ANY(%s::int[]) WHERE document_id = %s',
+                (solutions, document_id),
+            )
+            skipped = [*skipped, *solutions]
             conn.execute(
                 """
                 UPDATE ingestion_pages
@@ -360,11 +380,12 @@ class _Postgres:
                 """,
                 (document_id,),
             )
+            exercises.want(conn, book['manual_for'] or document_id)
 
     def notable(self, document_id: str | None) -> list[dict[str, Any]]:
         return fetch_all(
             """
-            SELECT document_id::text AS document_id, page_number, embed_status, graph_status, last_error
+            SELECT document_id::text AS document_id, page_number, embed_status, graph_status, is_solutions, last_error
             FROM ingestion_pages
             WHERE (%(id)s::uuid IS NULL OR document_id = %(id)s::uuid)
               AND (embed_status IN ('failed', 'skipped') OR graph_status = 'failed')
@@ -378,7 +399,8 @@ class _Postgres:
             """
             SELECT document_id::text AS document_id,
                    COUNT(*) FILTER (WHERE embed_status <> 'skipped') AS pages,
-                   COUNT(*) FILTER (WHERE embed_status = 'skipped') AS skipped,
+                   COUNT(*) FILTER (WHERE embed_status = 'skipped' AND NOT is_solutions) AS skipped,
+                   COUNT(*) FILTER (WHERE is_solutions) AS solutions,
                    COUNT(*) FILTER (WHERE embed_status = 'done') AS embedded,
                    COUNT(*) FILTER (WHERE embed_status = 'pending') AS embed_left,
                    COUNT(*) FILTER (WHERE embed_status = 'done' AND graph_status = 'done') AS graph_built,
@@ -487,7 +509,8 @@ class _Memory:
             states = {row['embed_status'] for row in rows.values()}
             if not book or book['status'] != 'processing' or not states or 'pending' in states:
                 continue
-            if 'done' in states:
+            is_manual = book.get('manual_for') and any(row['is_solutions'] for row in rows.values())
+            if 'done' in states or is_manual:
                 book.update(status='ready', error_message=None)
             else:
                 book.update(status='error', error_message=ALL_FAILED if 'failed' in states else NOTHING_TO_DO)
@@ -511,23 +534,28 @@ class _Memory:
             if book['status'] == 'processing' and book['storage_path'] and not memory.pages.get(book['id'])
         ]
 
-    def set_pages(self, document_id: str, count: int, skipped: list[int], scan_warning: bool | None) -> bool:
+    def set_pages(
+        self, document_id: str, count: int, skipped: list[int], scan_warning: bool | None, solutions: list[int]
+    ) -> bool:
         book = memory.documents.get(document_id)
         if book is None:
             return False
         book['total_pages'] = count
         if scan_warning is not None:
             book['has_scan_warning'] = scan_warning
+        if book.get('manual_for'):
+            solutions = [number for number in range(1, count + 1) if number not in skipped]
         rows = memory.pages.setdefault(document_id, {})
         for number in [number for number in rows if number > count]:
             del rows[number]
         for number in range(1, count + 1):
-            state = 'skipped' if number in skipped else 'pending'
+            state = 'skipped' if number in skipped or number in solutions else 'pending'
             rows.setdefault(
                 number,
                 {
                     'embed_status': state,
                     'graph_status': state,
+                    'is_solutions': number in solutions,
                     'embed_tries': 0,
                     'graph_tries': 0,
                     'graph_builder': None,
@@ -572,8 +600,13 @@ class _Memory:
                     row.update(last_error=None, lease_token=None, lease_until=None)
         return True
 
-    def set_skipped(self, document_id: str, skipped: list[int]) -> None:
+    def set_skipped(self, document_id: str, skipped: list[int], solutions: list[int]) -> None:
         rows = memory.pages.get(document_id, {})
+        if memory.documents.get(document_id, {}).get('manual_for'):
+            solutions = [number for number in rows if number not in skipped]
+        for number, row in rows.items():
+            row['is_solutions'] = number in solutions
+        skipped = [*skipped, *solutions]
         left_out = []
         for number, row in rows.items():
             if row['embed_status'] == 'skipped' and number not in skipped:
@@ -594,6 +627,8 @@ class _Memory:
         studyable = any(row['embed_status'] == 'done' for row in rows.values())
         if book and not (book['status'] == 'ready' and studyable):
             book.update(status='processing', error_message=None)
+        if book:
+            exercises.want_in_memory(book.get('manual_for') or document_id)
 
     def notable(self, document_id: str | None) -> list[dict[str, Any]]:
         wanted = {document_id: memory.pages.get(document_id, {})} if document_id else memory.pages
@@ -601,7 +636,7 @@ class _Memory:
             {
                 'document_id': book_id,
                 'page_number': number,
-                **{key: row[key] for key in ('embed_status', 'graph_status', 'last_error')},
+                **{key: row[key] for key in ('embed_status', 'graph_status', 'is_solutions', 'last_error')},
             }
             for book_id, rows in wanted.items()
             for number, row in sorted(rows.items())
@@ -617,7 +652,8 @@ class _Memory:
                 {
                     'document_id': document_id,
                     'pages': sum(embed != 'skipped' for embed, _ in pairs),
-                    'skipped': sum(embed == 'skipped' for embed, _ in pairs),
+                    'skipped': sum(row['embed_status'] == 'skipped' and not row['is_solutions'] for row in rows.values()),
+                    'solutions': sum(row['is_solutions'] for row in rows.values()),
                     'embedded': sum(embed == 'done' for embed, _ in pairs),
                     'embed_left': sum(embed == 'pending' for embed, _ in pairs),
                     'graph_built': sum(pair == ('done', 'done') for pair in pairs),
@@ -688,14 +724,18 @@ async def books_to_open() -> list[str]:
 
 async def has_work() -> bool:
     """True when a worker would find something to do, now or once a lease runs out."""
-    return bool(await books_to_open()) or await _run('has_waiting')
+    return bool(await books_to_open() or await exercises.due_matches()) or await _run('has_waiting')
 
 
 async def set_pages(
-    document_id: str, count: int, skipped: list[int] | None = None, scan_warning: bool | None = None
+    document_id: str,
+    count: int,
+    skipped: list[int] | None = None,
+    scan_warning: bool | None = None,
+    solutions: list[int] | None = None,
 ) -> bool:
     """Make the rows match the PDF's page count. Pages already listed keep their state. False if the book is gone."""
-    return await _run('set_pages', str(document_id), count, list(skipped or []), scan_warning)
+    return await _run('set_pages', str(document_id), count, list(skipped or []), scan_warning, list(solutions or []))
 
 
 async def book_failed(document_id: str, message: str, final: bool = False) -> None:
@@ -713,9 +753,13 @@ async def requeue(document_id: str, failed: bool) -> bool:
     return await _run('requeue', str(document_id), failed)
 
 
-async def set_skipped(document_id: str, skipped: list[int]) -> None:
-    """Leave out exactly these pages. Newly included ones are queued, newly skipped ones lose what they added."""
-    await _run('set_skipped', str(document_id), skipped)
+async def set_skipped(document_id: str, skipped: list[int], solutions: list[int] | None = None) -> None:
+    """Leave out exactly these pages, some of them because they hold solutions, and match the exercises again.
+
+    Newly included pages are queued. The others lose what they added to the search and the graph.
+    In a solution manual every page that is not skipped holds solutions.
+    """
+    await _run('set_skipped', str(document_id), list(skipped), list(solutions or []))
 
 
 async def progress() -> dict[str, dict[str, Any]]:
@@ -731,9 +775,16 @@ async def progress() -> dict[str, dict[str, Any]]:
 
 
 async def skipped_pages(document_id: str) -> list[int]:
-    """The pages the admin left out of this book."""
+    """The pages that are not studied from: those the admin left out, and those with solutions."""
     rows = await _run('notable', str(document_id))
     return [row['page_number'] for row in rows if row['embed_status'] == 'skipped']
+
+
+async def page_choice(document_id: str) -> tuple[list[int], list[int]]:
+    """The admin's choice: (pages to skip, pages with solutions)."""
+    rows = [row for row in await _run('notable', str(document_id)) if row['embed_status'] == 'skipped']
+    skipped = [row['page_number'] for row in rows if not row['is_solutions']]
+    return skipped, [row['page_number'] for row in rows if row['is_solutions']]
 
 
 async def is_listed(document_id: str) -> bool:

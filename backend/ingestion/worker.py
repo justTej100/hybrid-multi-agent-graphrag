@@ -16,11 +16,12 @@ import logging
 import time
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 from config import ingest_concurrency, ingest_runner
 from data.connection import using_postgres
 from data.documents import get_document
+from data.exercises import due_matches, list_manuals, match_failed, save_match
 from data.pages import (
     Claim,
     EmbeddedPage,
@@ -29,6 +30,7 @@ from data.pages import (
     claim_pages,
     fail_page,
     mark_graph_not_built,
+    page_choice,
     release_pages,
     save_embedded,
     save_graph,
@@ -42,6 +44,7 @@ from data.uploads import forget_upload, stale_uploads
 from ingestion.chunking import chunk_pages
 from ingestion.embeddings import MAX_BATCH, SERVICE, get_embedder
 from ingestion.errors import ServiceBlocked, as_blocked, describe, is_outage
+from ingestion.exercises import SKIP, SOLUTIONS, STUDY, Exercise, Page, Result, make_pages, match
 from ingestion.furniture import strip_page_furniture
 from ingestion.pacing import EmbeddingBudget
 from ingestion.pdf import UnreadablePdf, extract_pages, looks_like_scan
@@ -65,6 +68,23 @@ class Book:
     title: str
     pages: dict[int, str]
     texts: tuple[str, ...]  # the same, for the free graph builder, without the pages the admin left out
+    raw: list[dict]  # as they are in the PDF, for matching exercises
+
+
+class _Unopened(Exception):
+    def __init__(self, message: str, final: bool):
+        super().__init__(message)
+        self.final = final
+
+
+def _row(item: Exercise) -> dict:
+    """An exercise as data/exercises.py stores it."""
+    row = asdict(item)
+    row['page_number'] = row.pop('page')
+    if row['solution']:
+        row['solution']['page_number'] = row['solution'].pop('page')
+        row['solution']['document_id'] = row['solution'].pop('document')
+    return row
 
 
 class _Service:
@@ -162,6 +182,7 @@ class Worker:
             for document_id in await books_to_open():
                 if not self._out_of_time():
                     await self._book(document_id)
+            await self._match_exercises()
             async with asyncio.TaskGroup() as group:
                 group.create_task(self._embed_all())
                 group.create_task(self._graph_all())
@@ -231,7 +252,45 @@ class Worker:
         clean = await asyncio.to_thread(strip_page_furniture, pages)
         texts = {page['page_number']: page['text'].strip() for page in clean}
         skipped = await skipped_pages(document_id)
-        return Book(document['title'], texts, tuple(text for number, text in texts.items() if number not in skipped))
+        studied = tuple(text for number, text in texts.items() if number not in skipped)
+        return Book(document['title'], texts, studied, pages)
+
+    # ---------------------------------------------------------------- exercises
+
+    async def _match_exercises(self) -> None:
+        """Before the slow steps: it needs no service, only the text of the book and its manuals."""
+        for run in await due_matches():
+            if self._out_of_time():
+                return
+            document_id, wanted = run['document_id'], run['wanted']
+            try:
+                result = await self._matched(document_id, run['trusted'])
+                if result and await save_match(document_id, wanted, [_row(item) for item in result.exercises], result.report):
+                    solved = sum(item.solution is not None for item in result.exercises)
+                    logger.info('Found %d exercises, %d with a solution', len(result.exercises), solved)
+            except _Unopened as reason:
+                await match_failed(document_id, wanted, str(reason), reason.final)
+            except Exception as exc:
+                # The rest of the book does not depend on this.
+                logger.warning('Matching exercises failed (%s)', describe(exc))
+                await match_failed(document_id, wanted, f'Matching failed ({describe(exc)}).')
+
+    async def _matched(self, document_id: str, trusted: bool) -> Result:
+        async def pages(book_id: str, title: str, default: str) -> list[Page]:
+            book = await self._book(book_id)
+            if book is None:
+                document = await get_document(book_id)
+                raise _Unopened(f'"{title}" could not be opened.', not document or document['status'] == 'error')
+            skipped, solutions = await page_choice(book_id)
+            roles = {**dict.fromkeys(skipped, SKIP), **dict.fromkeys(solutions, SOLUTIONS)}
+            return await asyncio.to_thread(make_pages, book.raw, roles, default)
+
+        own = await pages(document_id, 'The book', STUDY)
+        manuals = [
+            (manual['id'], manual['title'], await pages(manual['id'], manual['title'], SOLUTIONS))
+            for manual in await list_manuals(document_id)
+        ]
+        return await asyncio.to_thread(match, document_id, own, manuals, trusted)
 
     async def _claim(self, stage: str, limit: int) -> list[Claim]:
         claims = await claim_pages(stage, limit, LEASE_SECONDS, self._unusable)

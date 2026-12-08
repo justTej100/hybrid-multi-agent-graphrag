@@ -27,6 +27,11 @@ ALTER TABLE documents ADD COLUMN IF NOT EXISTS shared BOOLEAN NOT NULL DEFAULT f
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS ingest_tries INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS ingest_note TEXT;
 
+-- Set on a PDF that is the solution manual of another book. All its pages are
+-- solutions. There is no foreign key on purpose: when that book is deleted, the
+-- PDF must stay marked as a manual and not turn into a book for students.
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS manual_for UUID;
+
 -- Uploads the browser has been given an address for but has not confirmed yet.
 -- They become documents only once the PDF has arrived.
 CREATE TABLE IF NOT EXISTS pending_uploads (
@@ -37,6 +42,8 @@ CREATE TABLE IF NOT EXISTS pending_uploads (
     storage_path TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE pending_uploads ADD COLUMN IF NOT EXISTS manual_for UUID;
 
 -- The ingestion queue: one row per PDF page. A worker claims pages with
 -- FOR UPDATE SKIP LOCKED and holds them until lease_until. If it dies, the lease
@@ -60,6 +67,10 @@ CREATE TABLE IF NOT EXISTS ingestion_pages (
     lease_until TIMESTAMPTZ,
     PRIMARY KEY (document_id, page_number)
 );
+
+-- Pages with printed solutions. They are also skipped, which keeps them out of
+-- the search, the graph and every citation. Only the exercise matching reads them.
+ALTER TABLE ingestion_pages ADD COLUMN IF NOT EXISTS is_solutions BOOLEAN NOT NULL DEFAULT false;
 
 -- What built the graph of this page: ai (a model) or free (plain text rules).
 -- Null until it is built, for blank pages, and for pages from before this was kept.
@@ -94,6 +105,59 @@ CREATE TABLE IF NOT EXISTS chunk_embeddings (
     embedding halfvec(768) NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Which books still need their exercises matched: those with wanted > done.
+-- report holds what the admin should look at. trusted accepts a manual that does
+-- not seem to fit the questions.
+CREATE TABLE IF NOT EXISTS exercise_runs (
+    document_id UUID PRIMARY KEY
+        REFERENCES documents(id)
+        ON DELETE CASCADE,
+    wanted INTEGER NOT NULL DEFAULT 0,
+    done INTEGER NOT NULL DEFAULT 0,
+    tries INTEGER NOT NULL DEFAULT 0,
+    trusted BOOLEAN NOT NULL DEFAULT false,
+    error TEXT,
+    report JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+
+-- The exercises printed in a book. The text is what the PDF gives, line by line.
+-- The pages are kept so that a better reader for formulas can replace it later.
+--   held: looks like two things run together, so students do not get it
+--   locked: the admin decided on the solution, so matching leaves it alone
+CREATE TABLE IF NOT EXISTS exercises (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    document_id UUID NOT NULL
+        REFERENCES documents(id)
+        ON DELETE CASCADE,
+    chapter INTEGER NOT NULL,
+    number INTEGER NOT NULL,
+    question TEXT NOT NULL,
+    page_number INTEGER NOT NULL,
+    last_page INTEGER NOT NULL,
+    held BOOLEAN NOT NULL DEFAULT false,
+    locked BOOLEAN NOT NULL DEFAULT false,
+    UNIQUE (document_id, chapter, number)
+);
+
+-- Kept apart from the exercises so that reading one never brings its solution
+-- along. document_id is the PDF it is printed in: the book, or its manual.
+-- pointer: it only says where to look, so there is nothing to show.
+CREATE TABLE IF NOT EXISTS exercise_solutions (
+    exercise_id UUID PRIMARY KEY
+        REFERENCES exercises(id)
+        ON DELETE CASCADE,
+    document_id UUID NOT NULL
+        REFERENCES documents(id)
+        ON DELETE CASCADE,
+    page_number INTEGER NOT NULL,
+    last_page INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    pointer BOOLEAN NOT NULL DEFAULT false
+);
+
+CREATE INDEX IF NOT EXISTS exercise_solutions_document_idx
+ON exercise_solutions(document_id);
 
 CREATE TABLE IF NOT EXISTS flashcard_subscriptions (
     document_id UUID NOT NULL
@@ -233,6 +297,9 @@ ALTER TABLE pending_uploads ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ingestion_pages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chunks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chunk_embeddings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE exercise_runs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE exercises ENABLE ROW LEVEL SECURITY;
+ALTER TABLE exercise_solutions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE flashcard_subscriptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE chat_usage ENABLE ROW LEVEL SECURITY;
 ALTER TABLE embedding_usage ENABLE ROW LEVEL SECURITY;

@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from data import graph, memory
 from data.connection import connect, execute, fetch_all, fetch_one, using_postgres
+from data.exercises import forget_in_memory, forget_solutions, want, want_in_memory
 
 _UPDATABLE = {
     'status',
@@ -32,6 +33,7 @@ def _normalize(row: dict[str, Any]) -> dict[str, Any]:
     document.setdefault('shared', False)
     document.setdefault('error_message', None)
     document.setdefault('ingest_note', None)
+    document['manual_for'] = str(document['manual_for']) if document.get('manual_for') else None
     return document
 
 
@@ -57,6 +59,7 @@ async def create_document(
             'ingest_tries': 0,
             'flashcards_open': False,
             'shared': False,
+            'manual_for': None,
             'uploaded_at': datetime.now(timezone.utc),
         }
         return document_id
@@ -129,8 +132,12 @@ async def update_document_status(
 
 
 def _delete_in_postgres(document_id: str) -> None:
-    # Chunks, vectors, mentions, edges and subscriptions go with the row (ON DELETE CASCADE).
+    # Chunks, vectors, mentions, edges, exercises and subscriptions go with the row (ON DELETE CASCADE).
     with connect() as conn:
+        row = conn.execute('SELECT manual_for FROM documents WHERE id = %s FOR UPDATE', (document_id,)).fetchone()
+        if row and row['manual_for']:
+            want(conn, row['manual_for'])
+            forget_solutions(conn, document_id)
         conn.execute('DELETE FROM documents WHERE id = %s', (document_id,))
         graph.delete_unused_entities(conn)
 
@@ -144,7 +151,10 @@ async def delete_document(document_id: str) -> None:
         return
     if store is not None:
         store.delete_book(document_id)
-    memory.documents.pop(document_id, None)
+    forget_in_memory(document_id)
+    book = memory.documents.pop(document_id, None)
+    if book and book.get('manual_for'):
+        want_in_memory(book['manual_for'])
     memory.pages.pop(document_id, None)
     memory.chunks[:] = [chunk for chunk in memory.chunks if str(chunk['document_id']) != document_id]
     for entry in [entry for entry in memory.subscriptions if entry[1] == document_id]:
@@ -152,9 +162,9 @@ async def delete_document(document_id: str) -> None:
 
 
 async def get_scope_document_ids(scope: dict | None) -> list[str]:
-    """Document ids a query is allowed to retrieve. Only ready documents qualify."""
+    """Document ids a query is allowed to retrieve. Only ready documents qualify, and never a solution manual."""
     documents = await list_documents()
-    ready = [str(document['id']) for document in documents if document.get('status') == 'ready']
+    ready = [str(document['id']) for document in documents if document.get('status') == 'ready' and not document.get('manual_for')]
     if not scope or scope.get('type', 'library') == 'library':
         return ready
     document_id = scope.get('document_id')
