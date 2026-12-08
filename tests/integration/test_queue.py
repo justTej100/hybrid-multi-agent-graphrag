@@ -316,7 +316,8 @@ def test_choosing_pages_through_the_api(integration_client) -> None:
     assert response.status_code == 200, response.text
     book = response.json()['id']
     assert integration_client.put(f'/documents/{book}/pages', json={'skipped_pages': [4]}).status_code == 200
-    assert integration_client.get(f'/documents/{book}/pages').json() == {'page_count': 4, 'skipped_pages': [4]}
+    choice = {'page_count': 4, 'skipped_pages': [4], 'solution_pages': []}
+    assert integration_client.get(f'/documents/{book}/pages').json() == choice
     (row,) = integration_client.get('/documents').json()
     assert (row['status'], row['ingestion']['embedded'], row['ingestion']['graph_built']) == ('ready', 3, 3)
     assert integration_client.get('/admin/stats').json()['embedding']['old_vectors'] is False
