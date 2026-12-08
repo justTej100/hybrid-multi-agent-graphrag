@@ -15,12 +15,14 @@ from api.schemas import (
     BulkDeleteRequest,
     CompleteUploadRequest,
     FlashcardOpenRequest,
+    ManualRequest,
     PagesRequest,
     SharedRequest,
     UploadRequest,
 )
 from data.documents import delete_document, get_document, list_documents, set_document_shared
-from data.pages import is_listed, progress, requeue, set_skipped, skipped_pages as list_skipped
+from data.exercises import list_manuals, match_runs, set_manual_for, want_match
+from data.pages import is_listed, page_choice, progress, requeue, set_skipped
 from data.subscriptions import set_flashcards_open
 from data.uploads import confirm_upload, create_upload, get_upload
 from ingestion.pdf import UnreadablePdf, count_pages
@@ -46,16 +48,19 @@ def _is_admin(request: Request) -> bool:
 
 
 # Where the file lives and how ingestion is going are the owner's business.
-_ADMIN_ONLY = {'storage_path', 'ingest_note', 'ingest_tries'}
+_ADMIN_ONLY = {'storage_path', 'ingest_note', 'ingest_tries', 'manual_for'}
 
 
 @router.get('')
 async def documents(request: Request) -> list[dict]:
     rows = await list_documents()
     if _is_admin(request):
-        states = await progress()
-        return [{**row, 'ingestion': states.get(row['id'])} for row in rows]
-    return [{key: value for key, value in row.items() if key not in _ADMIN_ONLY} for row in rows]
+        states, runs = await progress(), await match_runs()
+        return [{**row, 'ingestion': states.get(row['id']), 'exercises': runs.get(row['id'])} for row in rows]
+    # Solution manuals are not for students, not even their titles.
+    return [
+        {key: value for key, value in row.items() if key not in _ADMIN_ONLY} for row in rows if not row['manual_for']
+    ]
 
 
 def _check_pdf(filename: str, size: int) -> None:
@@ -67,13 +72,29 @@ def _check_pdf(filename: str, size: int) -> None:
         )
 
 
-def _check_skipped(skipped: list[int], page_count: int) -> list[int]:
-    pages = sorted(set(skipped))
-    if pages and (pages[0] < 1 or pages[-1] > page_count):
-        raise HTTPException(status_code=422, detail=f'Pages to skip must be between 1 and {page_count}.')
+def _check_choice(skipped: list[int], solutions: list[int], page_count: int, manual: bool) -> tuple[list[int], list[int]]:
+    """(pages to skip, pages with solutions). In a manual every page that is not skipped holds solutions."""
+    left_out, solved = set(skipped), set() if manual else set(solutions)
+    pages = left_out | solved
+    if pages and (min(pages) < 1 or max(pages) > page_count):
+        raise HTTPException(status_code=422, detail=f'Page numbers must be between 1 and {page_count}.')
+    if left_out & solved:
+        raise HTTPException(status_code=422, detail='A page cannot be skipped and hold solutions.')
     if len(pages) >= page_count:
-        raise HTTPException(status_code=422, detail='Keep at least one page.')
-    return pages
+        raise HTTPException(status_code=422, detail='Keep at least one page to study from.')
+    return sorted(left_out), sorted(solved)
+
+
+async def _check_manual(book_id: UUID | None, document_id: str | None = None) -> str | None:
+    """The id of the book a manual is for, when that is possible."""
+    if book_id is None:
+        return None
+    book = await get_document(str(book_id))
+    if not book or book['id'] == document_id:
+        raise HTTPException(status_code=422, detail='Choose another book that this manual belongs to.')
+    if book['manual_for'] or (document_id and await list_manuals(document_id)):
+        raise HTTPException(status_code=422, detail='A solution manual cannot have a manual of its own.')
+    return book['id']
 
 
 @router.post('/uploads', dependencies=[Depends(require_admin)])
@@ -86,13 +107,14 @@ async def start_upload(body: UploadRequest) -> dict:
     _check_pdf(body.filename, body.size)
     if storage_backend() == 'local':
         return {'mode': 'direct'}
+    manual_for = await _check_manual(body.manual_for)
     upload_id = str(uuid4())
     try:
         upload_url, storage_path = await asyncio.to_thread(create_upload_url, upload_id)
     except Exception as exc:
         logger.warning('Could not create an upload address (%s)', type(exc).__name__)
         raise HTTPException(status_code=503, detail='Storage did not accept the upload. Try again in a minute.') from None
-    await create_upload(upload_id, body.title, body.description or None, body.shared, storage_path)
+    await create_upload(upload_id, body.title, body.description or None, body.shared, storage_path, manual_for)
     return {'mode': 'signed', 'id': upload_id, 'upload_url': upload_url}
 
 
@@ -105,7 +127,9 @@ async def complete_upload(upload_id: UUID, body: CompleteUploadRequest) -> dict:
         if await get_document(document_id):  # a repeated click
             return {'id': document_id, 'status': 'processing', 'worker': 'waiting'}
         raise HTTPException(status_code=404, detail='This upload does not exist or is too old. Start again.')
-    skipped = _check_skipped(body.skipped_pages, body.page_count)
+    skipped, solutions = _check_choice(
+        body.skipped_pages, body.solution_pages, body.page_count, bool(upload.get('manual_for'))
+    )
     try:
         size = await asyncio.to_thread(stored_size, upload['storage_path'])
         if size is not None and size > MAX_PDF_BYTES:
@@ -115,7 +139,7 @@ async def complete_upload(upload_id: UUID, body: CompleteUploadRequest) -> dict:
     if size is None:
         raise HTTPException(status_code=409, detail='The PDF has not arrived in storage. Upload it again.')
     _check_pdf('book.pdf', size)
-    await confirm_upload(document_id, body.page_count, skipped)
+    await confirm_upload(document_id, body.page_count, skipped, solutions)
     return {'id': document_id, 'status': 'processing', 'worker': await start_ingestion()}
 
 
@@ -123,7 +147,7 @@ def _page_list(value: str) -> list[int]:
     try:
         return [int(part) for part in value.split(',') if part.strip()]
     except ValueError:
-        raise HTTPException(status_code=422, detail='Pages to skip must be numbers.') from None
+        raise HTTPException(status_code=422, detail='Pages must be numbers.') from None
 
 
 @router.post('', dependencies=[Depends(require_admin)])
@@ -133,19 +157,24 @@ async def upload_document(
     description: str | None = Form(None, max_length=2000),
     shared: bool = Form(False),
     skipped_pages: str = Form(''),
+    solution_pages: str = Form(''),
+    manual_for: UUID | None = Form(None),
 ) -> dict:
-    """Upload through the API, for local storage. skipped_pages is a comma-separated list."""
+    """Upload through the API, for local storage. The page lists are separated by commas."""
+    book_id = await _check_manual(manual_for)
     payload = await file.read(MAX_PDF_BYTES + 1)
     _check_pdf(file.filename or '', len(payload))
     try:
         page_count = await asyncio.to_thread(count_pages, payload)
     except UnreadablePdf as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
-    skipped = _check_skipped(_page_list(skipped_pages), page_count)
+    skipped, solutions = _check_choice(
+        _page_list(skipped_pages), _page_list(solution_pages), page_count, book_id is not None
+    )
     document_id = str(uuid4())
     storage_path = await asyncio.to_thread(upload_pdf, document_id, 'book.pdf', payload)
-    await create_upload(document_id, title, description or None, shared, storage_path)
-    await confirm_upload(document_id, page_count, skipped)
+    await create_upload(document_id, title, description or None, shared, storage_path, book_id)
+    await confirm_upload(document_id, page_count, skipped, solutions)
     return {'id': document_id, 'status': 'processing', 'worker': await start_ingestion()}
 
 
@@ -160,18 +189,41 @@ async def _queued_book(document_id: UUID) -> dict:
 
 @router.get('/{document_id}/pages', dependencies=[Depends(require_admin)])
 async def document_pages(document_id: UUID) -> dict:
-    """Which pages of this book are left out."""
+    """What each page of this book is for: skipped, solutions, or (not listed) study."""
     document = await _queued_book(document_id)
-    return {'page_count': document['total_pages'], 'skipped_pages': await list_skipped(document['id'])}
+    skipped, solutions = await page_choice(document['id'])
+    return {'page_count': document['total_pages'], 'skipped_pages': skipped, 'solution_pages': solutions}
 
 
 @router.put('/{document_id}/pages', dependencies=[Depends(require_admin)])
 async def choose_document_pages(document_id: UUID, body: PagesRequest) -> dict:
-    """Change which pages are left out. Included pages are queued; skipped ones lose everything made from them."""
+    """Change what pages are for. Included pages are queued; the others lose everything made from them."""
     document = await _queued_book(document_id)
-    skipped = _check_skipped(body.skipped_pages, document['total_pages'])
+    skipped, solutions = _check_choice(
+        body.skipped_pages, body.solution_pages, document['total_pages'], bool(document['manual_for'])
+    )
+    await set_skipped(document['id'], skipped, solutions)
+    skipped, solutions = await page_choice(document['id'])
+    return {
+        'id': document['id'],
+        'skipped_pages': skipped,
+        'solution_pages': solutions,
+        'worker': await start_ingestion(),
+    }
+
+
+@router.put('/{document_id}/manual', dependencies=[Depends(require_admin)])
+async def choose_manual(document_id: UUID, body: ManualRequest) -> dict:
+    """Make this PDF the solution manual of a book, or an ordinary book again.
+
+    As a manual it leaves the search and the graph. As a book its pages are embedded.
+    """
+    document = await _queued_book(document_id)
+    book_id = await _check_manual(body.book_id, document['id'])
+    skipped, _ = await page_choice(document['id'])
+    await set_manual_for(document['id'], book_id)
     await set_skipped(document['id'], skipped)
-    return {'id': document['id'], 'skipped_pages': skipped, 'worker': await start_ingestion()}
+    return {'id': document['id'], 'manual_for': book_id, 'worker': await start_ingestion()}
 
 
 @router.post('/{document_id}/ingestion/{action}', dependencies=[Depends(require_admin)])
@@ -179,6 +231,9 @@ async def continue_ingestion(document_id: UUID, action: Literal['retry', 'resume
     """resume carries on with waiting pages. retry also gives failed pages, or a failed book, another go."""
     if not await requeue(str(document_id), failed=action == 'retry'):
         raise HTTPException(status_code=404, detail='Document not found.')
+    if action == 'retry' and await is_listed(str(document_id)):
+        document = await get_document(str(document_id))
+        await want_match(document['manual_for'] or document['id'])
     return {'id': str(document_id), 'worker': await start_ingestion()}
 
 

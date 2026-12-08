@@ -46,7 +46,7 @@ test('pages, files and lookalike paths come from the static build', async () => 
 test('API paths go to the backend with their query and cookies', async () => {
   const paths = [
     '/me', '/logout', '/health', '/documents', '/documents/abc/file?page=3', '/documents/uploads',
-    '/sessions', '/sessions/1', '/graph/data', '/graph/concepts/standard%20error', '/flashcards/offers', '/admin/stats',
+    '/sessions', '/sessions/1', '/exercises', '/exercises/1/solution', '/graph/data', '/graph/concepts/standard%20error', '/flashcards/offers', '/admin/stats',
   ];
   for (const path of paths) {
     const response = await call(path, { headers: { Cookie: 'session=abc' } });

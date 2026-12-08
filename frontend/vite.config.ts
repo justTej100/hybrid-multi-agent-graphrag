@@ -17,6 +17,7 @@ export default defineConfig({
       '/me': 'http://localhost:8000',
       '/graph': 'http://localhost:8000',
       '/sessions': 'http://localhost:8000',
+      '/exercises': 'http://localhost:8000',
     },
   },
   build: {

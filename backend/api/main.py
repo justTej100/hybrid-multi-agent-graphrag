@@ -14,7 +14,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 import config  # loads the repo-root .env
 import llm_providers
-from api.routers import admin, auth, chat, documents, flashcards, graph
+from api.routers import admin, auth, chat, documents, exercises, flashcards, graph
 from data.connection import init_schema, shutdown
 from ingestion.runner import resume_unfinished, stop_local_worker
 
@@ -47,6 +47,7 @@ app.add_middleware(SessionMiddleware, secret_key=config.secret_key())
 app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(chat.router)
+app.include_router(exercises.router)
 app.include_router(flashcards.router)
 app.include_router(admin.router)
 app.include_router(graph.router)

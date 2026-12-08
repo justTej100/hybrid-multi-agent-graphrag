@@ -27,7 +27,7 @@ MAX_TRIES = 3
 _WANT = """
     INSERT INTO exercise_runs (document_id, wanted)
     SELECT id, 1 FROM documents WHERE id = %s AND manual_for IS NULL
-    ON CONFLICT (document_id) DO UPDATE SET wanted = exercise_runs.wanted + 1, tries = 0, error = NULL
+    ON CONFLICT (document_id) DO UPDATE SET wanted = exercise_runs.wanted + 1, tries = 0, error = NULL, trusted = false
 """
 
 _WITH_SOLUTION = """
@@ -245,7 +245,7 @@ class _Memory:
         if book is None or book.get('manual_for'):
             return
         run = memory.exercise_runs.setdefault(document_id, {'wanted': 0, 'done': 0, 'trusted': False, 'report': {}})
-        run.update(wanted=run['wanted'] + 1, tries=0, error=None)
+        run.update(wanted=run['wanted'] + 1, tries=0, error=None, trusted=False)
 
     def trust(self, document_id: str) -> None:
         self.want(document_id)
@@ -390,7 +390,7 @@ def forget_in_memory(document_id: str) -> None:
 
 
 async def want_match(document_id: str, trusted: bool = False) -> None:
-    """Match this book again. `trusted` also accepts manuals that do not seem to fit."""
+    """Match this book again. `trusted` also accepts manuals that do not seem to fit, until the next change."""
     await _run('trust' if trusted else 'want', str(document_id))
 
 

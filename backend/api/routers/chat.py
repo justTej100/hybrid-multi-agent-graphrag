@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from agents.service import LLMError, run_study
 from api.routers.auth import get_session_email, is_admin_email, require_admin, require_session
+from api.routers.exercises import practice_exercise
 from api.routers.rate_limit import check_and_record_chat
 from api.schemas import ChatRequest, EvalResponse, StudyResponse
 from data.sessions import (
@@ -32,11 +33,16 @@ async def chat(request: Request, body: ChatRequest) -> StudyResponse:
         provider = choose_provider(admin, body.provider)
     except ProviderNotAllowed as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
+    exercise = None
+    if body.exercise_id:
+        if body.mode != 'tutor':
+            raise HTTPException(status_code=400, detail='Only the tutor works on exercises.')
+        exercise = await practice_exercise(str(body.exercise_id))
     await check_and_record_chat(email, is_admin=admin)
 
     query = user_messages[-1].content
     history = [{'role': message.role, 'content': message.content} for message in body.messages[:-1]] or None
-    scope = body.scope.model_dump()
+    scope = {'type': 'document', 'document_id': exercise['document_id']} if exercise else body.scope.model_dump()
 
     try:
         result = await run_study(
@@ -47,6 +53,7 @@ async def chat(request: Request, body: ChatRequest) -> StudyResponse:
             retrieval_mode=body.retrieval_mode,
             provider=provider,
             is_admin=admin,
+            exercise=exercise,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

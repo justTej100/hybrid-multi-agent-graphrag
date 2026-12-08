@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Literal
 
+from uuid import UUID
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -25,6 +27,7 @@ class ChatRequest(BaseModel):
     provider: str = Field('default', max_length=40)
     email_flashcards: bool = False
     session_id: str | None = None
+    exercise_id: UUID | None = None  # tutor only: work on this exercise from the book
 
 
 class FlashcardEmailRequest(BaseModel):
@@ -61,6 +64,7 @@ class UploadRequest(BaseModel):
     description: str | None = Field(default=None, max_length=2000)
     shared: bool = False
     filename: str = Field(max_length=500)
+    manual_for: UUID | None = None  # the book this PDF holds the solutions of
     size: int = Field(gt=0)
 
 
@@ -69,12 +73,36 @@ class CompleteUploadRequest(BaseModel):
 
     page_count: int = Field(gt=0, le=10_000)
     skipped_pages: list[int] = Field(default=[], max_length=10_000)
+    solution_pages: list[int] = Field(default=[], max_length=10_000)
 
 
 class PagesRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
     skipped_pages: list[int] = Field(max_length=10_000)
+    solution_pages: list[int] = Field(default=[], max_length=10_000)
+
+
+class ManualRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    book_id: UUID | None  # None makes it an ordinary book again
+
+
+class MatchRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    trust_manuals: bool = False
+
+
+class SolutionDecision(BaseModel):
+    """set: use this text and page. keep: it is right as it is. remove: there is none. undo: match it again."""
+
+    model_config = ConfigDict(extra='forbid')
+
+    action: Literal['set', 'keep', 'remove', 'undo']
+    text: str = Field(default='', max_length=20_000)
+    page_number: int = Field(default=0, ge=0)
 
 
 class BulkDeleteRequest(BaseModel):

@@ -11,6 +11,7 @@
     "run_worker_first": [
       "/auth/*", "/me", "/logout", "/health", "/chat", "/search",
       "/documents", "/documents/*", "/sessions", "/sessions/*",
+      "/exercises", "/exercises/*",
       "/graph/*", "/flashcards/*", "/admin/*"
     ]
   },

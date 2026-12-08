@@ -3,7 +3,7 @@
 // Keep API_PATHS in step with `run_worker_first` in wrangler.jsonc.
 // tests/unit/test_worker_routes.py checks both against the backend's routes.
 const API_PATHS = [
-  /^\/(auth|documents|sessions)(\/|$)/, // /auth/google, /documents, /documents/<id>/file, /sessions/<id>
+  /^\/(auth|documents|sessions|exercises)(\/|$)/, // /auth/google, /documents/<id>/file, /sessions, /exercises/<id>/solution
   /^\/(me|logout|health|chat|search)$/,
   /^\/(graph|flashcards|admin)\/.+/, // /graph/data, /flashcards/offers, /admin/stats; /graph alone is a page
 ];

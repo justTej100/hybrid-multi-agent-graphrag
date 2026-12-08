@@ -153,7 +153,7 @@ def test_a_file_that_is_not_really_a_pdf_is_refused(authenticated_client: TestCl
 def test_pages_can_be_changed_later(authenticated_client: TestClient) -> None:
     document_id = _direct(authenticated_client, skipped_pages='4').json()['id']
     url = f'/documents/{document_id}/pages'
-    assert authenticated_client.get(url).json() == {'page_count': 4, 'skipped_pages': [4]}
+    assert authenticated_client.get(url).json() == {'page_count': 4, 'skipped_pages': [4], 'solution_pages': []}
     changed = authenticated_client.put(url, json={'skipped_pages': [2, 1, 2]})
     assert changed.status_code == 200 and changed.json()['skipped_pages'] == [1, 2]
     assert {chunk['page_number'] for chunk in memory.chunks} == {3, 4}
