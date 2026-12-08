@@ -48,6 +48,7 @@ class PipelineState(TypedDict, total=False):
     retrieval_mode: Optional[str]
     retrieval_meta: Optional[dict]
     tutor_plan: Optional[dict]
+    exercise: Optional[dict]  # {question, solution}, private to the planner and the checker
 
     refined_query: Optional[str]
     steps: Optional[list[str]]  # smaller searches, when one is not enough

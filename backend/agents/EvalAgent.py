@@ -18,7 +18,7 @@ from typing import Callable
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
-from agents.TutorAgent import REVEALING_MOVES, later_steps, make_leak_checker
+from agents.TutorAgent import REVEALING_MOVES, later_steps, make_exercise_checker, make_leak_checker
 from citations import assign_book_labels, extract_citation_refs, is_citation_only, says_not_covered
 
 MAX_RETRIES = 2
@@ -129,6 +129,7 @@ def make_eval_node(llm) -> Callable[[dict], dict]:
     """Return an async LangGraph node bound to the given LLM client."""
     eval_chain = EVAL_PROMPT | llm.with_structured_output(EvalResult)
     leak_check = make_leak_checker(llm)
+    exercise_check = make_exercise_checker(llm)
 
     async def eval_agent(state: dict) -> dict:
         draft = state.get('draft_response') or ''
@@ -136,7 +137,9 @@ def make_eval_node(llm) -> Callable[[dict], dict]:
         facts = state.get('retrieved_graph_facts') or []
         mode = state.get('mode') or 'chat'
 
-        if says_not_covered(draft) and mode in {*_PROSE_MODES, 'tutor'}:
+        exercise = state.get('exercise') if mode == 'tutor' else None
+
+        if says_not_covered(draft) and mode in {*_PROSE_MODES, 'tutor'} and not exercise:
             # Nothing was claimed, so there is nothing to check.
             return {
                 **state,
@@ -202,9 +205,14 @@ def make_eval_node(llm) -> Callable[[dict], dict]:
         if mode == 'tutor':
             plan = state.get('tutor_plan') or {}
             later = later_steps(state.get('steps'), plan)
-            if plan.get('move') not in REVEALING_MOVES or later:
-                leak = await leak_check(draft, plan, later)
-                if leak.reveals_target:
+            if exercise or plan.get('move') not in REVEALING_MOVES or later:
+                if exercise:
+                    # The checker's own words could quote the solution, and feedback also reaches the search query.
+                    leaked, why = await exercise_check(draft, exercise, state['user_input']), ''
+                else:
+                    leak = await leak_check(draft, plan, later)
+                    leaked, why = leak.reveals_target, leak.explanation
+                if leaked:
                     if state['retry_count'] + 1 > MAX_RETRIES and plan.get('fallback_question'):
                         safe = plan['fallback_question']
                         return {
@@ -225,16 +233,25 @@ def make_eval_node(llm) -> Callable[[dict], dict]:
                     return _failure(
                         state,
                         'The tutor reply gave away the answer. Rewrite it so it only asks a question or gives a hint. '
-                        + leak.explanation,
+                        + why,
                     )
             citation_errors = _verify_citations(draft, chunks)
             if citation_errors:
                 return _failure(state, 'Citation errors: ' + ' '.join(citation_errors), citation_errors)
 
         context_lines = [chunk.get('text') or chunk.get('content') or '' for chunk in chunks]
+        if exercise:
+            context_lines += [exercise['question'], exercise['solution']]
         context = '\n'.join(context_lines + list(facts))
         result: EvalResult = await eval_chain.ainvoke({'context': context, 'draft_response': draft})
         explanation = result.explanation
+        if exercise:  # this checker has seen the solution too
+            result = result.model_copy(update={'ungrounded_claims': []})
+            explanation = (
+                'Checked against the book and the printed solution.'
+                if result.passed
+                else 'Part of the reply is not supported by the book. State only what the excerpts say.'
+            )
         detail = _detail(
             passed=result.passed,
             score=result.score,

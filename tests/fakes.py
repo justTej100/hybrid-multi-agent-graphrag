@@ -57,6 +57,7 @@ class FakeChatModel(Runnable):
         self.leaky_tutor_replies = leaky_tutor_replies
         self.tutor_move = tutor_move
         self.bad_quiz = bad_quiz
+        self.tutor_says: str | None = None  # a fixed tutor reply
         self.answer_calls = 0
         self.grounding_calls = 0
         self.quiz_calls = 0
@@ -133,6 +134,9 @@ class FakeChatModel(Runnable):
         blob = _blob(value)
         lowered = blob.lower()
         self.seen_prompts.append(blob)
+        if self.tutor_says is not None and 'socratic tutor' in lowered:
+            self.tutor_writes += 1
+            return AIMessage(content=self.tutor_says)
         if 'socratic tutor' in lowered:
             self.tutor_writes += 1
             if self.tutor_writes <= self.leaky_tutor_replies:

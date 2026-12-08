@@ -4,6 +4,7 @@ import pytest
 
 from agents.EvalAgent import MAX_RETRIES, _quiz_problems
 from agents.LangGraphPipeline import build_pipeline
+from agents.TutorAgent import copies_solution
 from fakes import FakeChatModel
 
 
@@ -99,3 +100,21 @@ def test_quiz_problems_are_named(question, fragment) -> None:
 def test_a_good_quiz_has_no_problems() -> None:
     assert _quiz_problems({'questions': [{'choices': ['a', 'b', 'c'], 'correct_choice': 'b'}]}) == []
     assert _quiz_problems(None) == []
+
+
+def test_copying_the_solution_is_noticed_without_a_model() -> None:
+    solution = 'Roots take up water, and leaves lose it through small pores.'
+    assert copies_solution('Think: roots take up water and leaves lose it.', solution, '')
+    assert not copies_solution('What do roots take up, and where does it go?', solution, '')
+    # Repeating what the student already wrote is fine.
+    assert not copies_solution('Right, roots take up water and leaves lose it.', solution, 'roots take up water and leaves lose it')
+    assert copies_solution('It is 42 grams.', '42 grams', '') and not copies_solution('It is 420 grams.', '42 grams', '')
+    assert not copies_solution('Look at figure 4.', '4', '')
+
+
+async def test_an_exercise_feedback_does_not_repeat_the_checkers_words() -> None:
+    llm = FakeChatModel(leaky_tutor_replies=1)
+    state = {**_state('tutor'), 'exercise': {'question': 'What is variance?', 'solution': 'Mean squared deviation.'}}
+    final = await build_pipeline(llm=llm, retriever=_chunks).ainvoke(state)
+    assert final['retry_count'] == 1
+    assert not any('Gave the answer away.' in prompt for prompt in llm.seen_prompts)

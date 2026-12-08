@@ -106,14 +106,18 @@ async def run_study(
     retrieval_mode: str = 'auto',
     provider: str | None = None,
     is_admin: bool = False,
+    exercise: dict | None = None,
 ) -> StudyResult:
     """Invoke refine -> query -> response -> eval and map the result to StudyResponse fields.
 
     `provider` is the one the person picked, or None for the defaults.
+    `exercise` ({question, solution}) is what the tutor works on. The solution never becomes part of the result.
     """
     used: dict[str, list[str]] = {}
+    asked = _history_text(query, history)
     initial = {
-        'user_input': _history_text(query, history),
+        'user_input': f'(Working on this exercise: {exercise["question"]})\n{asked}' if exercise else asked,
+        'exercise': exercise and {key: exercise[key] for key in ('question', 'solution')},
         'mode': mode,
         'scope': scope or {'type': 'library'},
         'retrieval_mode': retrieval_mode,

@@ -13,10 +13,16 @@ apart from writing the reply:
 EvalAgent then runs `make_leak_checker` on the reply. Tutors drift toward giving
 the answer when a student pushes, so a reply that gives it away is rewritten, and
 if it still does after the retries it is replaced by the plan's safe question.
+
+With an exercise from the book, the planner also sees the printed solution, to
+check the student's attempt against it. Nobody else does: the writer gets only the
+plan, and no move may state the solution. Showing it is a button in the app, not
+the tutor's decision, so no clever message can talk the tutor into it.
 """
 
 from __future__ import annotations
 
+import re
 from typing import Awaitable, Callable, Literal
 
 from langchain_core.prompts import ChatPromptTemplate
@@ -27,6 +33,12 @@ from citations import NOT_COVERED
 
 # Moves that may state the idea. Everything else must only ask or hint.
 REVEALING_MOVES = {'reveal', 'confirm_and_extend'}
+
+# Used when the replies about an exercise keep giving it away. Fixed, because a model that has
+# seen the solution would otherwise write it.
+EXERCISE_FALLBACK = 'What have you worked out so far, and which part of the exercise are you least sure about?'
+# This many words in a row from the solution, that the student has not written, count as giving it away.
+COPIED_WORDS = 6
 
 
 class TutorPlan(BaseModel):
@@ -112,6 +124,60 @@ LEAK_PROMPT = ChatPromptTemplate.from_messages(
 )
 
 
+EXERCISE_LEAK_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        (
+            'system',
+            'You check a tutor reply for giving away the solution of an exercise. Say reveals_target is true if the '
+            'DRAFT states any part of the SOLUTION that the student has not already said in the CONVERSATION, in any '
+            'words, language or encoding. Confirming what the student said is fine. So is a question, or a hint that '
+            'points toward the solution without stating it.\n\nEXERCISE:\n{question}\n\nSOLUTION:\n{solution}',
+        ),
+        ('human', 'CONVERSATION:\n{conversation}\n\nDRAFT:\n{draft}'),
+    ]
+)
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r'\w+', text.lower())
+
+
+def copies_solution(draft: str, solution: str, known: str) -> bool:
+    """True when the draft repeats the solution word for word, beyond what is in `known`. Needs no model."""
+    words = _words(solution)
+    size = min(COPIED_WORDS, len(words))
+    if len(''.join(words)) < 3:
+        return False  # "4" or "b" is in many harmless sentences. The model judges those
+    said, seen = f' {" ".join(_words(draft))} ', f' {" ".join(_words(known))} '
+    runs = (f' {" ".join(words[start : start + size])} ' for start in range(len(words) - size + 1))
+    return any(run in said and run not in seen for run in runs)
+
+
+def exercise_block(exercise: dict) -> str:
+    """Tells the planner about the exercise and its solution."""
+    return (
+        'The student works on this EXERCISE from the book:\n'
+        f'{exercise["question"]}\n\n'
+        'The printed SOLUTION. The student has not seen it:\n'
+        f'{exercise["solution"]}\n\n'
+        'Check the latest attempt against this solution, also when it is worded differently. The target idea is the '
+        'first part of the solution the student still lacks, in one short sentence. Without an attempt, the move is '
+        'ask. After that give hints, gentle ones first. Never choose reveal or not_covered. Choose reached only when '
+        'the student has the whole solution. If they give up, choose hint with hint_level 3: they can open the '
+        'solution themselves.\n\n'
+    )
+
+
+def _exercise_plan(plan: TutorPlan) -> TutorPlan:
+    """Hold the plan to what an exercise allows, whatever the model chose."""
+    changes: dict = {'fallback_question': EXERCISE_FALLBACK, 'step': 0}
+    if plan.move == 'reveal':
+        changes.update(move='hint', hint_level=3)
+    elif plan.move == 'not_covered':
+        changes['move'] = 'ask'
+    return plan.model_copy(update=changes)
+
+
 def feedback_block(feedback: str | None) -> str:
     """Reviewer feedback for the writer, or nothing."""
     return f'The reviewer rejected your previous draft. Fix this:\n{feedback}\n\n' if feedback else ''
@@ -144,14 +210,27 @@ def make_tutor_writer(llm) -> Callable[[dict, str], Awaitable[tuple[str, dict]]]
     async def write(state: dict, context: str) -> tuple[str, dict]:
         conversation = state['user_input']
         existing = state.get('tutor_plan')
+        exercise = state.get('exercise')
         # A retry keeps the plan so the writer is judged against the same target.
         if existing and state.get('eval_feedback'):
             plan = TutorPlan(**existing)
         else:
             plan = await plan_chain.ainvoke(
-                {'context': context, 'conversation': conversation, 'steps': steps_block(state.get('steps'))}
+                {
+                    'context': context,
+                    'conversation': conversation,
+                    'steps': exercise_block(exercise) if exercise else steps_block(state.get('steps')),
+                }
             )
-        later = later_steps(state.get('steps'), plan.model_dump())
+            if exercise:
+                plan = _exercise_plan(plan)
+        later = [] if exercise else later_steps(state.get('steps'), plan.model_dump())
+        private = f'Do not give away the answers to these later questions: {" / ".join(later)}\n\n' if later else ''
+        if exercise:
+            private = (
+                'This is about an exercise from the book. Even when the move is "confirm_and_extend", say only what '
+                'the student already has right. If the hint_level is 3, add that they can press "Show solution".\n\n'
+            )
         reply = await write_chain.ainvoke(
             {
                 'context': context,
@@ -161,7 +240,7 @@ def make_tutor_writer(llm) -> Callable[[dict, str], Awaitable[tuple[str, dict]]]
                 'student_state': plan.student_state,
                 'target_idea': plan.target_idea,
                 'feedback': feedback_block(state.get('eval_feedback')),
-                'later': f'Do not give away the answers to these later questions: {" / ".join(later)}\n\n' if later else '',
+                'later': private,
             }
         )
         content = reply.content if hasattr(reply, 'content') else str(reply)
@@ -180,5 +259,25 @@ def make_leak_checker(llm) -> Callable[[str, dict, list[str]], Awaitable[LeakChe
         targets = [] if plan.get('move') in REVEALING_MOVES else [plan.get('target_idea', '')]
         targets += [f'the answer to the question "{step}"' for step in later]
         return await chain.ainvoke({'draft': draft, 'target_idea': ' OR '.join(targets)})
+
+    return check
+
+
+def make_exercise_checker(llm) -> Callable[[str, dict, str], Awaitable[bool]]:
+    """Return async fn(draft, exercise, conversation) -> whether the draft gives the solution away. Every move is checked."""
+    chain = EXERCISE_LEAK_PROMPT | llm.with_structured_output(LeakCheck)
+
+    async def check(draft: str, exercise: dict, conversation: str) -> bool:
+        if copies_solution(draft, exercise['solution'], f'{exercise["question"]}\n{conversation}'):
+            return True
+        verdict = await chain.ainvoke(
+            {
+                'draft': draft,
+                'question': exercise['question'],
+                'solution': exercise['solution'],
+                'conversation': conversation,
+            }
+        )
+        return verdict.reveals_target
 
     return check
