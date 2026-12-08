@@ -32,12 +32,12 @@ def _run(coroutine):
     return asyncio.run(coroutine)
 
 
-async def _book(pages: int, skipped=()) -> str:
+async def _book(pages: int, skipped=(), solutions=(), manual_for=None) -> str:
     from data.uploads import confirm_upload, create_upload
 
     book = str(uuid.uuid4())
-    await create_upload(book, 'Garden Book', None, False, f'documents/{book}/book.pdf')
-    assert await confirm_upload(book, pages, list(skipped))
+    await create_upload(book, 'Garden Book', None, False, f'documents/{book}/book.pdf', manual_for)
+    assert await confirm_upload(book, pages, list(skipped), list(solutions))
     assert not await confirm_upload(book, pages, [])  # once only
     return book
 
