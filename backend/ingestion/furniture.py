@@ -13,6 +13,7 @@ gets exactly the same text as the one before.
 import math
 import re
 from collections import Counter
+from collections.abc import Callable
 
 FIRST_LINES = 2
 LAST_LINES = 4
@@ -53,10 +54,11 @@ def _edges(lines: list[str]) -> tuple[list[int], list[int]]:
     return filled[:FIRST_LINES], filled[-LAST_LINES:]
 
 
-def strip_page_furniture(pages: list[dict]) -> list[dict]:
+def strip_page_furniture(pages: list[dict], spare: Callable[[list[str], int, bool], bool] | None = None) -> list[dict]:
     """The same pages ({'text': ..., and anything else}) without repeated edge lines and bare page numbers.
 
-    Needs the whole book at once to see what repeats. The input is not changed.
+    Needs the whole book at once to see what repeats. The input is not changed. `spare` can save a
+    line that repeats: it gets the lines of the page, the line's index and whether it is near the top.
     """
     split = [(page.get('text') or '').split('\n') for page in pages]
     edges = [_edges(lines) for lines in split]
@@ -82,6 +84,8 @@ def strip_page_furniture(pages: list[dict]) -> list[dict]:
         first = {index for index in headings if _normal(lines[index]) not in headings_met}
         headings_met |= {_normal(lines[index]) for index in headings}
         drop = {index for side in (0, 1) for index in places[side] if is_furniture(lines[index], side)} - first
+        if spare is not None:
+            drop = {index for index in drop if not spare(lines, index, index in places[0])}
         kept = [line for index, line in enumerate(lines) if index not in drop]
         result.append({**page, 'text': '\n'.join(kept).strip('\n') if drop else page.get('text') or ''})
     return result
