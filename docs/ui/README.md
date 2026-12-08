@@ -9,7 +9,7 @@ Download or clone the repo and open `docs/ui/index.html` in a browser (double-cl
 A yellow bar along the bottom controls the demo:
 
 - **View as** switches between the three kinds of user: a visitor who has not signed in, a guest (Google sign-in, rate limited) and the admin. The page reloads as that user. *Sign in with Google* and *Logout* switch the role too.
-- **Screens** jumps to Home, Graph, each Tutor tab (Learn, Quiz, Flashcards, Books) and the Admin page.
+- **Screens** jumps to Home, Graph, each Tutor tab (Learn, Practice, Quiz, Flashcards, Books) and the Admin page.
 
 Type any question or topic: the tutor, quiz and flashcard answers are canned. Uploads, deletes and sharing changes last until you reload. Add `?shot` to the address (`index.html?shot#/graph`) to hide the bar.
 
@@ -31,6 +31,9 @@ Taken from the demo at 1440 × 900. The visitor's Home and the Admin page are fu
 | Tutor: Books | Guest | [![Tutor, Books tab](screenshots/08-tutor-books.png)](screenshots/08-tutor-books.png) |
 | Admin: manage books, the models in use and the database. One book is being embedded, one is building its graph and one has a failed page | Admin | [![Admin page](screenshots/09-admin.png)](screenshots/09-admin.png) |
 | Admin: choosing pages before an upload | Admin | [![Choosing pages](screenshots/10-admin-choose-pages.png)](screenshots/10-admin-choose-pages.png) |
+| Tutor: Practice, one solution shown | Guest | [![Tutor, Practice tab](screenshots/11-tutor-practice.png)](screenshots/11-tutor-practice.png) |
+| Tutor: Learn, working on an exercise | Guest | [![Tutor on an exercise](screenshots/12-tutor-exercise.png)](screenshots/12-tutor-exercise.png) |
+| Admin: the match report of a book | Admin | [![Match report](screenshots/13-admin-exercises.png)](screenshots/13-admin-exercises.png) |
 
 ## How it is built
 
@@ -40,7 +43,7 @@ The demo uses the app's own `App`, pages, components and stylesheet. Only these 
 |---|---|
 | `main.tsx` | Starts the app with a hash router (so it works from `file://`), installs the fake backend and draws the demo bar |
 | `mockApi.ts` | Replaces `fetch` and answers each API path the way FastAPI would, by role: `/me` returns 401 for a visitor, admin routes return 403 for a guest |
-| `sampleData.ts` | The sample books, a 22-concept graph about photosynthesis and respiration, and the canned tutor, quiz and flashcard answers |
+| `sampleData.ts` | The sample books, a 22-concept graph about photosynthesis and respiration, six exercises, and the canned tutor, quiz and flashcard answers |
 | `DemoPdfViewer.tsx` | Stands in for `PdfViewer`, swapped in at build time |
 | `demoPdfSource.ts` | Stands in for the PDF reader behind the page chooser: any file you choose turns into the same invented 64-page book |
 
