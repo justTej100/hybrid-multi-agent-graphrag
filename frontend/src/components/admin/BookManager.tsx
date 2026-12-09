@@ -21,6 +21,7 @@ import PdfViewer from '../PdfViewer';
 import ExerciseReport from './ExerciseReport';
 import IngestionStatus from './IngestionStatus';
 import UploadPanel from './UploadPanel';
+import { booksToActOn, matchingBooks } from './bookSelection';
 import { useMe } from '../../me';
 import type { Document, FlashcardOffer, PageChoice } from '../../types';
 
@@ -98,15 +99,8 @@ export default function BookManager({ manage = false }: Props) {
     return () => window.clearTimeout(timer);
   }, [managing, docs]);
 
-  const filteredDocs = useMemo(() => {
-    const q = searchFilter.trim().toLowerCase();
-    if (!q) return docs;
-    return docs.filter(
-      (d) =>
-        d.title.toLowerCase().includes(q) ||
-        (d.description || '').toLowerCase().includes(q),
-    );
-  }, [docs, searchFilter]);
+  const filteredDocs = useMemo(() => matchingBooks(docs, searchFilter), [docs, searchFilter]);
+  const chosen = booksToActOn(filteredDocs, selected);
 
   /** Run one admin action on a book, then show the new state. */
   const act = async (id: string, action: () => Promise<unknown>, problem: string) => {
@@ -154,13 +148,12 @@ export default function BookManager({ manage = false }: Props) {
   };
 
   const openBulkDelete = () => {
-    if (!selected.size) return;
-    const titles = docs.filter((d) => selected.has(d.id)).map((d) => d.title);
+    if (!chosen.length) return;
     setDeleteError('');
     setDeleteTarget({
-      ids: [...selected],
-      titles,
-      label: `Delete ${titles.length} textbook(s)?`,
+      ids: chosen.map((d) => d.id),
+      titles: chosen.map((d) => d.title),
+      label: `Delete ${chosen.length} textbook${chosen.length === 1 ? '' : 's'}?`,
     });
   };
 
@@ -183,7 +176,8 @@ export default function BookManager({ manage = false }: Props) {
       } else {
         await bulkDeleteDocuments(deleteTarget.ids);
       }
-      setSelected(new Set());
+      const gone = new Set(deleteTarget.ids);
+      setSelected((prev) => new Set([...prev].filter((id) => !gone.has(id))));
       setDeleteTarget(null);
       await refresh();
     } catch (e) {
@@ -280,14 +274,14 @@ export default function BookManager({ manage = false }: Props) {
           </button>
           {managing && (
             <>
-              <button type="button" className="btn btn-ghost" onClick={() => setSelected(new Set(docs.map((d) => d.id)))}>
+              <button type="button" className="btn btn-ghost" onClick={() => setSelected(new Set(filteredDocs.map((d) => d.id)))}>
                 Select all
               </button>
               <button type="button" className="btn btn-ghost" onClick={() => setSelected(new Set())}>
                 Clear
               </button>
-              <button type="button" className="btn btn-danger" disabled={!selected.size || deleting} onClick={openBulkDelete}>
-                Delete ({selected.size})
+              <button type="button" className="btn btn-danger" disabled={!chosen.length || deleting} onClick={openBulkDelete}>
+                Delete ({chosen.length})
               </button>
             </>
           )}
