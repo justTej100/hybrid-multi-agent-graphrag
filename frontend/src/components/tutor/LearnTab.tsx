@@ -8,7 +8,7 @@ import ExerciseCard from './ExerciseCard';
 import MathText from '../../rich/MathText';
 import type { ChatMessage, Document, Exercise, Provider, RetrievalMode, Scope, Source } from '../../types';
 
-type Turn = ChatMessage & { sources?: Source[] };
+type Turn = ChatMessage & { sources?: Source[]; citationErrors?: string[] };
 
 export default function LearnTab() {
   const me = useMe();
@@ -87,7 +87,8 @@ export default function LearnTab() {
       const saved = response.meta.session_id;
       if (typeof saved === 'string') sessionId.current = saved;
       const sources = response.sources ?? [];
-      setMessages([...history, { role: 'assistant', content: response.brief, sources }]);
+      const citationErrors = response.eval?.citation_errors;
+      setMessages([...history, { role: 'assistant', content: response.brief, sources, citationErrors }]);
       openPdf(sources[0]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Chat failed');
@@ -213,6 +214,7 @@ export default function LearnTab() {
                 <AnswerBlock
                   text={message.content}
                   sources={message.sources ?? []}
+                  citationErrors={message.citationErrors}
                   onOpenPage={(docId, page) => {
                     const match = (message.sources ?? []).find((source) => source.document_id === docId) ?? message.sources?.[0];
                     if (match) openPdf({ ...match, document_id: docId }, page);
