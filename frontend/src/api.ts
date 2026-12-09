@@ -26,7 +26,7 @@ export type { MeResponse, FlashcardOffer };
 const jsonHeaders = { 'Content-Type': 'application/json' };
 
 function formatDetail(detail: unknown, fallback: string): string {
-  if (typeof detail === 'string') return detail;
+  if (typeof detail === 'string') return detail.trim() || fallback; // HTTP/2 has no status text
   if (detail && typeof detail === 'object') {
     const obj = detail as Record<string, unknown>;
     if (typeof obj.message === 'string') {
@@ -65,10 +65,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-/** Session check via /me — 401 means logged out. */
+/** Session check via /me — 401 means logged out. Any other answer says nothing about the session, so it throws. */
 export async function isAuthenticated(): Promise<boolean> {
   const res = await fetch('/me', { credentials: 'include' });
-  return res.status === 200;
+  if (res.status === 401) return false;
+  if (!res.ok) throw new Error(`Request failed (${res.status})`);
+  return true;
 }
 
 export function getMe(): Promise<MeResponse> {
