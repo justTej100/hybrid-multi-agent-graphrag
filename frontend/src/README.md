@@ -1,6 +1,6 @@
 # frontend source
 
-This folder is the React application. `main.tsx` starts it. `App.tsx` chooses the screen. `api.ts` talks to FastAPI. The pages and components folders do the rest, and `styles/global.css` is the only stylesheet.
+This folder is the React application. `main.tsx` starts it. `App.tsx` chooses the screen. `api.ts` talks to FastAPI. The pages and components folders do the rest, and `styles/global.css` is the main stylesheet.
 
 There are three screens: Home and Graph, which anyone can open, and Tutor, which needs a Google sign-in. Home also holds the sign-in card. A fourth screen, Admin, is for the admin only. Every screen sits inside `Layout`, which loads the current user from `/me` and draws the nav.
 
@@ -30,8 +30,10 @@ There are three screens: Home and Graph, which anyone can open, and Tutor, which
 
 `exerciseText.ts` joins the line breaks a PDF leaves in the text of an exercise.
 
-`styles` is the single stylesheet. See that readme.
+`rich` shows text that has more than words in it. `splitMath.ts` finds the maths, `RichText.tsx` draws Markdown with maths and pipe tables (`markdownPlugins.ts`), `MathText.tsx` does the same for plain text, and `FormulaView.tsx` loads KaTeX (`katexRender.ts`) the first time a formula appears. `FigureList.tsx` shows figures from the books, chosen by `pickFigures.ts` and fetched from the address in `figureUrl.ts`.
 
-`demo` is only for the UI demo in `docs/ui`: a fake backend, sample data and a stand-in PDF viewer. The app itself never imports it. See [docs/ui](../../docs/ui/README.md).
+`styles` holds the stylesheets. See that readme.
+
+`demo` is only for the UI demo in `docs/ui`: a fake backend, sample data, and stand-ins for the PDF viewer and figure images. The app itself never imports it. See [docs/ui](../../docs/ui/README.md).
 
 A question on the home screen opens `/tutor` with it in the query string. The Learn tab calls `POST /chat`, and the response sources open `PdfViewer`. Quiz and Flashcards call the same chat route with a different mode and read `structured` questions or items. Graph reads the public graph routes and draws the concepts with `GraphCanvas`.

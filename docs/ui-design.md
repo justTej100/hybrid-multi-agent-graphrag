@@ -102,6 +102,7 @@ A visitor gets a centred landing column with the sign-in card and the book title
 - **Tabs** are kept in the URL (`?tab=quiz`), so a tab can be bookmarked and Back works. Changing tab drops a one-off `?q=` so the Learn tab does not ask the same question again.
 - **Learn** is a chat with the answer on the left and the cited page on the right. `[pN]` markers in an answer and each source row open that page. Scope (whole library or one book), the Socratic switch, the retrieval mode and, for the admin, the model sit in one row above the thread.
 - **Practice** shows the exercises printed in a book, one chapter at a time, as cards. *Show solution* fetches the printed solution; until then the browser does not have it. The page numbers of both open the PDF for anyone who may open it. *Work on it with the tutor* opens Learn with the exercise above the thread (`?exercise=`), where the tutor checks an attempt and gives hints.
+- **Figures** from the cited pages sit under the answer, three at first, each with its caption and an *Open page* button. When the cited pages have none, figures from the answer's other sources are shown.
 - **Quiz** writes multiple-choice questions. Picking a choice locks the question and outlines the right answer in green and a wrong pick in red.
 - **Flashcards** shows cards that flip on click, with citation chips and *Email me*. The admin also gets *Send to subscribers*.
 - **Books** lists every book with *Study* (opens Learn scoped to that book) and *Preview* (the PDF, for shared books; every book for the admin), and the flashcard signup for books the admin has opened it on.
@@ -163,10 +164,23 @@ Pure black with white as the second colour: stark, high-contrast and quiet. Prim
 | `--danger` | `#ef4444` | Errors, wrong answer, Delete |
 | `--radius` | `8px` | Panels, buttons, fields |
 
+- **Maths.** Set by KaTeX in its own fonts, in white; all other text stays Inter. See [Maths, tables and figures](#maths-tables-and-figures).
 - **Type.** Inter (400, 500, 600) from Google Fonts, falling back to the system sans. Body 15 px with 1.55 line height. Graph labels 15 px.
 - **Buttons.** Three kinds: primary (white fill, black text), ghost (border only) and danger (red text). One primary action per area.
 - **Graph colours.** Concepts are near-black circles with a grey outline. Hovering lightens one; the selected concept turns solid white. Edges are dark grey and turn white when they touch the focused concept. Faded items drop to 25–30% opacity.
 - **No component or chart library.** One stylesheet (`styles/global.css`) and a hand-written SVG graph keep the bundle small and the look consistent.
+
+## Maths, tables and figures
+
+The code is in `frontend/src/rich`.
+
+- **Maths** is written `\( … \)` in a line or `\[ … \]` on its own line. A dollar sign is always just a dollar sign, and code is left alone. It works in answers, quizzes, flashcards, source excerpts and the concept panel.
+- KaTeX and its fonts are served with the site and download only when a page first shows a formula. Until then, and whenever a formula cannot be read, its source is shown.
+- **Safety.** KaTeX runs with `trust` off and limits on length, macro expansion and size. HTML in an answer is shown as text.
+- **Wide equations and tables** scroll inside their own box, so the page never scrolls sideways.
+- **Tables** written as Markdown pipe tables become real tables with thin grey borders.
+- **Figures** are crops of the book's page on a white background. They load as they come into view, and one that fails leaves a short grey note, with its caption and page button still there.
+- **Emails** cannot run KaTeX, so `backend/mail/plain_math.py` writes formulas as text, for example `(a+b)/2`.
 
 ## States
 
@@ -186,6 +200,7 @@ Done:
 - Form controls have labels or `aria-label`s, and keyboard focus is visible on tabs and graph nodes.
 - On the black page, body text (21:1), muted text (8.3:1, 7.6:1 on panels), green (9.2:1) and red (5.6:1) meet WCAG AA contrast. Concept outlines (3.9:1) meet the 3:1 needed for graphics.
 - Pages in the page chooser are buttons with `aria-pressed` and names like *Skip page 62, Index*. Progress bars have `role="progressbar"` with their counts.
+- Formulas carry MathML for screen readers, and figures use their caption as alt text.
 - The zoom buttons have names that include their shortcut, and their hints also show on keyboard focus.
 
 Known gaps:
