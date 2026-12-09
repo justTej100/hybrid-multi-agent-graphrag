@@ -5,6 +5,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import GraphPage from './pages/GraphPage';
 import HomePage from './pages/HomePage';
 import AdminPage from './pages/AdminPage';
+import PdfPage from './pages/PdfPage';
 import TutorPage from './pages/TutorPage';
 
 function screen(page: ReactNode) {
@@ -41,6 +42,7 @@ export default function App() {
       <Route path="/graph" element={publicScreen(<GraphPage />, true)} />
       <Route path="/tutor" element={screen(<TutorPage />)} />
       <Route path="/admin" element={screen(<AdminPage />)} />
+      <Route path="/pdf/:documentId" element={screen(<PdfPage />)} />
       <Route path="/study" element={<ToTutor />} />
       <Route path="/quiz" element={<ToTutor tab="quiz" />} />
       <Route path="/flashcards" element={<ToTutor tab="flashcards" />} />

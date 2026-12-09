@@ -1,9 +1,11 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { MeProvider, useMe, useMeLoaded } from '../me';
+import { signInUrl } from '../signIn';
 
 function NavBar() {
   const me = useMe();
   const loaded = useMeLoaded();
+  const location = useLocation();
   const link = ({ isActive }: { isActive: boolean }) => (isActive ? 'active' : '');
 
   return (
@@ -33,7 +35,7 @@ function NavBar() {
           </span>
         )}
         {me && <a href="/logout">Logout</a>}
-        {loaded && !me && <a href="/auth/google">Sign in</a>}
+        {loaded && !me && <a href={signInUrl(location)}>Sign in</a>}
       </div>
     </nav>
   );

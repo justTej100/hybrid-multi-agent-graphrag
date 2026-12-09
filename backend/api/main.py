@@ -78,6 +78,12 @@ async def spa_admin() -> FileResponse:
     return _spa_index()
 
 
+@app.get('/pdf/{document_id}')
+async def spa_pdf(document_id: str) -> FileResponse:
+    """One book open at ?page=N, where the links in flashcard emails lead. The app checks the sign-in."""
+    return _spa_index()
+
+
 # Older addresses. The React app redirects them to the matching Tutor tab or to Home,
 # where sign-in now lives (/login keeps ?error= from a failed Google sign-in).
 @app.get('/login')

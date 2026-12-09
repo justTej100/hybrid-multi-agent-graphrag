@@ -26,7 +26,7 @@ document.addEventListener('click', (event) => {
   if (href === '/logout') {
     event.preventDefault();
     switchTo('visitor', '#/');
-  } else if (href === '/auth/google') {
+  } else if (href?.startsWith('/auth/google')) {
     event.preventDefault();
     switchTo('guest', '#/');
   }

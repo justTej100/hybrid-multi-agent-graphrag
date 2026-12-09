@@ -7,7 +7,9 @@ marks admin users who get unlimited chat and mutation/admin routes.
 """
 
 import os
+import re
 from time import time
+from urllib.parse import quote
 
 from authlib.integrations.starlette_client import OAuth
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -153,31 +155,52 @@ oauth.register(
 router = APIRouter(tags=['Auth'])
 
 
+# Pages of the app someone may be sent back to after signing in. A list of what is allowed, so that
+# another site ("//evil.example", "/\\evil.example") or a route such as /logout can never get in.
+_RETURN_TO = re.compile(r'/(?:(?:graph|tutor|admin|study|quiz|flashcards|library|pdf/[A-Za-z0-9-]+)(?:\?[\x21-\x5b\x5d-\x7e]*)?)?')
+
+
+def safe_next(path: str | None) -> str:
+    """`path` when it is a page of this app, otherwise Home. Kept short, because it travels in a cookie."""
+    if path and len(path) <= 1000 and _RETURN_TO.fullmatch(path):
+        return path
+    return '/'
+
+
+def _sign_in_failed(next_path: str) -> RedirectResponse:
+    url = '/?error=oauth_failed'
+    if next_path != '/':
+        url += '&next=' + quote(next_path, safe='')
+    return RedirectResponse(url=url, status_code=302)
+
+
 @router.get('/auth/google')
-async def auth_google(request: Request):
+async def auth_google(request: Request, next: str | None = None):
     redirect_uri = os.environ.get('GOOGLE_REDIRECT_URI')
     if not redirect_uri:
         raise HTTPException(status_code=500, detail='GOOGLE_REDIRECT_URI is not configured.')
+    request.session['next'] = safe_next(next)
     return await oauth.google.authorize_redirect(request, redirect_uri)
 
 
 @router.get('/auth/google/callback')
 async def auth_google_callback(request: Request):
+    next_path = safe_next(request.session.pop('next', None))
     try:
         token = await oauth.google.authorize_access_token(request)
         userinfo = token.get('userinfo')
         if not userinfo:
             userinfo = await oauth.google.parse_id_token(request, token)
         email = normalize_login_email(userinfo.get('email') if userinfo else None)
-        response = RedirectResponse(url='/', status_code=302)
+        response = RedirectResponse(url=next_path, status_code=302)
         set_session_cookie(response, email)
         return response
     except HTTPException as exc:
         if exc.status_code == 400:
-            return RedirectResponse(url='/?error=oauth_failed', status_code=302)
+            return _sign_in_failed(next_path)
         raise
     except Exception:
-        return RedirectResponse(url='/?error=oauth_failed', status_code=302)
+        return _sign_in_failed(next_path)
 
 
 @router.get('/logout')

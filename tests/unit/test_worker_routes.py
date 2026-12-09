@@ -9,7 +9,7 @@ from pathlib import Path
 
 FRONTEND = Path(__file__).resolve().parents[2] / 'frontend'
 # Served by the static build. /graph also answers JSON on the backend, for older clients only.
-PAGES = {'/', '/graph', '/tutor', '/admin', '/login', '/study', '/quiz', '/flashcards', '/library'}
+PAGES = {'/', '/graph', '/tutor', '/admin', '/login', '/study', '/quiz', '/flashcards', '/library', '/pdf/some-id'}
 
 
 def _api_patterns() -> list[re.Pattern]:

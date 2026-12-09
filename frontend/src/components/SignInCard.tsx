@@ -1,4 +1,5 @@
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
+import { signInUrl } from '../signIn';
 
 const ERRORS: Record<string, string> = {
   unauthorized: 'Your Google account is not authorized.',
@@ -41,6 +42,7 @@ function GitHubIcon() {
 /** Sign-in on the home page. Shows the error the OAuth callback sends back in ?error=. */
 export default function SignInCard() {
   const [params] = useSearchParams();
+  const location = useLocation();
   const error = params.get('error');
 
   return (
@@ -48,7 +50,7 @@ export default function SignInCard() {
       <p>Sign in with Google to use the tutor, quizzes and flashcards.</p>
       <p className="login-hint">Anyone can sign in as a guest (a few chats a day). The admin gets full access.</p>
       {error && ERRORS[error] && <p className="login-error">{ERRORS[error]}</p>}
-      <a href="/auth/google" className="btn btn-primary login-google">
+      <a href={signInUrl(location)} className="btn btn-primary login-google">
         <GoogleIcon />
         Sign in with Google
       </a>

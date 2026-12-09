@@ -37,7 +37,7 @@ const call = (path, init, extra = {}) =>
   worker.fetch(new Request(`https://argus.example${path}`, init), { ...env, ...extra });
 
 test('pages, files and lookalike paths come from the static build', async () => {
-  for (const path of ['/', '/graph', '/tutor?tab=quiz', '/admin', '/flashcards', '/login', '/assets/index.js', '/graphs', '/menu', '/documentsx']) {
+  for (const path of ['/', '/graph', '/tutor?tab=quiz', '/admin', '/flashcards', '/login', '/pdf/abc?page=3', '/assets/index.js', '/graphs', '/menu', '/documentsx']) {
     assert.equal(await (await call(path)).text(), 'static page', path);
   }
   assert.equal(seen.length, 0);
