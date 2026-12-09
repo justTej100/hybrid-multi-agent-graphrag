@@ -856,6 +856,9 @@ button {
 }
 
 .pdf-viewport {
+  /* The pages scroll inside this box: page positions are measured from it, and it must not grow with the book. */
+  position: relative;
+  max-height: max(64vh, calc(100vh - 14rem));
   flex: 1;
   overflow: auto;
   background: #000;
@@ -875,6 +878,8 @@ button {
 
 .pdf-page-wrap {
   position: relative;
+  flex-shrink: 0;
+  overflow: hidden;
   margin-bottom: 0.75rem;
   background: #fff;
   line-height: 0;

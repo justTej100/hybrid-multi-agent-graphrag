@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Document, Page } from 'react-pdf';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Document, Page, type DocumentProps } from 'react-pdf';
 import { pdfUrl } from '../api';
 import '../pdfWorker';
 
@@ -11,6 +11,17 @@ type Props = {
 };
 
 type PdfSource = string | File | ArrayBuffer;
+type LoadedPdf = Parameters<NonNullable<DocumentProps['onLoadSuccess']>>[0];
+
+/** Only pages near the visible one are drawn. The rest are empty boxes of the right size. */
+const PAGES_BEFORE = 1;
+const PAGES_AFTER = 3;
+
+/** Height divided by width of one page. */
+async function pageRatio(pdf: LoadedPdf, pageNumber: number): Promise<number> {
+  const { width, height } = (await pdf.getPage(pageNumber)).getViewport({ scale: 1 });
+  return height / width;
+}
 
 export default function PdfViewer({ documentId, file, page, onPageChange }: Props) {
   const [numPages, setNumPages] = useState(0);
@@ -20,14 +31,18 @@ export default function PdfViewer({ documentId, file, page, onPageChange }: Prop
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [pageWidth, setPageWidth] = useState(480);
+  /** Height / width of each page, so every page has its place before it is drawn. */
+  const [ratios, setRatios] = useState<number[]>([]);
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const pageRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const skipScrollSync = useRef(false);
   const scrollRaf = useRef<number | null>(null);
   const visiblePageRef = useRef(page);
+  const currentPdf = useRef<LoadedPdf | null>(null);
 
-  const scrollToPage = useCallback((target: number, behavior: ScrollBehavior = 'smooth') => {
+  /** `notify` tells the parent. Leave it off when the parent asked for the page itself. */
+  const scrollToPage = useCallback((target: number, behavior: ScrollBehavior = 'smooth', notify = true) => {
     const clamped = Math.max(1, numPages ? Math.min(target, numPages) : target);
     const el = pageRefs.current.get(clamped);
     const viewport = viewportRef.current;
@@ -38,7 +53,7 @@ export default function PdfViewer({ documentId, file, page, onPageChange }: Prop
     visiblePageRef.current = clamped;
     setVisiblePage(clamped);
     setInputPage(String(clamped));
-    onPageChange?.(clamped);
+    if (notify) onPageChange?.(clamped);
     window.setTimeout(() => {
       skipScrollSync.current = false;
     }, behavior === 'smooth' ? 400 : 50);
@@ -64,18 +79,22 @@ export default function PdfViewer({ documentId, file, page, onPageChange }: Prop
   }, [onPageChange]);
 
   useEffect(() => {
-    visiblePageRef.current = page;
-    setInputPage(String(page));
-    if (numPages > 0 && page !== visiblePage) {
-      scrollToPage(page, 'auto');
-    }
-  }, [page, numPages]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (numPages > 0 && page !== visiblePageRef.current) scrollToPage(page, 'auto', false);
+  }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Page sizes changed, or the book has just opened: go (back) to the page we are on.
+  useLayoutEffect(() => {
+    if (numPages > 0) scrollToPage(visiblePageRef.current, 'auto', false);
+  }, [numPages, ratios, pageWidth]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
+    currentPdf.current = null;
     setNumPages(0);
+    setRatios([]);
     setLoadError('');
-    setVisiblePage(1);
-    setInputPage('1');
+    visiblePageRef.current = page;
+    setVisiblePage(page);
+    setInputPage(String(page));
 
     if (file) {
       setPdfSource(file);
@@ -129,7 +148,7 @@ export default function PdfViewer({ documentId, file, page, onPageChange }: Prop
     return () => {
       cancelled = true;
     };
-  }, [documentId, file]);
+  }, [documentId, file]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -141,6 +160,23 @@ export default function PdfViewer({ documentId, file, page, onPageChange }: Prop
     ro.observe(viewport);
     return () => ro.disconnect();
   }, [pdfSource]);
+
+  const onLoaded = async (pdf: LoadedPdf) => {
+    currentPdf.current = pdf;
+    try {
+      // Open with the first page's shape for all pages, then correct the ones that differ.
+      const first = await pageRatio(pdf, 1);
+      if (currentPdf.current !== pdf) return;
+      setRatios(Array(pdf.numPages).fill(first));
+      setNumPages(pdf.numPages);
+      const all = await Promise.all(
+        Array.from({ length: pdf.numPages }, (_, index) => pageRatio(pdf, index + 1).catch(() => first)),
+      );
+      if (currentPdf.current === pdf && all.some((ratio) => Math.abs(ratio - first) > 0.002)) setRatios(all);
+    } catch {
+      if (currentPdf.current === pdf) setLoadError('Could not read the pages of this PDF.');
+    }
+  };
 
   const onViewportScroll = () => {
     if (scrollRaf.current !== null) return;
@@ -191,6 +227,7 @@ export default function PdfViewer({ documentId, file, page, onPageChange }: Prop
             type="number"
             min={1}
             max={numPages || undefined}
+            aria-label="Page number"
             value={inputPage}
             onChange={(e) => setInputPage(e.target.value)}
             onKeyDown={(e) => {
@@ -207,12 +244,7 @@ export default function PdfViewer({ documentId, file, page, onPageChange }: Prop
         <Document
           key={docKey}
           file={pdfSource}
-          onLoadSuccess={({ numPages: n }) => {
-            setNumPages(n);
-            if (page > 1 && page <= n) {
-              window.requestAnimationFrame(() => scrollToPage(page, 'auto'));
-            }
-          }}
+          onLoadSuccess={(pdf) => void onLoaded(pdf)}
           loading={<p className="loading">Loading PDF…</p>}
           error={<p className="empty">Could not render PDF. The file may be corrupt or password-protected.</p>}
         >
@@ -220,22 +252,21 @@ export default function PdfViewer({ documentId, file, page, onPageChange }: Prop
             {numPages > 0 &&
               Array.from({ length: numPages }, (_, index) => {
                 const pageNumber = index + 1;
+                const near = pageNumber >= visiblePage - PAGES_BEFORE && pageNumber <= visiblePage + PAGES_AFTER;
                 return (
                   <div
                     key={`page_${pageNumber}`}
                     className="pdf-page-wrap"
                     data-page={pageNumber}
+                    style={{ width: pageWidth, height: Math.round(pageWidth * (ratios[index] ?? 1.3)) }}
                     ref={(el) => {
                       if (el) pageRefs.current.set(pageNumber, el);
                       else pageRefs.current.delete(pageNumber);
                     }}
                   >
-                    <Page
-                      pageNumber={pageNumber}
-                      width={pageWidth}
-                      renderTextLayer
-                      renderAnnotationLayer
-                    />
+                    {near && (
+                      <Page pageNumber={pageNumber} width={pageWidth} renderTextLayer renderAnnotationLayer />
+                    )}
                   </div>
                 );
               })}

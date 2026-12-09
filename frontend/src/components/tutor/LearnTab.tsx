@@ -270,7 +270,7 @@ export default function LearnTab() {
         <div className="panel pdf-panel">
           <div className="section-label">{pdfTitle || 'Textbook'}</div>
           {pdfDocId ? (
-            <PdfViewer documentId={pdfDocId} page={pdfPage} />
+            <PdfViewer documentId={pdfDocId} page={pdfPage} onPageChange={setPdfPage} />
           ) : (
             <p className="empty">The cited page opens here.</p>
           )}

@@ -123,7 +123,7 @@ export default function QuizTab() {
       <div className="study-col">
         <div className="panel pdf-panel">
           <div className="section-label">Textbook</div>
-          {pdfDocId ? <PdfViewer documentId={pdfDocId} page={pdfPage} /> : <p className="empty">Citations open the page here.</p>}
+          {pdfDocId ? <PdfViewer documentId={pdfDocId} page={pdfPage} onPageChange={setPdfPage} /> : <p className="empty">Citations open the page here.</p>}
         </div>
       </div>
     </div>
