@@ -13,7 +13,7 @@ A yellow bar along the bottom controls the demo:
 
 Type any question or topic: the tutor, quiz and flashcard answers are canned. Uploads, deletes and sharing changes last until you reload. Add `?shot` to the address (`index.html?shot#/graph`) to hide the bar.
 
-The sample books are invented and are not real PDFs. Where the app shows a PDF page, the demo draws a plain stand-in page with the book's title, the page number and a line of sample text.
+The sample books are invented and are not real PDFs. Their equations, tables and figures are made up too. Where the app shows a PDF page, the demo draws a plain stand-in page with the book's title, the page number and a line of sample text.
 
 ## Screenshots
 
@@ -46,6 +46,7 @@ The demo uses the app's own `App`, pages, components and stylesheet. Only these 
 | `sampleData.ts` | The sample books, a 22-concept graph about photosynthesis and respiration, six exercises, and the canned tutor, quiz and flashcard answers |
 | `DemoPdfViewer.tsx` | Stands in for `PdfViewer`, swapped in at build time |
 | `demoPdfSource.ts` | Stands in for the PDF reader behind the page chooser: any file you choose turns into the same invented 64-page book |
+| `demoFigureUrl.ts` | Stands in for the figure images: small drawings of an invented curve, table and equation |
 
 `frontend/vite.demo.config.ts` builds it and puts the script and styles inside the HTML: browsers refuse to load module scripts from a `file://` address.
 

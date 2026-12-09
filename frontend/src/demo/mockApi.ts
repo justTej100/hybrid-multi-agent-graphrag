@@ -110,7 +110,7 @@ function chatReply(body: ChatBody) {
       ? EXERCISE_REPLY
       : body.mode === 'tutor'
       ? TUTOR_REPLIES[Math.min(asked - 1, TUTOR_REPLIES.length - 1)]
-      : 'Photosynthesis happens in two stages. The **light reactions** use light to split water, release oxygen and store energy in ATP and NADPH [b2 p41]. The **Calvin cycle** then spends that ATP and NADPH to fix carbon dioxide into sugar [b2 p47].\n\n*(This is the direct answer you get with the Socratic tutor turned off.)*';
+      : 'Photosynthesis happens in two stages. The **light reactions** use light to split water, release oxygen and store energy in ATP and NADPH [b2 p41]. The **Calvin cycle** then spends that ATP and NADPH to fix carbon dioxide into sugar [b2 p47].\n\nThe sugar the leaf keeps is what it makes less what it burns, at rate \\(r\\) over time \\(t\\) [b2 p47]:\n\n\\[ N = \\int_0^t S(u)\\,du - r t \\]\n\n*(This is the direct answer you get with the Socratic tutor turned off.)*';
   return { ...base, type: 'chat', brief, sources: TUTOR_SOURCES, structured: null, meta: { session_id: 'session-demo' } };
 }
 

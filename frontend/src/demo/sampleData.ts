@@ -4,7 +4,7 @@
  * answers. None of it comes from a real book.
  */
 import type { AdminModels, AdminStats, ConceptDetail, GraphEdge, GraphNode, StudySession } from '../api';
-import type { Document, FlashcardOffer, Ingestion, MatchReport, MatchedExercise, MeResponse, Source } from '../types';
+import type { Document, Figure, FlashcardOffer, Ingestion, MatchReport, MatchedExercise, MeResponse, Source } from '../types';
 
 /** A finished book's progress, with changes for the ones that are not. */
 export function ingestion(pages: number, changes: Partial<Ingestion> = {}): Ingestion {
@@ -238,11 +238,15 @@ export function conceptDetail(key: string): ConceptDetail | null {
         book_id: concept.book,
         book_title: bookTitle(concept.book),
         page_number: concept.page + 3,
-        text: `A worked example shows ${concept.name.toLowerCase()} in a real leaf cell, followed by three review questions.`,
+        text:
+          key === 'light reactions'
+            ? 'A worked example finds the light level that gives half the maximum, \\(P = \\tfrac{1}{2}P_{\\max}\\), for a sun leaf and a shade leaf.'
+            : `A worked example shows ${concept.name.toLowerCase()} in a real leaf cell, followed by three review questions.`,
         can_open_pdf: true,
       },
     ],
     links,
+    figures: key === 'light reactions' ? [LIGHT_CURVE] : [],
   };
 }
 
@@ -255,7 +259,16 @@ export function pageText(bookId: string, page: number): string {
   return `${near.name}. ${near.description} The rest of this page goes into more detail, with a diagram and a short summary box.`;
 }
 
-export function source(bookId: string, page: number, text: string): Source {
+function figure(id: string, kind: Figure['kind'], page: number, caption: string, width: number, height: number): Figure {
+  return { id, kind, caption, page_number: page, document_id: 'book-plants', width, height };
+}
+
+/** Invented figures, drawn in demoFigureUrl.ts. */
+const LIGHT_CURVE = figure('light-curve', 'figure', 41, 'Sugar made at rising light levels. The curve flattens near \\(P_{\\max}\\).', 360, 220);
+const LEAF_TABLE = figure('leaf-table', 'table', 41, 'Sample sun and shade leaves compared', 360, 130);
+const LOSS_EQUATION = figure('loss-equation', 'equation', 47, 'Equation 4.2, as printed', 300, 70);
+
+export function source(bookId: string, page: number, text: string, figures?: Figure[]): Source {
   return {
     source_type: 'chunk',
     document_id: bookId,
@@ -264,19 +277,20 @@ export function source(bookId: string, page: number, text: string): Source {
     page_number: page,
     text,
     similarity: 0.82,
+    figures,
   };
 }
 
 export const TUTOR_SOURCES: Source[] = [
-  source('book-plants', 41, 'In the light reactions, energy absorbed by chlorophyll splits water and is stored in ATP and NADPH.'),
+  source('book-plants', 41, 'In the light reactions, energy absorbed by chlorophyll splits water and is stored in ATP and NADPH.', [LIGHT_CURVE, LEAF_TABLE]),
   source('book-bio', 112, 'Photosynthesis has two linked stages: the light reactions and the Calvin cycle.'),
-  source('book-plants', 47, 'The Calvin cycle spends ATP and NADPH to fix carbon dioxide into sugar.'),
+  source('book-plants', 47, 'The Calvin cycle spends ATP and NADPH to fix carbon dioxide into sugar. What the leaf keeps is \\(N = S - rt\\).', [LOSS_EQUATION]),
 ];
 
 /** Canned Socratic replies, used in order as the conversation goes on. */
 export const TUTOR_REPLIES: string[] = [
   "Good place to start. Before I explain anything: a plant sitting in the sun takes in water and carbon dioxide and ends up with sugar. **Where do you think the energy to build that sugar comes from?** [b2 p41]\n\nHint: think about what the leaf is absorbing that a root is not.",
-  "Yes, light. Now the harder part: light can't be stored in a jar, so the leaf has to turn it into something it can carry to where sugar is built. [b2 p41]\n\n**Can you name either of the two molecules the light reactions make for that?**",
+  "Yes, light. Now the harder part: light can't be stored in a jar, so the leaf has to turn it into something it can carry to where sugar is built. How much it makes depends on the light level \\(I\\) [b2 p41]:\n\n\\[ P = \\frac{P_{\\max}\\, I}{K + I} \\]\n\n| Leaf | \\(P_{\\max}\\) | \\(K\\) |\n|:--|--:|--:|\n| Sun | 24 | 300 |\n| Shade | 9 | 80 |\n\n**Can you name either of the two molecules the light reactions make for that?**",
   "That's right, ATP is one of them, and NADPH is the other. [b2 p41] Both are spent in the second stage, the **Calvin cycle**. [b2 p47]\n\nLast question for this round: **if a plant is moved into darkness, which stage stops first, and why does the other one stop soon after?**",
   "Exactly. The light reactions stop at once, and the Calvin cycle runs down a few seconds later once its ATP and NADPH are used up. [b1 p112] [b2 p47]\n\nYou've worked out the whole link between the two stages yourself. Want a short quiz on it?",
 ];
@@ -303,6 +317,11 @@ export const QUIZ = {
       ],
       correct_choice: 2,
     },
+    {
+      question: 'A leaf makes \\(P = \\frac{P_{\\max} I}{K + I}\\) sugar. What is \\(P\\) when \\(I = K\\)? [b2 p41]',
+      choices: ['\\(0\\)', '\\(\\tfrac{1}{2} P_{\\max}\\)', '\\(P_{\\max}\\)', '\\(2K\\)'],
+      correct_choice: 1,
+    },
   ],
   sources: [
     source('book-plants', 40, 'Thylakoid membranes hold the chlorophyll and the proteins of the light reactions.'),
@@ -316,6 +335,7 @@ export const FLASHCARDS = {
     { front: 'What are the two stages of photosynthesis?', back: 'The light reactions, then the Calvin cycle.', citations: ['[b1 p112]'] },
     { front: 'What gas is released when water is split?', back: 'Oxygen.', citations: ['[b1 p114]'] },
     { front: 'Where does the Calvin cycle run?', back: 'In the stroma of the chloroplast.', citations: ['[b2 p46]'] },
+    { front: 'In \\(N = S - rt\\), what does \\(rt\\) stand for?', back: 'Sugar used up by respiration: the rate \\(r\\) times the time \\(t\\).', citations: ['[b2 p47]'] },
     { front: 'Why are leaves green?', back: 'Chlorophyll absorbs red and blue light and reflects green.', citations: ['[b2 p38]'] },
     { front: 'What lets carbon dioxide into a leaf?', back: 'Pores called stomata.', citations: ['[b2 p72]'] },
   ],
@@ -323,6 +343,7 @@ export const FLASHCARDS = {
     source('book-bio', 112, 'Photosynthesis has two linked stages.'),
     source('book-bio', 114, 'Splitting water releases oxygen.'),
     source('book-plants', 46, 'The Calvin cycle runs in the stroma.'),
+    source('book-plants', 47, 'What the leaf keeps is what it makes less what it burns.'),
     source('book-plants', 38, 'Chlorophyll absorbs mostly red and blue light.'),
     source('book-plants', 72, 'Stomata open to let carbon dioxide in.'),
   ],
