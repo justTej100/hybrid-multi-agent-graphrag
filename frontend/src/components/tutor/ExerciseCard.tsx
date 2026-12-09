@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { getSolution } from '../../api';
 import { flow } from '../../exerciseText';
+import MathText from '../../rich/MathText';
 import type { Exercise, Solution } from '../../types';
 
 type Props = {
@@ -45,14 +46,14 @@ export default function ExerciseCard({ exercise, canOpen, onOpenPage, children }
         <span>Exercise {exercise.chapter}.{exercise.number}</span>
         {page('Question', exercise.document_id, exercise.page_number, exercise.document_title, canOpen)}
       </div>
-      <p className="exercise-text exercise-question">{flow(exercise.question)}</p>
+      <p className="exercise-text exercise-question"><MathText text={flow(exercise.question)} /></p>
       {shown && solution && (
         <div className="exercise-solution">
           <div className="exercise-head">
             <span>Solution</span>
             {page('Printed on', solution.document_id, solution.page_number, solution.document_title ?? 'Solution', solution.can_open)}
           </div>
-          <p className="exercise-text">{flow(solution.solution)}</p>
+          <p className="exercise-text"><MathText text={flow(solution.solution)} /></p>
         </div>
       )}
       {error && <p className="login-error" role="alert">{error}</p>}
