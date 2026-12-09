@@ -1,8 +1,9 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { katexWoff2Only } from './katexFonts';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [katexWoff2Only(), react()],
   server: {
     port: 5173,
     proxy: {

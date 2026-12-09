@@ -1,3 +1,5 @@
+@import './rich.css';
+
 :root {
   /* Pure mono: true black with white as the second colour. Red and green are kept only for
      right/wrong answers, errors and Delete. */

@@ -4,6 +4,7 @@ import { getConcept, getGraph, type ConceptDetail, type GraphView } from '../api
 import GraphCanvas from '../components/GraphCanvas';
 import PdfViewer from '../components/PdfViewer';
 import { useMe } from '../me';
+import MathText from '../rich/MathText';
 
 function relationshipLabel(relationship: string): string {
   return relationship.toLowerCase().replace(/_/g, ' ');
@@ -139,7 +140,7 @@ export default function GraphPage() {
             <div className="concept">
               <div className="section-label">{concept.type || 'concept'}</div>
               <h2 className="concept-name">{concept.name}</h2>
-              {concept.description && <p className="concept-description">{concept.description}</p>}
+              {concept.description && <p className="concept-description"><MathText text={concept.description} /></p>}
               <p className="concept-meta">
                 On {concept.mention_count} page{concept.mention_count === 1 ? '' : 's'} in{' '}
                 {concept.books.map((book) => book.title || 'Untitled').join(', ')}
@@ -150,7 +151,7 @@ export default function GraphPage() {
                   <div className="section-label">From the books</div>
                   {concept.excerpts.map((item) => (
                     <figure key={`${item.book_id}-${item.page_number}`} className="concept-excerpt">
-                      <blockquote>{item.text}</blockquote>
+                      <blockquote><MathText text={item.text} /></blockquote>
                       <figcaption>
                         {item.book_title || 'Untitled'}, p{item.page_number}
                         {item.can_open_pdf && (
@@ -182,7 +183,7 @@ export default function GraphPage() {
                         <button type="button" className="concept-link" onClick={() => setSelected(link.key)}>
                           {link.name}
                         </button>
-                        {link.evidence && <p className="source-excerpt">{link.evidence}</p>}
+                        {link.evidence && <p className="source-excerpt"><MathText text={link.evidence} inline /></p>}
                       </li>
                     ))}
                   </ul>

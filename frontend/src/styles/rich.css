@@ -1,0 +1,37 @@
+/* Maths and tables. KaTeX's own styles load with KaTeX. */
+
+/* Let the columns stay narrower than a wide equation or table, so it scrolls in its own box. */
+.study-grid > .study-col,
+.thread,
+.bubble,
+.answer-md { min-width: 0; }
+
+.math-inline .katex,
+.math-display .katex { font-size: 1.1em; }
+.math-display {
+  display: block;
+  max-width: 100%;
+  margin: 0.65rem 0;
+  padding: 0.4rem 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.math-display .katex-display { margin: 0; }
+.math-wide {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  vertical-align: middle;
+}
+/* A white system scrollbar would shout on the black page. */
+.math-display,
+.math-wide,
+.table-scroll { scrollbar-width: thin; scrollbar-color: var(--text-muted) transparent; }
+.math-source { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.table-scroll { max-width: 100%; margin: 0 0 0.65rem; overflow-x: auto; }
+.table-scroll table { border-collapse: collapse; font-size: 0.92em; }
+.table-scroll th,
+.table-scroll td { padding: 0.35rem 0.7rem; border: 1px solid var(--border); text-align: left; }
+.table-scroll th { font-weight: 600; background: var(--bg-elevated); }

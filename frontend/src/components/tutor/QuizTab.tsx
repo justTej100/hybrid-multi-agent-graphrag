@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { chat, extractCitations, findSource, type Citation } from '../../api';
 import PdfViewer from '../PdfViewer';
+import MathText from '../../rich/MathText';
 import type { Source } from '../../types';
 
 type QuizQuestion = {
@@ -74,7 +75,7 @@ export default function QuizTab() {
           const citations = extractCitations(`${item.question} ${item.choices.join(' ')}`);
           return (
             <div key={index} className="panel quiz-card">
-              <p className="quiz-question">{item.question}</p>
+              <p className="quiz-question"><MathText text={item.question} /></p>
               <div className="quiz-choices">
                 {item.choices.map((choice, choiceIndex) => {
                   const revealed = picked !== undefined;
@@ -94,7 +95,7 @@ export default function QuizTab() {
                       disabled={revealed}
                       onClick={() => setPicks((prev) => ({ ...prev, [index]: choiceIndex }))}
                     >
-                      {choice}
+                      <MathText text={choice} inline />
                     </button>
                   );
                 })}

@@ -5,6 +5,7 @@ import AnswerBlock from '../AnswerBlock';
 import PdfViewer from '../PdfViewer';
 import { useMe } from '../../me';
 import ExerciseCard from './ExerciseCard';
+import MathText from '../../rich/MathText';
 import type { ChatMessage, Document, Exercise, Provider, RetrievalMode, Scope, Source } from '../../types';
 
 type Turn = ChatMessage & { sources?: Source[] };
@@ -232,7 +233,7 @@ export default function LearnTab() {
                       <div className="source-item-title">
                         {source.document_title || 'Source'} · p{source.page_number}
                       </div>
-                      <div className="source-excerpt">{source.text}</div>
+                      <div className="source-excerpt"><MathText text={source.text} inline /></div>
                     </button>
                   ))}
                 </div>

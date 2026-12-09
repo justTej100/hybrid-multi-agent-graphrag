@@ -1,5 +1,5 @@
-import ReactMarkdown from 'react-markdown';
 import { extractCitations, findSource } from '../api';
+import RichText from '../rich/RichText';
 import type { Source } from '../types';
 
 type Props = {
@@ -15,7 +15,7 @@ export default function AnswerBlock({ text, sources, onOpenPage, citationErrors 
   return (
     <div>
       <div className="answer-md">
-        <ReactMarkdown>{text}</ReactMarkdown>
+        <RichText text={text} />
       </div>
       {citations.length > 0 && onOpenPage && (
         <div style={{ marginTop: '0.5rem' }}>

@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { broadcastFlashcards, chat, emailFlashcards, extractCitations, findSource, type Citation } from '../../api';
 import PdfViewer from '../PdfViewer';
 import { useMe } from '../../me';
+import MathText from '../../rich/MathText';
 import type { Source } from '../../types';
 
 type Card = {
@@ -124,7 +125,7 @@ export default function FlashcardsTab() {
           const showBack = flipped.has(index);
           return (
             <button key={index} type="button" className="flashcard flashcard-flip" onClick={() => toggle(index)}>
-              <div className="flashcard-front">{showBack ? card.back : card.front}</div>
+              <div className="flashcard-front"><MathText text={showBack ? card.back : card.front} /></div>
               <div className="flashcard-hint">{showBack ? 'Front' : 'Click to flip'}</div>
               {citations.length > 0 && (
                 <div>
