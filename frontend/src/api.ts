@@ -19,7 +19,7 @@ import type {
   StudyMode,
   StudyResponse,
 } from './types';
-import type { FlashcardOffer } from './types';
+import type { Figure, FlashcardOffer } from './types';
 
 export type { MeResponse, FlashcardOffer };
 
@@ -309,6 +309,7 @@ export type ConceptDetail = {
   mention_count: number;
   excerpts: ConceptExcerpt[];
   links: ConceptLink[];
+  figures?: Figure[] | null;
 };
 
 /** The public graph. Works signed in or not. */

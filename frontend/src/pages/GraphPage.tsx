@@ -4,6 +4,7 @@ import { getConcept, getGraph, type ConceptDetail, type GraphView } from '../api
 import GraphCanvas from '../components/GraphCanvas';
 import PdfViewer from '../components/PdfViewer';
 import { useMe } from '../me';
+import FigureList from '../rich/FigureList';
 import MathText from '../rich/MathText';
 
 function relationshipLabel(relationship: string): string {
@@ -168,6 +169,15 @@ export default function GraphPage() {
                   ))}
                 </div>
               )}
+
+              <FigureList
+                figures={concept.figures}
+                onOpenPage={
+                  concept.excerpts.some((item) => item.can_open_pdf)
+                    ? (documentId, page) => setPdf({ documentId, page })
+                    : undefined
+                }
+              />
 
               {concept.links.length > 0 && (
                 <div className="concept-section">

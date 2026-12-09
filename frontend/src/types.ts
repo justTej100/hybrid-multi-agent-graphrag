@@ -101,6 +101,17 @@ export type Scope = {
   document_id?: string | null;
 };
 
+/** A picture cropped from a page. A doubtful equation is one too, so it can be read as printed. */
+export type Figure = {
+  id: string;
+  kind: 'figure' | 'table' | 'equation';
+  caption: string | null;
+  page_number: number;
+  document_id: string;
+  width: number | null;
+  height: number | null;
+};
+
 export type Source = {
   source_type: string;
   document_id: string;
@@ -110,6 +121,7 @@ export type Source = {
   page_number: number;
   text: string;
   similarity?: number;
+  figures?: Figure[] | null;
   metadata?: Record<string, unknown>;
 };
 

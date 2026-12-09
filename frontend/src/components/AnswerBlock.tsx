@@ -1,4 +1,6 @@
 import { extractCitations, findSource } from '../api';
+import FigureList from '../rich/FigureList';
+import { pickFigures } from '../rich/pickFigures';
 import RichText from '../rich/RichText';
 import type { Source } from '../types';
 
@@ -37,6 +39,7 @@ export default function AnswerBlock({ text, sources, onOpenPage, citationErrors 
           })}
         </div>
       )}
+      <FigureList figures={pickFigures(sources, citations)} onOpenPage={onOpenPage} />
       {citationErrors && citationErrors.length > 0 && (
         <div className="warn-banner">{citationErrors.join(' ')}</div>
       )}

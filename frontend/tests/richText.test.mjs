@@ -1,4 +1,4 @@
-// Maths and tables in answers. Every sentence, equation and book here is made up.
+// Maths, tables and figures in answers. Every sentence, equation and book here is made up.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { createElement } from 'react';
@@ -7,14 +7,16 @@ import { createServer } from 'vite';
 import { splitMath } from '../src/rich/splitMath.ts';
 
 let vite;
-let RichText, MathText, AnswerBlock, renderTex;
+let RichText, MathText, FigureList, AnswerBlock, pickFigures, renderTex;
 
 before(async () => {
   vite = await createServer({ server: { middlewareMode: true, ws: false, watch: null }, appType: 'custom', optimizeDeps: { noDiscovery: true }, logLevel: 'error' });
   const load = async (path) => vite.ssrLoadModule(path);
   RichText = (await load('/src/rich/RichText.tsx')).default;
   MathText = (await load('/src/rich/MathText.tsx')).default;
+  FigureList = (await load('/src/rich/FigureList.tsx')).default;
   AnswerBlock = (await load('/src/components/AnswerBlock.tsx')).default;
+  ({ pickFigures } = await load('/src/rich/pickFigures.ts'));
 });
 after(() => vite.close());
 
@@ -126,4 +128,25 @@ test('pipe tables become tables', () => {
 
 test('plain text keeps display equations in the line when asked', () => {
   assert.match(html(MathText, { text: 'a \\[x\\] *b*', inline: true }), /^a <span class="math-inline">.*<\/span> \*b\*$/s);
+});
+
+const figure = (id, page, extra = {}) => ({ id, kind: 'figure', caption: `Plot ${id}`, page_number: page, document_id: 'd1', width: 40, height: 30, ...extra });
+
+test('figures have alt text, lazy loading and a page button', () => {
+  const out = html(FigureList, { figures: [figure('a/b', 4, { caption: 'Plot of \\(x\\)' }), figure('c', 5, { kind: 'equation', caption: null })], onOpenPage() {} });
+  assert.match(out, /src="\/documents\/d1\/figures\/a%2Fb" alt="Plot of x"[^>]*loading="lazy"/);
+  assert.match(out, /alt="Equation from page 5"/);
+  assert.match(out, /Open page 4/);
+  assert.equal(html(FigureList, { figures: [] }), '');
+  assert.equal(html(FigureList, {}), '');
+});
+
+test('figures on cited pages come first, once each', () => {
+  const source = (label, page, figures) => ({ source_type: 'chunk', document_id: 'd1', book_label: label, page_number: page, text: '', figures });
+  const sources = [source('b1', 4, [figure('a', 4)]), source('b1', 4, [figure('a', 4)]), source('b2', 4, [figure('b', 4)]), source('b1', 9)];
+  const ids = (citations) => pickFigures(sources, citations).map((item) => item.id);
+  assert.deepEqual(ids([{ label: 'b2', page: 4 }]), ['b']);
+  assert.deepEqual(ids([{ label: null, page: 4 }]), ['a', 'b']);
+  assert.deepEqual(ids([{ label: 'b1', page: 9 }]), ['a', 'b']);
+  assert.deepEqual(pickFigures([source('b1', 1, null)], []), []);
 });

@@ -1,4 +1,4 @@
-/* Maths and tables. KaTeX's own styles load with KaTeX. */
+/* Maths, tables and figures. KaTeX's own styles load with KaTeX. */
 
 /* Let the columns stay narrower than a wide equation or table, so it scrolls in its own box. */
 .study-grid > .study-col,
@@ -35,3 +35,31 @@
 .table-scroll th,
 .table-scroll td { padding: 0.35rem 0.7rem; border: 1px solid var(--border); text-align: left; }
 .table-scroll th { font-weight: 600; background: var(--bg-elevated); }
+
+.figure-list { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.75rem; margin-top: 0.75rem; }
+.figure-card { flex: 0 1 auto; width: fit-content; max-width: min(100%, 26rem); margin: 0; }
+.figure-card img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.figure-card figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.figure-missing {
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
