@@ -255,7 +255,7 @@ async def document_status(document_id: str) -> dict:
 async def remove_document(document_id: str) -> dict:
     document = await get_document(document_id)
     if document:
-        delete_pdf(document.get('storage_path') or '')
+        await asyncio.to_thread(delete_pdf, document.get('storage_path') or '')
     await delete_document(document_id)
     return {'ok': True}
 
@@ -267,7 +267,7 @@ async def bulk_remove_documents(body: BulkDeleteRequest) -> dict:
         document = await get_document(document_id)
         if not document:
             continue
-        delete_pdf(document.get('storage_path') or '')
+        await asyncio.to_thread(delete_pdf, document.get('storage_path') or '')
         await delete_document(document_id)
         deleted.append(document_id)
     return {'deleted': len(deleted), 'ids': deleted}
@@ -287,7 +287,7 @@ async def get_document_file(document_id: str, request: Request) -> FastAPIRespon
     if not storage_path:
         raise HTTPException(status_code=404, detail='PDF has not been stored yet.')
     try:
-        blob = download_pdf(storage_path)
+        blob = await asyncio.to_thread(download_pdf, storage_path)
     except FileNotFoundError:
         raise HTTPException(
             status_code=404,
