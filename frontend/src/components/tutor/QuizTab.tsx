@@ -2,12 +2,14 @@ import { FormEvent, useState } from 'react';
 import { chat, extractCitations, findSource, type Citation } from '../../api';
 import PdfViewer from '../PdfViewer';
 import MathText from '../../rich/MathText';
+import { isCorrectChoice } from './quizAnswer';
 import type { Source } from '../../types';
 
 type QuizQuestion = {
   question: string;
   choices: string[];
-  correct_choice: number;
+  /** The text of the right choice, not its position. */
+  correct_choice: string;
 };
 
 export default function QuizTab() {
@@ -79,7 +81,7 @@ export default function QuizTab() {
               <div className="quiz-choices">
                 {item.choices.map((choice, choiceIndex) => {
                   const revealed = picked !== undefined;
-                  const correct = choiceIndex === item.correct_choice;
+                  const correct = isCorrectChoice(choice, item.correct_choice);
                   const cls = revealed
                     ? correct
                       ? 'choice choice-correct'

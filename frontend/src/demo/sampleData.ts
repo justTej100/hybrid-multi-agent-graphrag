@@ -300,12 +300,12 @@ export const QUIZ = {
     {
       question: 'Where in the chloroplast do the light reactions take place? [b2 p40]',
       choices: ['In the stroma', 'On the thylakoid membranes', 'In the outer membrane', 'In the cell wall'],
-      correct_choice: 1,
+      correct_choice: 'On the thylakoid membranes',
     },
     {
       question: 'Which two molecules carry energy from the light reactions to the Calvin cycle? [b2 p41]',
       choices: ['Glucose and oxygen', 'Water and carbon dioxide', 'ATP and NADPH', 'Chlorophyll and rubisco'],
-      correct_choice: 2,
+      correct_choice: 'ATP and NADPH',
     },
     {
       question: 'What does rubisco do? [b2 p48]',
@@ -315,7 +315,7 @@ export const QUIZ = {
         'Attaches carbon dioxide to a sugar',
         'Pumps protons across a membrane',
       ],
-      correct_choice: 2,
+      correct_choice: 'Attaches carbon dioxide to a sugar',
     },
     {
       question: 'A leaf makes \\(P = \\frac{P_{\\max} I}{K + I}\\) sugar. What is \\(P\\) when \\(I = K\\)? [b2 p41]',
