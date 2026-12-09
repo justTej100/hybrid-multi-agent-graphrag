@@ -2,6 +2,9 @@ from __future__ import annotations
 
 """Flashcard email delivery + subscription management."""
 
+import asyncio
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from api.routers.auth import get_session_email, require_admin, require_session
@@ -15,6 +18,7 @@ from data.subscriptions import (
 )
 from mail.gmail import EmailNotConfiguredError, send_flashcards_email
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix='/flashcards', tags=['Flashcards'])
 
 
@@ -26,7 +30,8 @@ async def email_flashcards(request: Request, body: FlashcardEmailRequest) -> dic
     if not body.items:
         raise HTTPException(status_code=400, detail='No flashcards to email.')
     try:
-        send_flashcards_email(
+        await asyncio.to_thread(
+            send_flashcards_email,
             to_email=recipient,
             topic=body.topic,
             items=body.items,
@@ -36,6 +41,9 @@ async def email_flashcards(request: Request, body: FlashcardEmailRequest) -> dic
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.warning('Could not email flashcards (%s)', type(exc).__name__)
+        raise HTTPException(status_code=502, detail='The email could not be sent. Try again later.') from None
     return {'ok': True, 'to': recipient, 'count': len(body.items)}
 
 
@@ -81,7 +89,8 @@ async def flashcard_broadcast(body: FlashcardBroadcastRequest) -> dict:
     failed = 0
     for recipient in recipients:
         try:
-            send_flashcards_email(
+            await asyncio.to_thread(
+                send_flashcards_email,
                 to_email=recipient,
                 topic=body.topic,
                 items=body.items,

@@ -2,6 +2,9 @@ from __future__ import annotations
 
 """Chat / study endpoints: /chat and /search (alias)."""
 
+import asyncio
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from agents.service import LLMError, run_study
@@ -18,6 +21,7 @@ from data.sessions import (
 from llm_policy import ProviderNotAllowed, choose_provider, default_provider
 from mail.gmail import EmailNotConfiguredError, send_flashcards_email
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=['Study'])
 
 
@@ -77,7 +81,9 @@ async def chat(request: Request, body: ChatRequest) -> StudyResponse:
         meta=meta,
         structured=result.structured,
     )
-    await _maybe_email_flashcards(request, body, study_response)
+    email_result = await _maybe_email_flashcards(request, body, study_response)
+    if email_result:
+        study_response.meta['email'] = email_result
     return study_response
 
 
@@ -115,20 +121,27 @@ async def session_detail(session_id: str, request: Request) -> dict:
     return session
 
 
-async def _maybe_email_flashcards(request: Request, body: ChatRequest, result: StudyResponse) -> None:
+async def _maybe_email_flashcards(request: Request, body: ChatRequest, result: StudyResponse) -> dict | None:
+    """Email the cards when asked to. Whatever goes wrong, the cards are still returned, and this says what happened."""
     if body.mode != 'flashcards' or not body.email_flashcards:
-        return
+        return None
     items = (result.structured or {}).get('items', [])
     if not items:
-        return
+        return None
     recipient = get_session_email(request)
     if not recipient:
-        return
+        return None
     topic = body.messages[-1].content if body.messages else 'Study topic'
     try:
-        send_flashcards_email(to_email=recipient, topic=topic, items=items, sources=result.sources)
-    except (EmailNotConfiguredError, ValueError):
-        return
+        await asyncio.to_thread(
+            send_flashcards_email, to_email=recipient, topic=topic, items=items, sources=result.sources
+        )
+    except EmailNotConfiguredError:
+        return {'sent': False, 'message': 'The cards were not emailed: email is not set up on this server.'}
+    except Exception as exc:
+        logger.warning('Could not email flashcards (%s)', type(exc).__name__)
+        return {'sent': False, 'message': 'The cards were made, but the email could not be sent. Try again later.'}
+    return {'sent': True, 'message': 'Sent to your email.'}
 
 
 @router.post('/search', response_model=StudyResponse, dependencies=[Depends(require_session)])
