@@ -21,7 +21,7 @@ def test_the_sign_in_cookie_is_secure_in_production(environment: str, secure: st
     )
     env = {**os.environ, 'ENVIRONMENT': environment, 'ARGUS_SKIP_DOTENV': '1', 'DATABASE_URL': ''}
     result = subprocess.run([sys.executable, '-c', code], cwd=ROOT / 'backend', env=env, capture_output=True, text=True)
-    assert result.stdout.strip() == secure, result.stderr
+    assert result.stdout.split()[-1] == secure, result.stderr
 
 
 def test_the_integration_tests_run_when_any_backend_module_changes() -> None:
