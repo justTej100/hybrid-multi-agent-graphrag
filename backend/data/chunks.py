@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-"""Chunk text and its embeddings. Embeddings are made elsewhere; this module only stores and compares them."""
+"""Chunk text and its embeddings. Embeddings are made elsewhere; this module only stores and compares them.
+
+A chunk id ends in the chunk's number on its page (_c2, _c10), so ids are sorted by length first.
+"""
 
 import asyncio
 import json
@@ -89,6 +92,30 @@ async def keyword_search(query: str, document_ids: list[str], limit: int = 12) -
     return [_public(chunk, similarity=score) for score, chunk in scored[:limit]]
 
 
+def _hnsw_settings(version: str) -> dict[str, str]:
+    """How thoroughly to look through the vector index, for this version of pgvector.
+
+    The index knows nothing of books: it returns its nearest vectors (40 by default) and the ones
+    from other books are dropped afterwards, which can leave too few. Since 0.8 it can go on until
+    enough are left. Older versions can only look at more vectors to begin with.
+    https://github.com/pgvector/pgvector#filtering
+    """
+    numbers = [int(part) for part in re.findall(r'\d+', version)[:2]]
+    if numbers >= [0, 8]:
+        return {'hnsw.ef_search': '100', 'hnsw.iterative_scan': 'relaxed_order', 'hnsw.max_scan_tuples': '100000'}
+    return {'hnsw.ef_search': '1000'}
+
+
+def _nearest(sql: str, params: tuple) -> list[dict[str, Any]]:
+    with connect() as conn:
+        version = conn.execute("SELECT extversion FROM pg_extension WHERE extname = 'vector'").fetchone()['extversion']
+        for name, value in _hnsw_settings(version).items():
+            conn.execute('SELECT set_config(%s, %s, true)', (name, value))  # true: for this transaction only
+        rows = [dict(row) for row in conn.execute(sql, params).fetchall()]
+    # relaxed_order finds more than strict_order, but may return neighbours slightly out of order.
+    return sorted(rows, key=lambda row: row['similarity'] or 0.0, reverse=True)
+
+
 async def nearest_chunks(
     vector: list[float], model: str, document_ids: list[str], limit: int = 12
 ) -> list[dict[str, Any]]:
@@ -97,7 +124,7 @@ async def nearest_chunks(
         return []
     literal = vector_literal(vector)
     rows = await asyncio.to_thread(
-        fetch_all,
+        _nearest,
         """
         SELECT c.chunk_id, c.document_id, c.page_number, c.content,
                1 - (v.embedding <=> %s::halfvec) AS similarity
@@ -119,7 +146,7 @@ async def get_page_chunks(document_id: str, page_number: int) -> list[dict[str, 
     else:
         rows = await asyncio.to_thread(
             fetch_all,
-            'SELECT * FROM chunks WHERE document_id = %s AND page_number = %s ORDER BY chunk_id',
+            'SELECT * FROM chunks WHERE document_id = %s AND page_number = %s ORDER BY length(chunk_id), chunk_id',
             (document_id, page_number),
         )
     return [_public(row, similarity=None) for row in rows]
@@ -132,7 +159,7 @@ async def list_chunks(document_id: str, limit: int | None = None) -> list[dict[s
     else:
         rows = await asyncio.to_thread(
             fetch_all,
-            'SELECT * FROM chunks WHERE document_id = %s ORDER BY page_number, chunk_id LIMIT %s',
+            'SELECT * FROM chunks WHERE document_id = %s ORDER BY page_number, length(chunk_id), chunk_id LIMIT %s',
             (document_id, limit),
         )
     return [_public(row) for row in rows]
@@ -161,7 +188,7 @@ async def chunks_with_vectors(document_ids: list[str], model: str) -> list[dict[
         JOIN documents d ON d.id = c.document_id
         LEFT JOIN chunk_embeddings v ON v.chunk_id = c.chunk_id AND v.model = %s
         WHERE c.document_id = ANY(%s)
-        ORDER BY c.document_id, c.page_number, c.chunk_id
+        ORDER BY c.document_id, c.page_number, length(c.chunk_id), c.chunk_id
         """,
         (model, [uuid.UUID(str(document_id)) for document_id in document_ids]),
     )
@@ -201,7 +228,7 @@ async def next_unembedded(model: str, limit: int) -> list[dict[str, Any]]:
         FROM missing m
         JOIN documents d ON d.id = m.document_id
         WHERE m.document_id = (SELECT document_id FROM missing ORDER BY document_id LIMIT 1)
-        ORDER BY m.page_number, m.chunk_id
+        ORDER BY m.page_number, length(m.chunk_id), m.chunk_id
         LIMIT %s
         """,
         (model, limit),
