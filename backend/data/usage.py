@@ -3,7 +3,7 @@ from __future__ import annotations
 """What has been used up today: each guest's chats, and the embedding allowance everyone shares."""
 
 import asyncio
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from data import memory
@@ -27,26 +27,51 @@ async def load_usage(email: str) -> dict[str, Any] | None:
     return dict(row) if row else None
 
 
-async def save_usage(email: str, last_chat_at: datetime, day_date: date, day_count: int) -> None:
+async def record_chat(email: str, now: datetime, cooldown_seconds: int, daily_limit: int) -> bool:
+    """Count one chat, if both limits allow it. False, and nothing is counted, if not.
+
+    Checking and counting are one step, so questions sent at the same moment cannot all pass.
+    A day is a UTC day.
+    """
+    today = now.astimezone(timezone.utc).date()
+    if daily_limit <= 0:
+        return False
+    ready_before = now - timedelta(seconds=cooldown_seconds)
     pool = await get_pool()
     if pool is None:
-        memory.usage[email] = {'last_chat_at': last_chat_at, 'day_date': day_date, 'day_count': day_count}
-        return
+        # No await from here on, so no other request can come in between.
+        row = memory.usage.get(email) or {}
+        last = row.get('last_chat_at')
+        count = int(row.get('day_count') or 0) if (row.get('day_date') or today) == today else 0
+        if (cooldown_seconds > 0 and last is not None and last > ready_before) or count >= daily_limit:
+            return False
+        memory.usage[email] = {'last_chat_at': now, 'day_date': today, 'day_count': count + 1}
+        return True
     async with pool.acquire() as conn:
-        await conn.execute(
+        # The row stays locked while the WHERE is checked, so the second of two questions sees the first.
+        counted = await conn.fetchrow(
             """
-            INSERT INTO chat_usage (email, last_chat_at, day_date, day_count)
-            VALUES ($1, $2, $3, $4)
+            INSERT INTO chat_usage AS u (email, last_chat_at, day_date, day_count)
+            VALUES ($1, $2, $3, 1)
             ON CONFLICT (email) DO UPDATE SET
                 last_chat_at = EXCLUDED.last_chat_at,
                 day_date = EXCLUDED.day_date,
-                day_count = EXCLUDED.day_count
+                day_count = CASE
+                    WHEN COALESCE(u.day_date, EXCLUDED.day_date) = EXCLUDED.day_date THEN u.day_count + 1
+                    ELSE 1
+                END
+            WHERE ($4 OR u.last_chat_at IS NULL OR u.last_chat_at <= $5)
+              AND (COALESCE(u.day_date, EXCLUDED.day_date) <> EXCLUDED.day_date OR u.day_count < $6)
+            RETURNING u.day_count
             """,
             email,
-            last_chat_at,
-            day_date,
-            day_count,
+            now,
+            today,
+            cooldown_seconds <= 0,
+            ready_before,
+            daily_limit,
         )
+    return counted is not None
 
 
 def _spend(neurons: float, limit: float) -> date | None:

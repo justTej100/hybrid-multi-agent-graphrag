@@ -12,7 +12,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from data.usage import load_usage, save_usage
+from data.usage import load_usage, record_chat
 
 
 def guest_cooldown_seconds() -> int:
@@ -100,39 +100,27 @@ async def check_and_record_chat(email: str, *, is_admin: bool) -> None:
 
     cooldown = guest_cooldown_seconds()
     daily_limit = guest_daily_limit()
-    usage = await get_chat_usage(email)
-    today = _today_utc()
-    day_count = int(usage.get('day_count') or 0)
-    if usage.get('day_date') != today:
-        day_count = 0
+    if await record_chat(email.strip().lower(), _now_utc(), cooldown, daily_limit):
+        return
 
-    last = usage.get('last_chat_at')
-    retry_after = 0
-    if last is not None and cooldown > 0:
-        if getattr(last, 'tzinfo', None) is None:
-            last = last.replace(tzinfo=timezone.utc)
-        elapsed = (_now_utc() - last).total_seconds()
-        if elapsed < cooldown:
-            retry_after = int(cooldown - elapsed) + 1
-            remaining = max(0, daily_limit - day_count)
-            raise HTTPException(
-                status_code=429,
-                detail={
-                    'message': f'Guest chat limited to one message every {cooldown // 60 or 1} minute(s). Try again in {retry_after}s.',
-                    'retry_after_seconds': retry_after,
-                    'remaining_today': remaining,
-                },
-            )
-
-    if day_count >= daily_limit:
+    # Refused. Look up why, for the message.
+    status = usage_status(await get_chat_usage(email), is_admin=False)
+    retry_after = status['retry_after_seconds']
+    if retry_after or status['remaining_today']:
+        retry_after = retry_after or 1  # the wait ran out between the two questions to the database
         raise HTTPException(
             status_code=429,
             detail={
-                'message': f'Guest daily chat limit reached ({daily_limit}/day). Come back tomorrow or use an admin account.',
-                'retry_after_seconds': 0,
-                'remaining_today': 0,
+                'message': f'Guest chat limited to one message every {cooldown // 60 or 1} minute(s). Try again in {retry_after}s.',
+                'retry_after_seconds': retry_after,
+                'remaining_today': status['remaining_today'],
             },
         )
-
-    now = _now_utc()
-    await save_usage(email.strip().lower(), now, today, day_count + 1)
+    raise HTTPException(
+        status_code=429,
+        detail={
+            'message': f'Guest daily chat limit reached ({daily_limit}/day). Come back tomorrow or use an admin account.',
+            'retry_after_seconds': 0,
+            'remaining_today': 0,
+        },
+    )
