@@ -54,6 +54,9 @@ jobs:
               - backend/api/**
               - backend/agents/**
               - backend/retrieval.py
+              - backend/reranking.py
+              - backend/citations.py
+              - backend/llm_*.py
               - backend/storage.py
               - backend/config.py
               - backend/requirements.txt

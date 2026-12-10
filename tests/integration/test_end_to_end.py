@@ -202,7 +202,7 @@ def test_public_graph_view_and_concept_excerpts(integration_client) -> None:
         assert detail['excerpts'][0]['can_open_pdf'] is False
 
 
-def test_supabase_rest_roles_cannot_read_tables_without_policies() -> None:
+def test_supabase_rest_roles_cannot_read_tables_without_policies(integration_client) -> None:
     """Every app table has row-level security on, so Supabase's REST roles read nothing."""
     with psycopg.connect(POSTGRES_URL, row_factory=dict_row) as conn:
         with conn.cursor() as cur:

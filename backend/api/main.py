@@ -42,7 +42,8 @@ if config.cors_origins():
         allow_headers=['*'],
         allow_credentials=True,
     )
-app.add_middleware(SessionMiddleware, secret_key=config.secret_key())
+# This cookie only holds the state of a Google sign-in on its way back.
+app.add_middleware(SessionMiddleware, secret_key=config.secret_key(), https_only=auth._secure_cookie())
 
 app.include_router(auth.router)
 app.include_router(documents.router)
