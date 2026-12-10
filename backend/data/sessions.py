@@ -10,7 +10,7 @@ from uuid import uuid4
 from psycopg.types.json import Json
 
 from data import memory
-from data.connection import connect, fetch_all, fetch_one, using_postgres
+from data.connection import as_uuid, connect, fetch_all, fetch_one, using_postgres
 
 
 def _public(session: dict[str, Any], include_messages: bool) -> dict[str, Any]:
@@ -155,6 +155,8 @@ async def get_study_session(session_id: str, email: str) -> dict[str, Any] | Non
         if session is None or session['email'] != email:
             return None
     else:
+        if as_uuid(session_id) is None:
+            return None
         session = await asyncio.to_thread(_load, session_id, email)
         if session is None:
             return None

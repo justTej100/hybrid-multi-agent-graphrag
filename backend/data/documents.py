@@ -8,7 +8,7 @@ from typing import Any
 from uuid import uuid4
 
 from data import graph, memory
-from data.connection import connect, execute, fetch_all, fetch_one, using_postgres
+from data.connection import as_uuid, connect, execute, fetch_all, fetch_one, using_postgres
 from data.exercises import forget_in_memory, forget_solutions, want, want_in_memory
 
 _UPDATABLE = {
@@ -78,7 +78,10 @@ async def create_document(
 async def get_document(document_id: str) -> dict[str, Any] | None:
     if not using_postgres():
         return memory.documents.get(str(document_id))
-    row = await asyncio.to_thread(fetch_one, 'SELECT * FROM documents WHERE id = %s', (document_id,))
+    key = as_uuid(document_id)
+    if key is None:
+        return None
+    row = await asyncio.to_thread(fetch_one, 'SELECT * FROM documents WHERE id = %s', (key,))
     return _normalize(row) if row else None
 
 

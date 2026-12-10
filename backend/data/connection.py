@@ -12,6 +12,7 @@ import logging
 import threading
 import time
 from pathlib import Path
+from uuid import UUID
 
 import psycopg
 from psycopg.rows import dict_row
@@ -47,6 +48,14 @@ class DatabaseUnavailable(RuntimeError):
 
 def using_postgres() -> bool:
     return bool(database_url())
+
+
+def as_uuid(value) -> UUID | None:
+    """An id from a request, or None when it cannot be one. Postgres raises an error for those instead of finding nothing."""
+    try:
+        return value if isinstance(value, UUID) else UUID(str(value))
+    except ValueError:
+        return None
 
 
 def _connections() -> ConnectionPool:

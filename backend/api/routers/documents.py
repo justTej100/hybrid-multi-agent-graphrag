@@ -254,8 +254,9 @@ async def document_status(document_id: str) -> dict:
 @router.delete('/{document_id}', dependencies=[Depends(require_admin)])
 async def remove_document(document_id: str) -> dict:
     document = await get_document(document_id)
-    if document:
-        await asyncio.to_thread(delete_pdf, document.get('storage_path') or '')
+    if not document:
+        raise HTTPException(status_code=404, detail='Document not found.')
+    await asyncio.to_thread(delete_pdf, document.get('storage_path') or '')
     await delete_document(document_id)
     return {'ok': True}
 

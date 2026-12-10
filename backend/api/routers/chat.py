@@ -37,6 +37,8 @@ async def chat(request: Request, body: ChatRequest) -> StudyResponse:
         provider = choose_provider(admin, body.provider)
     except ProviderNotAllowed as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
+    if admin and body.session_id and await get_study_session(body.session_id, email) is None:
+        raise HTTPException(status_code=404, detail='Session not found.')
     exercise = None
     if body.exercise_id:
         if body.mode != 'tutor':
@@ -88,13 +90,8 @@ async def chat(request: Request, body: ChatRequest) -> StudyResponse:
 
 
 async def _save_admin_session(email: str, body: ChatRequest, query: str, scope: dict, result) -> str:
-    session_id = body.session_id
-    if session_id:
-        existing = await get_study_session(session_id, email)
-        if existing is None:
-            raise HTTPException(status_code=404, detail='Session not found.')
-    else:
-        session_id = await create_study_session(email, query, body.mode, scope)
+    # chat() has checked that a given session exists and is this admin's.
+    session_id = body.session_id or await create_study_session(email, query, body.mode, scope)
     await append_study_message(session_id, 'user', query)
     await append_study_message(
         session_id,
