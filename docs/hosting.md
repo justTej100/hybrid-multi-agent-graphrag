@@ -37,7 +37,7 @@ flowchart LR
 | Service | Limit | What it means for Argus |
 |---|---|---|
 | Render free | Sleeps after 15 minutes without requests; waking takes about 30–60 s. 750 instance hours a month. 512 MB RAM | A pinger keeps it awake. One service running all month uses about 744 hours, so there is room for exactly one free service. Books are processed elsewhere |
-| Supabase free | 500 MB database, 1 GB file storage, **50 MB per file**, 2 free projects. Pauses after 7 days without database activity. The session pooler allows 15 connections by default | A PDF over 50 MB is refused. The pinger must reach the database, not just the API. The API uses at most 7 connections and an ingestion run at most 7, so both fit |
+| Supabase free | 500 MB database, 1 GB file storage, **50 MB per file**, 2 free projects. Pauses after 7 days without database activity. The session pooler allows 15 connections by default | A PDF over 50 MB is refused. The pinger must reach the database, not just the API. The API uses at most 7 connections and an ingestion run at most 4, so both fit |
 | Cloudflare Workers free | Static files are free and unlimited. Requests that run the Worker count toward 100,000 a day. 10 ms of CPU per request, not counting time spent waiting | Only API calls run the Worker. PDFs upload straight to Supabase, so they never pass through it |
 | GitHub Actions | A job may run for 6 hours. Scheduled runs can be late, and in a public repository GitHub turns schedules off after 60 days without repository activity | A run stops taking pages after 5 hours and the next one carries on. If the schedule is turned off, uploads still start a run themselves |
 | Workers AI free | 10,000 neurons a day, 3,000 embedding requests a minute, 100 texts per request. The model reads 512 tokens of each text and ignores the rest | Two or three books a day. See [Embedding limits](#embedding-limits). Chunks that may be too long are split first |
@@ -78,7 +78,7 @@ Create a **web service** from the GitHub repository.
 
 | Environment variable | Value |
 |---|---|
-| `ENVIRONMENT` | `production`. Makes the session cookie `Secure`, stores PDFs in Supabase and hands ingestion to GitHub |
+| `ENVIRONMENT` | `production`. Makes the session and sign-in cookies `Secure`, stores PDFs in Supabase and hands ingestion to GitHub |
 | `SECRET_KEY`, `PROXY_SECRET` | The two random strings |
 | `ADMIN_EMAIL` | Your Google address |
 | `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` | From step 2 |

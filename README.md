@@ -407,7 +407,7 @@ SUPABASE_BUCKET=argus-pdfs
 | Changed | Runs |
 |---|---|
 | Python under `backend/`, anything under `tests/`, `pytest.ini`, requirements | Fast tests (`pytest -q`) |
-| Storage, routes, ingestion, retrieval, agents, config, the integration tests, `docker-compose.test.yml` | Integration tests against Docker Postgres |
+| Storage, routes, ingestion, retrieval, reranking, citations, model settings, agents, config, the integration tests, `docker-compose.test.yml` | Integration tests against Docker Postgres |
 | `frontend/` | `npm ci`, `npm test` and `npm run build` (type-check and bundle) |
 | Only docs | Nothing |
 | The workflow file itself | Everything |
@@ -421,9 +421,10 @@ The first job lists the changed files with `dorny/paths-filter` and writes a tab
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | GET | `/health` | No | Health check |
-| GET | `/auth/google` | No | Start OAuth |
+| GET | `/auth/google` | No | Start OAuth. `?next=` is the page to return to |
+| GET | `/auth/google/callback` | No | Google returns here: sets the session cookie |
 | GET | `/logout` | No | Clear session |
-| GET | `/me` | Yes | Email, `is_admin`, chat quota |
+| GET | `/me` | Yes | Email, `is_admin`, chat quota, the models this person may pick |
 | GET | `/documents` | No | List textbooks (storage paths only for the admin) |
 | POST | `/documents/uploads` | Admin | Start an upload: returns a one-time address for the browser to send the PDF to |
 | POST | `/documents/uploads/{id}/complete` | Admin | The PDF has arrived: queue its chosen pages |
@@ -441,6 +442,7 @@ The first job lists the changed files with `dorny/paths-filter` and writes a tab
 | DELETE | `/documents/{id}` | Admin | Delete one book |
 | POST | `/documents/bulk-delete` | Admin | Delete many |
 | POST | `/chat` | Yes | Ask question (RAG; guests rate-limited). Admin threads are saved. Guest threads are not. |
+| POST | `/search` | Yes | The same as `/chat` |
 | GET | `/sessions` | Admin | List saved study threads |
 | GET | `/sessions/{id}` | Admin | One saved thread |
 | GET | `/graph/data` | No | The most-mentioned concepts, the edges between them, and totals. `{enabled: false}` without a database. |
@@ -449,13 +451,16 @@ The first job lists the changed files with `dorny/paths-filter` and writes a tab
 | GET | `/flashcards/offers` | Yes | Textbooks open for flashcard signup |
 | POST | `/flashcards/subscribe` | Yes | Subscribe to a textbook's flashcards |
 | POST | `/flashcards/unsubscribe` | Yes | Unsubscribe |
+| POST | `/flashcards/email` | Yes | Email a flashcard deck to yourself |
 | POST | `/flashcards/broadcast` | Admin | Email flashcard deck to all subscribers |
+| PATCH | `/documents/{id}/shared` | Admin | Let guests open the PDF, or stop them |
 | PATCH | `/documents/{id}/flashcards-open` | Admin | Open/close guest flashcard signup |
 | GET | `/admin/config` | Admin | Supabase dashboard URLs |
-| GET | `/admin/stats` | Admin | Document + vector counts |
+| GET | `/admin/models` | Admin | Which model each agent uses, and which providers have a key |
+| GET | `/admin/stats` | Admin | Document + vector counts, and what still needs embedding |
 | GET | `/admin/documents/{id}/chunks` | Admin | Sample chunks |
 
-React pages: public `/` (Home, with the sign-in card for visitors and a question box when signed in) and `/graph`; signed in `/tutor` (`?tab=learn|quiz|flashcards|books`); admin only `/admin`. `/study`, `/quiz`, `/flashcards` and `/library` redirect to the matching Tutor tab, and `/login` to Home.
+React pages: public `/` (Home, with the sign-in card for visitors and a question box when signed in) and `/graph`; signed in `/tutor` (`?tab=learn|quiz|flashcards|books`) and `/pdf/{id}?page=N` (one book's PDF, linked from flashcard emails); admin only `/admin`. `/study`, `/quiz`, `/flashcards` and `/library` redirect to the matching Tutor tab, and `/login` to Home.
 
 ---
 

@@ -168,13 +168,13 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 
 ### 14. Three pages
 
-**Decision.** Home, Graph and Tutor, plus an Admin page only the admin sees. Quiz, Flashcards and the book list are tabs on Tutor, beside Learn. Sign-in is a card on Home rather than its own page, and book management and the database view live on the Admin page. Old addresses (`/login`, `/study`, `/quiz`, `/flashcards`, `/library`) redirect.
+**Decision.** Home, Graph and Tutor, plus an Admin page only the admin sees. Quiz, Flashcards and the book list are tabs on Tutor, beside Learn. Sign-in is a card on Home rather than its own page, and book management and the database view live on the Admin page. Old addresses (`/login`, `/study`, `/quiz`, `/flashcards`, `/library`) redirect. `/pdf/<book id>?page=N`, which flashcard emails link to, shows one page of a book and is not in the nav.
 
 **Why.** Each page matches one reason to visit: what is this, what does it know, teach me. Seven nav items had become hard to scan. A login page was an extra stop with nothing on it, so a visitor now signs in where they land. The admin tools had made Home long and admin-shaped for the one person who uses them, so they moved to a page of their own. The book list is something you use while studying, so it sits with the tutor, and Home stays a short landing page.
 
 ### 15. Hand-written SVG graph, no chart library
 
-**Decision.** A deterministic force layout (about 250 lines in `GraphCanvas.tsx`) instead of D3, Cytoscape or a React graph package.
+**Decision.** A deterministic force layout (`GraphCanvas.tsx`, about 340 lines with the drawing) instead of D3, Cytoscape or a React graph package.
 
 **Why.** At 150 nodes a simple layout runs in milliseconds, the same graph always looks the same, and it adds no dependency. Styling stays in the one stylesheet.
 

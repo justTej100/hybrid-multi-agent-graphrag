@@ -8,6 +8,8 @@ These are the screens `App.tsx` mounts: Home, Graph and Tutor for everyone, and 
 
 `TutorPage.tsx` is `/tutor` and needs a sign-in. Its tabs are Learn, Quiz, Flashcards and Books, kept in `?tab=`. The first three live in `components/tutor`; Books is `components/admin/BookManager`: study a book, preview a PDF the person may open, sign up for flashcards. `/study`, `/quiz`, `/flashcards` and `/library` redirect to the matching tab, and `?q=` and `?document=` carry over.
 
+`PdfPage.tsx` is `/pdf/<book id>?page=N` and needs a sign-in. It shows one book's PDF at that page. Flashcard emails link to it.
+
 `AdminPage.tsx` is `/admin`, for the admin only; anyone else is sent to Home. It shows `BookManager` with its admin controls (upload, delete, PDF sharing, flashcard signup) and the Database section (`components/admin/DatabasePanel`).
 
 There is no login page. `/login` redirects to Home, keeping `?error=`.
