@@ -79,7 +79,9 @@ async def _run_graph_search(query: str, scope: dict | None, embedded: str) -> st
     book_id = None
     if scope and scope.get('type') == 'document':
         document_ids = await get_scope_document_ids(scope)
-        book_id = document_ids[0] if document_ids else None
+        if not document_ids:
+            return ''  # not ready, or gone. Without a book the graph would search them all.
+        book_id = document_ids[0]
 
     try:
         rows = await asyncio.to_thread(

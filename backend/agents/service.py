@@ -10,6 +10,7 @@ from agents.LangGraphPipeline import build_pipeline
 from citations import says_not_covered
 from ingestion.errors import ServiceBlocked, describe
 from llm_fallback import ModelError
+from retrieval import GraphUnavailable
 
 logger = logging.getLogger(__name__)
 
@@ -137,6 +138,8 @@ async def run_study(
         final = await graph.ainvoke(initial)
     except ModelError as exc:
         raise LLMError(str(exc), exc.status_code, exc.detail) from None
+    except GraphUnavailable as exc:  # only when the concept graph was asked for by name
+        raise LLMError(str(exc), 503) from None
     except ServiceBlocked as exc:  # the question could not be embedded
         logger.warning('Book search is paused. %s', exc)
         when = 'It is back after 00:00 UTC.' if exc.daily else 'Try again later.'

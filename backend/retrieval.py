@@ -171,10 +171,10 @@ async def retrieve(
 ) -> Retrieval:
     """Run one retrieval strategy.
 
-    `k` is how many ranked pages to return. `strict=True` raises GraphUnavailable
-    instead of quietly falling back to vector search; the benchmark uses it so a
-    missing graph can never make 'hybrid' secretly equal 'vector'. `candidates` is
-    how many chunks the reranker may look at, 0 for none.
+    `k` is how many ranked pages to return. `strict=True` raises GraphUnavailable,
+    or the graph's own error, instead of quietly falling back to vector search. The
+    benchmark uses it so a missing graph can never make 'hybrid' secretly equal
+    'vector'. `candidates` is how many chunks the reranker may look at, 0 for none.
     """
     if mode not in MODES:
         raise ValueError(f'Unknown retrieval mode {mode!r}; use one of {", ".join(MODES)}.')
@@ -203,17 +203,26 @@ async def retrieve(
             meta['graph'] = 'unavailable'
         else:
             vector, model = await vector_for_graph(query)
-            result = await asyncio.to_thread(
-                adapter.retrieve_pages, query, document_ids, max(k * 2, 20), vector, model
-            )
-            graph_pages = [
-                PageHit(row['document_id'], int(row['page_number']), float(row['score']), ['graph'])
-                for row in result['pages']
-            ]
-            graph_facts = result['facts']
-            meta['graph'] = 'ok' if graph_pages else 'no_entity_match'
-            meta['graph_seeds'] = result['seeds']
-            meta['graph_by_meaning'] = result['by_meaning']
+            try:
+                result = await asyncio.to_thread(
+                    adapter.retrieve_pages, query, document_ids, max(k * 2, 20), vector, model
+                )
+            except Exception as exc:
+                if strict:
+                    raise
+                logger.warning('The knowledge graph failed (%s)', describe(exc))
+                if mode == 'graph':
+                    raise GraphUnavailable('The concept graph did not answer. Try again, or choose another search.') from None
+                meta['graph'] = 'failed'  # hybrid goes on with the vector results
+            else:
+                graph_pages = [
+                    PageHit(row['document_id'], int(row['page_number']), float(row['score']), ['graph'])
+                    for row in result['pages']
+                ]
+                graph_facts = result['facts']
+                meta['graph'] = 'ok' if graph_pages else 'no_entity_match'
+                meta['graph_seeds'] = result['seeds']
+                meta['graph_by_meaning'] = result['by_meaning']
 
     if mode == 'vector':
         pages = vector_pages
