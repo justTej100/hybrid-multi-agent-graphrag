@@ -911,6 +911,7 @@ button {
 
 .flashcard {
   padding: 0.75rem;
+  background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   margin-bottom: 0.5rem;
@@ -1099,9 +1100,9 @@ button {
 
 .flashcard-flip {
   width: 100%;
+  padding: 0;
   text-align: left;
-  background: var(--bg-panel);
-  min-height: 120px;
+  min-height: 95px;
   cursor: pointer;
 }
 

@@ -140,12 +140,12 @@ export default function LearnTab() {
             <Link className="btn btn-ghost" to="/tutor?tab=practice">All exercises</Link>
           ) : (
           <>
-          <select value={scopeType} onChange={(event) => setScopeType(event.target.value as 'library' | 'document')}>
+          <select value={scopeType} onChange={(event) => setScopeType(event.target.value as 'library' | 'document')} aria-label="Where to search">
             <option value="library">Whole library</option>
             <option value="document">One textbook</option>
           </select>
           {scopeType === 'document' && (
-            <select value={documentId} onChange={(event) => setDocumentId(event.target.value)}>
+            <select value={documentId} onChange={(event) => setDocumentId(event.target.value)} aria-label="Textbook">
               <option value="">Select…</option>
               {docs.map((doc) => (
                 <option key={doc.id} value={doc.id}>
@@ -252,6 +252,7 @@ export default function LearnTab() {
             value={prompt}
             onChange={(event) => setPrompt(event.target.value)}
             placeholder={exerciseId ? 'Your attempt, or ask for a hint' : 'Ask a follow-up'}
+            aria-label="Your message"
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey) {
                 event.preventDefault();

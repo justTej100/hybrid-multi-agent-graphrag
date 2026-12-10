@@ -1,7 +1,7 @@
 /**
  * HTTP client for the FastAPI backend.
  * All requests use credentials: 'include' for session cookies.
- * Dev: Vite proxies /auth, /documents, /chat, /admin, /me to localhost:8000.
+ * Dev: Vite proxies the API paths to localhost:8000 (vite.config.ts).
  */
 import type {
   ChatMessage,

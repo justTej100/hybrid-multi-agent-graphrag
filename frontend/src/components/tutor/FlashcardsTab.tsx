@@ -124,27 +124,26 @@ export default function FlashcardsTab() {
           const citations = extractCitations(text);
           const showBack = flipped.has(index);
           return (
-            <button key={index} type="button" className="flashcard flashcard-flip" onClick={() => toggle(index)}>
-              <div className="flashcard-front"><MathText text={showBack ? card.back : card.front} /></div>
-              <div className="flashcard-hint">{showBack ? 'Front' : 'Click to flip'}</div>
+            <div key={index} className="flashcard">
+              <button type="button" className="flashcard-flip" onClick={() => toggle(index)}>
+                <div className="flashcard-front"><MathText text={showBack ? card.back : card.front} /></div>
+                <div className="flashcard-hint">{showBack ? 'Front' : 'Click to flip'}</div>
+              </button>
               {citations.length > 0 && (
                 <div>
                   {citations.map((citation) => (
-                    <span
+                    <button
                       key={`${citation.label ?? ''}:${citation.page}`}
-                      role="link"
+                      type="button"
                       className="cite-chip"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        openPage(citation);
-                      }}
+                      onClick={() => openPage(citation)}
                     >
                       {citation.label ? `${citation.label} · ` : ''}p{citation.page}
-                    </span>
+                    </button>
                   ))}
                 </div>
               )}
-            </button>
+            </div>
           );
         })}
       </div>

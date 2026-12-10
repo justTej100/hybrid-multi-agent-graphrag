@@ -265,6 +265,7 @@ export default function BookManager({ manage = false }: Props) {
         <div className="toolbar">
           <input
             placeholder="Search by title or description"
+            aria-label="Search books"
             value={searchFilter}
             onChange={(e) => setSearchFilter(e.target.value)}
             style={{ padding: '0.4rem 0.6rem', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6 }}
@@ -293,7 +294,12 @@ export default function BookManager({ manage = false }: Props) {
           <div key={doc.id} className="doc-row">
             <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start' }}>
               {managing && (
-                <input type="checkbox" checked={selected.has(doc.id)} onChange={() => toggle(doc.id)} />
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${doc.title}`}
+                  checked={selected.has(doc.id)}
+                  onChange={() => toggle(doc.id)}
+                />
               )}
               <div>
                 <div className="doc-row-title">{doc.title}</div>
