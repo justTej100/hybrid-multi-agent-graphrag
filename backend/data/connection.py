@@ -10,6 +10,7 @@ run with no database.
 import asyncio
 import logging
 import threading
+import time
 from pathlib import Path
 
 import psycopg
@@ -34,7 +35,14 @@ _sync_pool: ConnectionPool | None = None
 _sync_url: str | None = None
 _sync_lock = threading.Lock()
 _pool = None
-_pool_failed = False
+_pool_lock = asyncio.Lock()
+# After a failed attempt, calls fail at once until this time instead of queueing for the database.
+_pool_retry_at = 0.0
+POOL_RETRY_SECONDS = 5
+
+
+class DatabaseUnavailable(RuntimeError):
+    """DATABASE_URL is set, but the database cannot be reached. The API answers 503."""
 
 
 def using_postgres() -> bool:
@@ -116,30 +124,39 @@ async def init_schema() -> None:
 
 
 async def get_pool():
-    """asyncpg pool for chat_usage and flashcard subscriptions, or None in memory mode."""
-    global _pool, _pool_failed
+    """asyncpg pool for chat_usage and flashcard subscriptions, or None when no database is configured.
+
+    Raises DatabaseUnavailable when there is one that does not answer. Never memory instead: guest
+    limits would start again from zero and signups would be lost. A later call tries again.
+    """
+    global _pool, _pool_retry_at
     url = database_url()
-    if not url or _pool_failed:
+    if not url:
         return None
     if _pool is not None:
         return _pool
-    try:
-        import asyncpg
+    async with _pool_lock:
+        if _pool is not None:
+            return _pool
+        if time.monotonic() < _pool_retry_at:
+            raise DatabaseUnavailable('The database did not answer a moment ago.')
+        try:
+            import asyncpg
 
-        dsn = url.replace('postgres://', 'postgresql://', 1)
-        _pool = await asyncpg.create_pool(dsn, min_size=1, max_size=ASYNC_CONNECTIONS)
+            dsn = url.replace('postgres://', 'postgresql://', 1)
+            _pool = await asyncpg.create_pool(dsn, min_size=1, max_size=ASYNC_CONNECTIONS, timeout=10)
+        except Exception as exc:
+            # The error's text can hold the address of the database, so only its kind is logged.
+            logger.warning('Could not open the asyncpg pool (%s)', type(exc).__name__)
+            _pool_retry_at = time.monotonic() + POOL_RETRY_SECONDS
+            raise DatabaseUnavailable('The database did not answer.') from None
         return _pool
-    except Exception:
-        logger.warning('asyncpg pool unavailable; falling back where possible', exc_info=True)
-        _pool_failed = True
-        _pool = None
-        return None
 
 
 def forget_pool_failure() -> None:
-    """Let get_pool() try again (tests)."""
-    global _pool_failed
-    _pool_failed = False
+    """Let get_pool() try again at once (tests)."""
+    global _pool_retry_at
+    _pool_retry_at = 0.0
 
 
 async def shutdown() -> None:

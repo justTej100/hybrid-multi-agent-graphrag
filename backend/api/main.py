@@ -6,16 +6,16 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 import config  # loads the repo-root .env
 import llm_providers
 from api.routers import admin, auth, chat, documents, exercises, flashcards, graph
-from data.connection import init_schema, shutdown
+from data.connection import DatabaseUnavailable, init_schema, shutdown
 from ingestion.runner import resume_unfinished, stop_local_worker
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / 'frontend' / 'dist'
@@ -51,6 +51,11 @@ app.include_router(exercises.router)
 app.include_router(flashcards.router)
 app.include_router(admin.router)
 app.include_router(graph.router)
+
+
+@app.exception_handler(DatabaseUnavailable)
+async def database_unavailable(_request: Request, _exc: DatabaseUnavailable) -> JSONResponse:
+    return JSONResponse(status_code=503, content={'detail': 'The database did not answer. Try again in a minute.'})
 
 
 def _spa_index() -> FileResponse:
