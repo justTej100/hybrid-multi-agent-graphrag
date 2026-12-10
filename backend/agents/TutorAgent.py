@@ -198,7 +198,12 @@ def steps_block(steps: list[str] | None) -> str:
 
 
 def later_steps(steps: list[str] | None, plan: dict) -> list[str]:
-    """The steps after the one being worked on. Their answers are still the student's to find."""
+    """The steps after the one being worked on. Their answers are still the student's to find.
+
+    The plan carries the steps its number was chosen from. A retry keeps the plan but may split the
+    question differently, and then the number would point to the wrong step of `steps`.
+    """
+    steps = plan.get('steps', steps)
     return readable(steps or [])[max(int(plan.get('step') or 1), 1) :]
 
 
@@ -213,18 +218,20 @@ def make_tutor_writer(llm) -> Callable[[dict, str], Awaitable[tuple[str, dict]]]
         exercise = state.get('exercise')
         # A retry keeps the plan so the writer is judged against the same target.
         if existing and state.get('eval_feedback'):
-            plan = TutorPlan(**existing)
+            plan, steps = TutorPlan(**existing), existing.get('steps')
         else:
+            steps = state.get('steps')
             plan = await plan_chain.ainvoke(
                 {
                     'context': context,
                     'conversation': conversation,
-                    'steps': exercise_block(exercise) if exercise else steps_block(state.get('steps')),
+                    'steps': exercise_block(exercise) if exercise else steps_block(steps),
                 }
             )
             if exercise:
                 plan = _exercise_plan(plan)
-        later = [] if exercise else later_steps(state.get('steps'), plan.model_dump())
+        planned = {**plan.model_dump(), 'steps': steps}
+        later = [] if exercise else later_steps(steps, planned)
         private = f'Do not give away the answers to these later questions: {" / ".join(later)}\n\n' if later else ''
         if exercise:
             private = (
@@ -246,7 +253,7 @@ def make_tutor_writer(llm) -> Callable[[dict, str], Awaitable[tuple[str, dict]]]
         content = reply.content if hasattr(reply, 'content') else str(reply)
         if isinstance(content, list):
             content = ' '.join(str(part.get('text', part)) if isinstance(part, dict) else str(part) for part in content)
-        return str(content).strip(), plan.model_dump()
+        return str(content).strip(), planned
 
     return write
 
