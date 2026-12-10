@@ -114,6 +114,24 @@ def spread(
     return dict(scores)
 
 
+def strongest_neighbours(
+    rows: list[dict], weights: dict[str, float], seen: set[str], book_ids: list[str] | None, limit: int
+) -> list[str]:
+    """Which new neighbours to continue from when a concept touches more than `limit` others.
+
+    `rows` are statements of relationships, one per page that makes them. A neighbour counts for
+    every page of the searched books that links it to a concept in `weights`, times that concept's weight.
+    """
+    allowed = {str(book) for book in book_ids} if book_ids is not None else None
+    support: dict[str, float] = {}
+    for row in rows:
+        in_scope = allowed is None or row.get('book_id') is None or str(row['book_id']) in allowed
+        for here, other in ((row['source'], row['target']), (row['target'], row['source'])):
+            if here in weights and other not in seen:
+                support[other] = support.get(other, 0.0) + (weights[here] if in_scope else 0.0)
+    return sorted(support, key=lambda key: (-support[key], key))[:limit]
+
+
 def rank_pages(
     entity_scores: dict[str, float],
     mentions: list[tuple[str, str, int]],

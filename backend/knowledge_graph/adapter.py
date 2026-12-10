@@ -11,6 +11,7 @@ from .ranking import (
     rank_pages,
     seed_weights,
     spread,
+    strongest_neighbours,
 )
 from .relationships import RELATIONSHIPS
 from .resolver import EntityResolver
@@ -134,6 +135,7 @@ class KnowledgeGraphAdapter:
         edges_seen: list[dict] = []
         frontier = sorted(seeds)
         visited = set(seeds)
+        weights = dict(seeds)
         for _ in range(self.hops):
             rows = self.store.neighbours(frontier)
             edges_seen.extend(rows)
@@ -142,8 +144,10 @@ class KnowledgeGraphAdapter:
                 neighbours.setdefault(row['source'], set()).add(row['target'])
                 neighbours.setdefault(row['target'], set()).add(row['source'])
             hops.append(neighbours)
-            new_keys = sorted({other for key in frontier for other in neighbours.get(key, ()) if other not in visited})
-            frontier = new_keys[:MAX_NEIGHBOURS_PER_HOP]
+            frontier = strongest_neighbours(rows, weights, visited, book_ids, MAX_NEIGHBOURS_PER_HOP)
+            weights = {
+                key: self.decay * max(weights[near] for near in neighbours[key] if near in weights) for key in frontier
+            }
             visited.update(frontier)
             if not frontier:
                 break
