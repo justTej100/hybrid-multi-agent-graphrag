@@ -6,7 +6,7 @@
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { katexWoff2Only } from './katexFonts';
+import { katexWoff2Only } from './katexFonts.ts';
 
 const demoDir = path.resolve(__dirname, 'src/demo');
 

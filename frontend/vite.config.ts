@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import { katexWoff2Only } from './katexFonts';
+import { katexWoff2Only } from './katexFonts.ts';
 
 export default defineConfig({
   plugins: [katexWoff2Only(), react()],

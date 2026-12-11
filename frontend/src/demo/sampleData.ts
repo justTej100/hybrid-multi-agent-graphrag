@@ -320,7 +320,7 @@ export const QUIZ = {
     {
       question: 'A leaf makes \\(P = \\frac{P_{\\max} I}{K + I}\\) sugar. What is \\(P\\) when \\(I = K\\)? [b2 p41]',
       choices: ['\\(0\\)', '\\(\\tfrac{1}{2} P_{\\max}\\)', '\\(P_{\\max}\\)', '\\(2K\\)'],
-      correct_choice: 1,
+      correct_choice: '\\(\\tfrac{1}{2} P_{\\max}\\)',
     },
   ],
   sources: [
