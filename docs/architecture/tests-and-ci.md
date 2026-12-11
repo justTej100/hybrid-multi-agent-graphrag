@@ -1,0 +1,272 @@
+# Tests and CI
+
+Tests are code that checks other code. CI (continuous integration) runs them on GitHub when the code changes. This page explains what each kind of test proves, how they avoid real services, which ones guard rules rather than features, and what both GitHub workflows do.
+
+The [docs README](../README.md#tests) lists every test file in one sentence.
+
+- [The test levels](#the-test-levels)
+- [Running them](#running-them)
+- [How tests stay off real services](#how-tests-stay-off-real-services)
+- [The fakes](#the-fakes)
+- [Fixtures](#fixtures)
+- [Integration tests on real Postgres](#integration-tests-on-real-postgres)
+- [Tests that guard rules](#tests-that-guard-rules)
+- [Frontend tests](#frontend-tests)
+- [Workflow: Tests](#workflow-tests)
+- [Workflow: Ingest books](#workflow-ingest-books)
+- [What is not tested](#what-is-not-tested)
+- [Adding a test](#adding-a-test)
+
+## The test levels
+
+| Level | Where | What runs for real | What it proves |
+|---|---|---|---|
+| Unit | [`tests/unit/`](../../tests/unit/) | One module, or a few together | The rules in that module hold |
+| API | [`tests/api/`](../../tests/api/) | The whole FastAPI app, with data in memory | Routes, permissions and response shapes |
+| Integration | [`tests/integration/`](../../tests/integration/) | The app and a real Postgres in Docker | The SQL, locks, cascades and vector search |
+| Frontend | [`frontend/tests/`](../../frontend/tests/), [`frontend/worker/`](../../frontend/worker/) | The Cloudflare Worker and the page chooser's rules, in Node | API calls are forwarded, and page suggestions are sensible |
+| Type check | `npm run build` | The TypeScript compiler | The frontend's types fit together |
+
+Unit and API tests are the **fast suite**. They need no Docker, keys or internet, so they can run after every edit. The integration tests are slower and cover what memory cannot imitate.
+
+Answer and search *quality* is measured by the benchmark in [`backend/evaluation/`](../../backend/evaluation/), not here. Tests ask "does it work as designed?" The benchmark asks "how good are the results?"
+
+## Running them
+
+| Command | What it does |
+|---|---|
+| `make test` | The fast suite |
+| `make test-integration` | Starts Postgres in Docker, runs the integration tests, then removes the container and its data, also when a test failed |
+| `cd frontend && npm test` | The Worker and page chooser tests |
+| `cd frontend && npm run build` | The type check and the production build |
+
+[`pytest.ini`](../../pytest.ini) sets up the Python tests:
+
+| Setting | Effect |
+|---|---|
+| `pythonpath` | Adds the repo root, `backend` and `tests`, so tests can write `import retrieval` or `from fakes import ...` |
+| `asyncio_mode = auto` | `async` tests run without a marker on each one |
+| `markers` | Declares the `integration` label |
+| `addopts = -m "not integration"` | Leaves integration tests out by default |
+
+To run the integration tests by hand you must cancel that last line: `pytest -m integration -o addopts=`.
+
+## How tests stay off real services
+
+A test that reached a real service could cost money, change real data, or fail because the internet is down. [`tests/conftest.py`](../../tests/conftest.py) prevents that. Pytest loads this file before any test, so its settings are in place before the app is imported.
+
+1. **Your `.env` is ignored.** `ARGUS_SKIP_DOTENV=1` stops [`config.py`](../../backend/config.py) from loading it.
+2. **Addresses and keys are emptied.** This covers the database, DeepSeek, Cloudflare and Gemini. Any other model settings on your computer are removed, so they cannot change a result.
+3. **Outside connections are blocked.** Python's `socket.connect` is replaced with a version that allows only `127.0.0.1`, `::1` and `localhost`. Anything else fails with "A test tried to connect to ...".
+
+The third step is the safety net for the first two: a forgotten fake becomes a clear failure instead of a real request. It covers connections made through Python's own sockets. Libraries that connect from C code, as the psycopg Postgres driver does, are not stopped by it. For those, the emptied address is the protection.
+
+## The fakes
+
+A fake is a simple stand-in that behaves predictably. Most are in [`tests/fakes.py`](../../tests/fakes.py).
+
+| Fake | Replaces | How it behaves |
+|---|---|---|
+| `FakeChatModel` | The AI models | Looks at the prompt or the wanted data shape and returns a fixed reply. It can be told to misbehave first: `bad_answers`, `fail_grounding`, `leaky_tutor_replies`, `bad_quiz` |
+| `HashEmbedder` | Cloudflare embeddings | Hashes each word to one of 768 positions and counts them. Texts that share words get similar vectors, which is enough to test search |
+| `FakeGraphExtractor` | The model that finds concepts | Always returns *variance* and *data* with one link |
+| `make_pdf` | A real textbook | Builds a small PDF, one page per text |
+| `word` | Page content | Makes a different made-up word for each number. Pages that differ only by digits would look like repeated footers and be removed |
+
+The misbehaving modes test the retry loop. With `leaky_tutor_replies=1`, the first tutor reply gives the answer away, and the test checks that it is rewritten.
+
+**How a fake gets in.** The app has small functions for this: `set_llm`, `set_embedder`, `set_reranker`, `set_kg_extractor` and `set_kg_adapter`. Passing `None` restores the real one.
+
+**Fake servers.** Code that builds web requests is tested one level lower, so the request itself is checked:
+
+- `test_embeddings.py` and `test_reranking.py` give the Cloudflare client a fake transport, the part that would send the request.
+- `test_providers.py` starts a small web server on `127.0.0.1` that plays the AI providers and can answer with errors.
+- `test_uploads.py` uses `FakeBucket` in place of Supabase Storage.
+
+## Fixtures
+
+A fixture is setup that a test asks for by naming it as a parameter. These are in `tests/conftest.py`:
+
+| Fixture | What you get |
+|---|---|
+| `client` | The app with empty in-memory data, a temporary PDF folder and the fake chat model. Nobody is signed in |
+| `authenticated_client` | The same, signed in as the admin |
+| `guest_client` | The same, signed in as a guest |
+| `admin_and_guest` | Two separate browsers on one app |
+| `demo_library` | The benchmark's small offline books with an in-memory graph |
+
+`authenticated_client` and `guest_client` share one cookie jar, so asking for both leaves you signed in as only one. Use `admin_and_guest` when a test needs both.
+
+The tests sign in by creating a real signed cookie with `issue_session_token`, so the normal cookie check still runs. Only Google is skipped.
+
+`ARGUS_INGEST_INLINE=1` makes an upload finish processing before the response returns. Tests then need no waiting or polling.
+
+## Integration tests on real Postgres
+
+[`docker-compose.test.yml`](../../docker-compose.test.yml) starts one container: Postgres 16 with pgvector, on port 55432 so it does not clash with a Postgres already on your computer. No volume is declared, and `down -v` removes everything afterwards.
+
+The `integration_client` fixture in [`tests/integration/conftest.py`](../../tests/integration/conftest.py):
+
+1. Skips the test if Postgres cannot be reached.
+2. Points `DATABASE_URL` at the container.
+3. Installs the chat, embedding and graph fakes. The database is real, the AI is not.
+4. Starts the app, which applies `schema.sql` just as in production.
+5. Empties the tables and signs in as the admin.
+
+| File | What it covers |
+|---|---|
+| [`test_end_to_end.py`](../../tests/integration/test_end_to_end.py) | Upload to answer to deletion, signups and guest counts in the database, graph and hybrid search, the public graph, and row-level security |
+| [`test_queue.py`](../../tests/integration/test_queue.py) | Claims, leases, tries, changing pages, re-embedding, concept vectors and the shared daily allowance |
+
+These checks only mean something on a real database:
+
+- Four threads claim pages at once, and no page is claimed twice.
+- A worker whose lease ran out has its late result refused.
+- Thirty requests compete for room for ten, and exactly ten get through.
+- One thread saves graph pages while another deletes a book that shares the concepts. Nothing deadlocks. A deadlock is two transactions each waiting for the other.
+- A worker is stopped halfway by a fake rate limit. A second one finishes, and no page is embedded or read twice.
+- The schema is applied again and again without harm.
+
+[Database](database.md#the-page-queue) explains the queue these tests exercise.
+
+## Tests that guard rules
+
+Some tests check the shape of the project instead of one feature. They turn "please remember" into "the build fails".
+
+### Architecture
+
+| Rule | Test | How it checks |
+|---|---|---|
+| Only `backend/data/` talks to the database | `test_layout.py` | Parses every other backend file and looks for database drivers, connection helpers, SQL text and calls such as `.execute()`. A second test makes sure the checker notices what it should |
+| `schema.sql` can be split into statements | `test_layout.py` | Every piece must begin like an SQL statement |
+| `database/` holds only SQL and its README | `test_layout.py` | Lists the folder |
+| The Cloudflare Worker forwards every API route and no page | `test_worker_routes.py` | Reads the routes from the real app and compares them with `worker/index.js` and `wrangler.jsonc` |
+| The hourly queue check needs only psycopg | `test_ingest_workflow.py` | Imports it in a new process and looks for heavier packages |
+| Vectors fit their column | `test_embeddings.py` | Compares the model's size with `schema.sql` |
+
+### Security
+
+| Rule | Test |
+|---|---|
+| A missing or well-known `SECRET_KEY` is replaced, and a cookie forged with the old default is refused | `test_secret_key.py` |
+| Guests never reach a paid model, not even as a backup | `test_providers.py`, `test_llm_policy.py` |
+| Keys stay out of logs, errors and responses | `test_providers.py` |
+| Book text, addresses and secrets stay out of the public ingestion logs | `test_public_logs.py` |
+| The workflow that holds the secrets keeps its safety rules | `test_ingest_workflow.py` |
+| The visitor's address is trusted only with the shared secret | `test_ip_limit.py`, `worker/index.test.mjs` |
+| No other website may call the API unless it is listed, and `*` is ignored | `test_routes.py` |
+| Guests cannot upload, delete, or open an unshared PDF | `test_routes.py`, `test_uploads.py` |
+| The browser cannot choose where a file is stored | `test_uploads.py` |
+| Every table has row-level security on | `test_end_to_end.py` |
+
+## Frontend tests
+
+`npm test` uses Node's built-in test runner, so no test package is installed.
+
+- [`worker/index.test.mjs`](../../frontend/worker/index.test.mjs) runs the real Worker code against a small local server. It checks that pages come from the static files, that API calls keep their method, body, query and cookies, that redirects go back to the browser, and that a browser cannot fake its address.
+- [`tests/pagePicker.test.mjs`](../../frontend/tests/pagePicker.test.mjs) builds made-up books and checks which pages are suggested for skipping, plus reading and writing ranges like `1-12, 498-512`. It also checks that a thousand pages take well under a second.
+
+The second file imports TypeScript directly, which needs a recent Node. The main [README](../../README.md) asks for 22.18 or newer.
+
+## Workflow: Tests
+
+[`.github/workflows/tests.yml`](../../.github/workflows/tests.yml) runs on a push to `main`, on every pull request, and by hand. It looks at which files changed and runs only what they can affect ([why](../design-decisions.md#17-ci-runs-only-what-a-change-can-break)).
+
+```mermaid
+flowchart LR
+    C["What changed"] --> F["Fast tests"]
+    C --> I["Integration tests"]
+    C --> W["Frontend build"]
+    F --> R["Tests passed"]
+    I --> R
+    W --> R
+    C --> R
+```
+
+The three jobs in the middle run at the same time, each on its own new machine.
+
+**1. What changed.** `dorny/paths-filter` compares the changed files with three lists and writes a summary table.
+
+| List | Main paths |
+|---|---|
+| `python` | Backend Python files, `requirements.txt`, `database/`, `tests/`, `pytest.ini`, `ingest.yml`, and the Worker with its settings, because a Python test reads them |
+| `integration` | `database/`, the backend folders the Postgres tests use, some single backend files, and the integration tests with their setup |
+| `frontend` | Everything in `frontend/` |
+
+A change to `tests.yml`, or a run started by hand, runs all three. A change to the docs alone runs none.
+
+**2. Fast tests.** Python 3.12, install `backend/requirements.txt`, `pytest -q`.
+
+**3. Integration tests.** The same setup, then start Postgres and wait until it is healthy, run the tests, and stop the container even if they failed.
+
+**4. Frontend build.** Node 22, `npm ci` (installs exactly what the lock file says), `npm test`, `npm run build`.
+
+**5. Tests passed.** Always runs. It fails if any job failed or was cancelled, and passes if jobs were skipped because nothing they cover changed. It exists so branch protection, GitHub's rule about what must pass before a merge, can require this one check whichever jobs ran.
+
+Two more settings: a new push cancels the older run on the same branch, and the workflow can only read the repository.
+
+This workflow only tests. It does not deploy anything. [Hosting](../hosting.md) covers that.
+
+## Workflow: Ingest books
+
+[`.github/workflows/ingest.yml`](../../.github/workflows/ingest.yml) is not a test. It is the production job that processes books ([why GitHub](../design-decisions.md#21-books-are-processed-on-github-actions-not-a-laptop)).
+
+| Started by | When |
+|---|---|
+| The API | Right after an upload, a page change, *Retry* or *Resume* |
+| The schedule | Every hour, at 17 minutes past |
+| You, on the Actions tab | With a choice of `ingest`, `reembed`, or `reembed and delete old vectors` |
+
+```mermaid
+flowchart TD
+    S["Start"] --> A{"Are the 5 needed<br/>secrets set?"}
+    A -- "no" --> N["Print a notice and stop"]
+    A -- "yes" --> B["Check out the code<br/>and set up Python"]
+    B --> T{"Which task?"}
+    T -- "ingest" --> Q["Install psycopg only,<br/>run: ingestion pending"]
+    Q -- "no" --> E["Stop"]
+    Q -- "yes" --> I["Install everything"]
+    T -- "reembed" --> I
+    I --> R["Run the task"]
+```
+
+1. **Check the secrets.** The database address, two Cloudflare values and two Supabase values. Without them the run ends as a success with a notice, so a copy of the repo does not fail every hour.
+2. **Check out the code and set up Python 3.12.**
+3. **Look for queued pages.** `python -m ingestion pending` prints `yes` or `no`. It counts waiting pages, books not opened yet, and concepts without a vector. Only psycopg is installed at this point, so an hourly run with nothing to do ends quickly. The two reembed tasks skip this check.
+4. **Install** everything in `requirements.txt`, only if there is work.
+5. **Run** the chosen command with the keys and settings it needs.
+
+**Time.** The command stops starting new work after 300 minutes. The job is cut off at 330, below GitHub's own limit of 360. The gap leaves time to install and to finish pages in progress. Anything left stays in the queue for the next run.
+
+**One at a time.** All runs share one group, so a second run waits. It never stops the first.
+
+**Safety.** The repository is public and this job holds the app's secrets, so `test_ingest_workflow.py` checks these rules:
+
+| Rule | Why |
+|---|---|
+| Only the schedule or a manual or API start can run it, never a pull request | A stranger's pull request must not run code next to the secrets |
+| It can only read the repository | A stolen token could not change code |
+| Actions are pinned to an exact commit | A version tag can be moved to different code later |
+| No `${{ }}` inside shell scripts | Pasted text could run as a command. Values arrive as environment variables instead |
+| It cannot outlast GitHub's limit | GitHub would cut it off without a clean stop |
+
+Two more habits are in the file but not in that test: the checkout does not keep its login (`persist-credentials: false`), and each step receives only the secrets it uses.
+
+The logs are public too, so [`logs.py`](../../backend/ingestion/logs.py) prints only messages from the ingestion code and the model fallback, without error details. [Ingestion](ingestion.md) explains what the job does with a book.
+
+## What is not tested
+
+- **The React screens.** They are type-checked, but no test clicks through them. The compiler checks the shapes the frontend *declares*, not what the API really sends, so a mismatch between the two goes unnoticed. The [UI demo](../ui/README.md) runs on its own sample data, so it can hide one too.
+- **Real services.** Google sign-in, Gemini, DeepSeek, Cloudflare, Supabase Storage and Gmail are always replaced. A change on their side will not fail a test.
+- **Deployment.** No test runs against the live site.
+
+## Adding a test
+
+| You changed | Add a test in |
+|---|---|
+| A rule inside one module | `tests/unit/` |
+| A route, permission or response | `tests/api/` |
+| SQL, a lock, a cascade or the queue | `tests/integration/`, marked with `pytestmark = pytest.mark.integration` |
+| The Worker or the page chooser | `worker/index.test.mjs` or `tests/pagePicker.test.mjs` |
+
+If the change adds a new backend file that the Postgres tests depend on, check that the `integration` list in `tests.yml` covers it. Otherwise a change to that file will not run them.

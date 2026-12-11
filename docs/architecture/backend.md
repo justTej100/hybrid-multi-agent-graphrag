@@ -1,0 +1,330 @@
+# Backend architecture
+
+The backend is a [FastAPI](https://fastapi.tiangolo.com/) app: Python functions that answer web requests. It decides who may do what, runs the tutor, and starts book processing.
+
+Related pages: [ingestion](ingestion.md), [search and agents](search-and-agents.md), [database](database.md), [frontend](frontend.md), [tests and CI](tests-and-ci.md). The [docs overview](../README.md) has the file list.
+
+- [Layers](#layers)
+- [How a request travels](#how-a-request-travels)
+- [Every route](#every-route)
+- [Sign-in and cookies](#sign-in-and-cookies)
+- [Limits](#limits)
+- [Choosing a model](#choosing-a-model)
+- [PDF storage](#pdf-storage)
+- [Email](#email)
+- [Settings](#settings)
+- [Startup and shutdown](#startup-and-shutdown)
+
+## Layers
+
+```mermaid
+flowchart TD
+    R["Routes<br/>backend/api"] --> L["Logic<br/>agents, retrieval, knowledge_graph, ingestion"]
+    R --> S["Services<br/>storage, mail"]
+    R --> D["Data<br/>backend/data"]
+    L --> D
+    L --> S
+    D --> P[("Postgres")]
+    D -. "no DATABASE_URL" .-> M["Python memory<br/>data/memory.py"]
+```
+
+| Layer | What it may do | What it must not do |
+|---|---|---|
+| Routes | Read the cookie, check the input, choose the HTTP status | Contain SQL or prompts |
+| Logic | Answer questions, process books | Know about cookies or HTTP requests |
+| Data | Run SQL, open transactions | Call an AI model |
+
+Simple routes, such as sharing a book, go straight to the data layer.
+
+**Two kinds of storage.** The data functions ask `using_postgres()` in [`connection.py`](../../backend/data/connection.py). With `DATABASE_URL` set they use Postgres. Without it they use lists and dictionaries in [`memory.py`](../../backend/data/memory.py), which vanish on restart. The fast tests use this. In that mode there are no embeddings, so search compares words, and there is no graph unless a test or the demo installs one.
+
+**Blocking work.** One Python process serves many requests by switching between them whenever one waits (`async`). Most slow calls that cannot wait politely, such as SQL and PDF reading, go to a thread with `asyncio.to_thread`. Otherwise everybody would wait for them.
+
+## How a request travels
+
+This is one question from a guest, a signed-in person who is not the admin.
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant W as Cloudflare Worker
+    participant C as routers/chat.py
+    participant L as rate_limit.py
+    participant S as agents/service.py
+    participant D as backend/data
+    B->>W: POST /chat, with the cookie
+    W->>C: same request
+    C->>C: require_session, then choose_provider
+    C->>L: check_and_record_chat
+    L->>D: load_usage, save_usage
+    C->>S: run_study
+    S->>D: search chunks and concepts
+    S-->>C: StudyResult
+    C-->>B: StudyResponse as JSON
+```
+
+1. In production the [Cloudflare Worker](../../frontend/worker/index.js) forwards API paths to the backend. In development the browser talks to FastAPI, or to Vite, which forwards.
+2. FastAPI checks the body against a model in [`schemas.py`](../../backend/api/schemas.py). A wrong type or an unknown `mode` gives a 422, and the route never runs.
+3. The route's *dependency* runs. That is a function FastAPI calls first, here `require_session`. It gives a 401 without a valid cookie.
+4. `choose_provider` refuses a model this person may not pick, with a 403.
+5. `check_and_record_chat` checks the guest limits. It counts the question **before** the answer is made, so a question that fails still uses one up.
+6. [`run_study`](../../backend/agents/service.py) runs the agents. They read through `backend/data`.
+7. For the admin, the question and answer are saved as a session. Guests' questions are not saved.
+8. If the request is for flashcards and asks for an email, the deck is sent. Then the JSON goes back.
+
+Failures become an HTTP status with a message that is safe to show:
+
+| Status | Meaning on `/chat` |
+|---|---|
+| 400 | There is no message from the user |
+| 401, 403 | Not signed in, or a model this account may not use |
+| 404 | The admin's `session_id` does not exist |
+| 422 | The body does not match the schema |
+| 429 | A guest limit, or the answer model is out of quota |
+| 502 | The model's key or the request was refused, or something unexpected broke |
+| 503 | The model is down, none is set up, or book search is paused |
+
+The admin also gets a detail that names the agent and model. Text from the AI provider is never passed on, because it can quote a key or the book.
+
+## Every route
+
+"Anyone" means no sign-in. "Signed in" means any Google account. "Admin" means an address in `ADMIN_EMAIL`.
+
+### Sign-in: [`auth.py`](../../backend/api/routers/auth.py)
+
+| Route | Who | What it does |
+|---|---|---|
+| `GET /auth/google` | Anyone | Sends the browser to Google |
+| `GET /auth/google/callback` | Anyone | Google returns here. Sets the cookie, or goes to `/?error=oauth_failed` |
+| `GET /logout` | Anyone | Removes the cookie and goes to `/` |
+| `GET /me` | Signed in | Email, whether this is the admin, remaining questions and allowed models |
+
+### Study: [`chat.py`](../../backend/api/routers/chat.py)
+
+| Route | Who | What it does |
+|---|---|---|
+| `POST /chat` | Signed in | Answer, tutor reply, summary, quiz or flashcards |
+| `POST /search` | Signed in | Another name for `/chat`, with the same limits |
+| `GET /sessions` | Admin | The admin's own saved sessions |
+| `GET /sessions/{session_id}` | Admin | One of them, with its messages |
+
+### Books: [`documents.py`](../../backend/api/routers/documents.py)
+
+| Route | Who | What it does |
+|---|---|---|
+| `GET /documents` | Anyone | Lists books. The storage path, pause note, tries and progress are for the admin only |
+| `POST /documents/uploads` | Admin | Upload step 1: says where to send the PDF |
+| `POST /documents/uploads/{upload_id}/complete` | Admin | Upload step 2: checks the file arrived and queues its pages |
+| `POST /documents` | Admin | Upload through the API, for local storage |
+| `GET /documents/{document_id}/pages` | Admin | Page count and skipped pages |
+| `PUT /documents/{document_id}/pages` | Admin | Changes the skipped pages |
+| `POST /documents/{document_id}/ingestion/{action}` | Admin | `resume` carries on, `retry` also gives failed pages new tries |
+| `GET /documents/{document_id}/status` | Signed in | Status, page count, scan warning and error |
+| `GET /documents/{document_id}/file` | Signed in | The PDF. Guests get a 403 unless the book is shared |
+| `PATCH /documents/{document_id}/shared` | Admin | Lets guests open the PDF, or stops it |
+| `PATCH /documents/{document_id}/flashcards-open` | Admin | Opens or closes flashcard signup |
+| `DELETE /documents/{document_id}` | Admin | Deletes the PDF, the book and everything made from it |
+| `POST /documents/bulk-delete` | Admin | The same for several books |
+
+The [ingestion page](ingestion.md#from-choosing-pages-to-the-queue) explains the upload steps.
+
+### Flashcards: [`flashcards.py`](../../backend/api/routers/flashcards.py)
+
+| Route | Who | What it does |
+|---|---|---|
+| `POST /flashcards/email` | Signed in | Emails a deck to the person's own address |
+| `GET /flashcards/offers` | Signed in | Ready books that are open for signup |
+| `POST /flashcards/subscribe` | Signed in | Signs up for a book |
+| `POST /flashcards/unsubscribe` | Signed in | Ends the signup |
+| `POST /flashcards/broadcast` | Admin | Emails a deck to everyone signed up for a book |
+
+### Graph: [`graph.py`](../../backend/api/routers/graph.py)
+
+| Route | Who | What it does |
+|---|---|---|
+| `GET /graph/data` | Anyone | Up to 150 most-mentioned concepts, up to 600 links between them, and totals |
+| `GET /graph/concepts/{key}` | Anyone, [limited per visitor](#per-visitor-limit) | One concept, its links and short excerpts |
+| `GET /graph` | Anyone | The site for a browser, or the graph as JSON for older clients |
+
+A concept shows at most 6 excerpts of about 320 characters, taken from each book in turn. The books may not be ours to republish. See [decision 9](../design-decisions.md#9-a-public-graph-with-short-excerpts-pdfs-stay-gated).
+
+### Admin: [`admin.py`](../../backend/api/routers/admin.py)
+
+The whole router requires the admin.
+
+| Route | What it does |
+|---|---|
+| `GET /admin/config` | Links to the Supabase dashboard |
+| `GET /admin/models` | Which model each agent uses, and whether keys are set. Never the keys |
+| `GET /admin/stats` | Counts of books, vectors, and what still needs embedding |
+| `GET /admin/documents/{document_id}/chunks` | A sample of stored text: 5 pieces, at most 20 |
+
+### Site and health: [`main.py`](../../backend/api/main.py)
+
+| Route | Who | What it does |
+|---|---|---|
+| `GET /health` | Anyone | `ok` and the time. It does not check the database |
+| `GET /`, `/tutor`, `/admin` | Anyone | The built site. The page then asks `/me` who is there |
+| `GET /login`, `/study`, `/quiz`, `/flashcards`, `/library` | Anyone | Old addresses. They return the site, which redirects |
+| `/assets/...` | Anyone | The site's scripts and styles, if it has been built |
+
+Serving the `/admin` page to anyone is safe, because its data comes from routes that check. FastAPI also adds its own `/docs`, `/redoc` and `/openapi.json`. They are not turned off, but the Worker does not forward them.
+
+## Sign-in and cookies
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant A as API
+    participant G as Google
+    B->>A: GET /auth/google
+    A-->>B: redirect to Google
+    B->>G: sign in
+    G-->>B: redirect to the callback, with a code
+    B->>A: GET /auth/google/callback
+    A->>G: swap the code for the email address
+    A-->>B: set argus_session, redirect to /
+```
+
+This is OAuth: Google confirms who someone is, and we never see their password. The library is Authlib. Any Google account may sign in.
+
+**The cookie.** `argus_session` holds `argus:<email>:<time>` and a signature. The signature is made with `SECRET_KEY`. Anyone can read a cookie they hold, but nobody can change the email without the key. No session table is needed ([decision 11](../design-decisions.md#11-signed-cookie-sessions-instead-of-a-hosted-auth-service)).
+
+| Property | Value | Why |
+|---|---|---|
+| Lifetime | 30 days | Checked by the browser and again by the server |
+| `HttpOnly` | On | Scripts in the page cannot read it |
+| `Secure` | Only with `ENVIRONMENT=production` | Local development has no HTTPS |
+| `SameSite` | `lax` | Other sites cannot send it along with a POST |
+
+A second cookie, `session`, comes from Starlette's `SessionMiddleware`. Authlib uses it to remember a sign-in while the browser is away at Google.
+
+**What this design cannot do.** Signing out removes the cookie from that browser. A copied cookie would work until it expires. To end every session at once, change `SECRET_KEY`.
+
+**Who is admin.** `is_admin_email` compares the cookie's email with `ADMIN_EMAIL` (separated by commas) on every request. The cookie does not store the role, so a change applies as soon as the server restarts with the new value. With `ADMIN_EMAIL` empty, nobody is admin.
+
+**A weak key.** If `SECRET_KEY` is missing or well known, such as `changeme`, `secret_key()` in [`config.py`](../../backend/config.py) makes a random one for this process. Everyone is then signed out at each restart. A fixed default would let anyone forge an admin cookie.
+
+**Other sites.** The site and API share one address, so CORS (permission for other sites to call us) is off. `CORS_ALLOWED_ORIGINS` can name exceptions. A `*` is ignored, because with cookies it would let any site act as the visitor. See [decision 16](../design-decisions.md#16-frontend-and-api-share-one-origin).
+
+## Limits
+
+### Guest limits
+
+These protect the free AI quota. [`rate_limit.py`](../../backend/api/routers/rate_limit.py) counts per lowercased email. The admin skips them.
+
+| Rule | Default | Setting |
+|---|---|---|
+| Wait between questions | 300 seconds | `GUEST_CHAT_COOLDOWN_SECONDS` |
+| Questions per day, from 00:00 UTC | 10 | `GUEST_CHAT_DAILY_LIMIT` |
+
+Every mode counts as one question. A refusal is a 429 with `retry_after_seconds` and `remaining_today`. `GET /me` returns the same numbers, so the site can show them first. The counts are in the `chat_usage` table, so a restart does not reset them.
+
+### Per-visitor limit
+
+Visitors have no email, so [`ip_limit.py`](../../backend/api/ip_limit.py) counts by network address. It applies to **one route only**, `GET /graph/concepts/{key}`: 60 requests a minute (`GRAPH_RATE_LIMIT_PER_MINUTE`, `0` turns it off).
+
+- It is a *sliding window*. It remembers the time of each request in the last 60 seconds, so there is no moment when all counts reset. Refused requests are not counted.
+- Counts are in memory, for at most 10,000 visitors. After that, the one seen longest ago is forgotten.
+- An IPv6 address counts by its `/64` block, because one home gets a whole block.
+
+**Which address?** In production the API only sees Render's proxy. The Worker sends the real address in `X-Argus-Client-IP`, with a secret in `X-Argus-Proxy-Secret`. The API believes the address only if the secret equals `PROXY_SECRET`. Anyone could fake the header otherwise. If the secret is not set on both sides, all visitors share one allowance.
+
+## Choosing a model
+
+Four files share this job:
+
+| File | Question it answers |
+|---|---|
+| [`llm_providers.py`](../../backend/llm_providers.py) | Which providers, models and keys exist? |
+| [`llm_policy.py`](../../backend/llm_policy.py) | Which of them may this person use, and in what order? |
+| [`agents/models.py`](../../backend/agents/models.py) | How do I call the first, and then the next? |
+| [`llm_fallback.py`](../../backend/llm_fallback.py) | Is this failure a reason to try the next one? |
+
+Gemini (`gemini-3.5-flash-lite`) and DeepSeek (`deepseek-flash`) are built in. Other services with an OpenAI-compatible API are added with variables. [Hosting](../hosting.md#models-and-keys) shows how.
+
+### The order
+
+`models_for(role, is_admin, picked)` builds a list for each agent:
+
+1. The provider the person picked, if any.
+2. The agent's own list, such as `RESPONSE_LLM=gemini,groq`, without repeats.
+3. Only if that leaves nothing: the default provider, then Gemini, then DeepSeek. It stops at the first one that is usable.
+
+The admin's default is `ADMIN_LLM_PROVIDER`, or DeepSeek if it has a key, or Gemini. A guest's is Gemini. So with no lists set, there is no backup from one provider to another, only between keys of the same provider.
+
+A model is left out if it cannot do the job. The Query agent needs *tool calls* (the model can ask for a function to be run). Response, Eval, Tutor and the graph need *structured output* (an answer in a fixed JSON shape).
+
+### The free or paid rule
+
+Each **key** is marked free or paid. The first Gemini key counts as free. Every other key counts as paid, unless `<key name>_FREE=yes`. An unknown key is therefore treated as one that costs money.
+
+For a guest, paid keys are removed **before** the first call. So a guest's question cannot reach a paid model, not even as a backup, unless `GUESTS_MAY_USE_PAID_MODELS=yes`. If nothing is left, the guest gets a 503.
+
+### When a model fails
+
+```mermaid
+flowchart TD
+    F["A call fails"] --> T{"402, 408, 429, 5xx,<br/>timeout or network error?"}
+    T -- "no" --> X["Stop and log it.<br/>It is a mistake to fix"]
+    T -- "yes" --> C["Rest this model for 60 seconds"]
+    C --> N{"Another model left?"}
+    N -- "yes" --> G["Try the next one"]
+    N -- "no" --> E["429 or 503 for the person"]
+```
+
+- A refused key (401 or 403) does not move on. That would hide the mistake, and could move the bill to another provider.
+- When another model is waiting, a call gets 45 seconds and one attempt.
+- A resting model moves to the end of the list. It is still used if the others fail.
+- The rests are kept in memory, so a restart forgets them.
+
+[Decision 25](../design-decisions.md#25-a-model-per-agent-with-backups-that-cannot-cost-guests-money) has the reasons.
+
+## PDF storage
+
+[`storage.py`](../../backend/storage.py) hides where PDFs live. `STORAGE_BACKEND` chooses. Without it, production uses `supabase` and everything else uses `local`.
+
+| | `local` | `supabase` |
+|---|---|---|
+| Place | `backend/uploaded_pdfs/` | A private bucket, `argus-pdfs` by default |
+| Upload | Through the API | Straight from the browser |
+| Download | Through the API | Through the API |
+| Largest file | 50 MB | 50 MB |
+
+**Why the browser uploads directly.** A large file would otherwise pass through the small API server. `create_upload_url` makes a *signed address*: a link that allows one upload to one place, for 2 hours. The server picks the place, never the browser. The bucket only accepts PDFs and is created on first use.
+
+**Why downloads go through the API.** That is where the sharing rule is checked.
+
+**A surprise in local mode.** If `SUPABASE_URL` and a service key are also set, `upload_pdf` still tries Supabase first. It uses the disk only if that fails. Leave those values empty to keep files on your computer.
+
+## Email
+
+[`gmail.py`](../../backend/mail/gmail.py) sends flashcards through Gmail's mail server, with `GMAIL_USER` and a Google app password. Each email has an HTML and a plain text version. Text from cards is escaped, so it cannot add HTML. Page tags become links that start with `APP_BASE_URL`. They lead to `/pdf/<book>?page=<n>`, an address the site does not have today, so they do not open the book yet.
+
+| Where it starts | If Gmail is not set up |
+|---|---|
+| `POST /flashcards/email` | 503 |
+| `POST /flashcards/broadcast` | 503. Other failures are counted per person, and the rest still go out |
+| `POST /chat` with `email_flashcards` | Nothing is sent, and the cards still come back |
+
+## Settings
+
+Settings are environment variables. [`config.py`](../../backend/config.py) first loads `.env` from the project folder, without replacing variables that are already set. `ARGUS_SKIP_DOTENV=1` skips the file, which the GitHub job uses. The [README](../../README.md#environment-variables) lists the settings, and `.env.example` is the file to copy.
+
+Most are read each time they are needed, by small functions such as `rerank_enabled()`, so tests can change them. The cookie key, CORS and the Google keys are used when the app is created. Changing `.env` needs a restart either way.
+
+A bad number usually falls back to the default. Bad **model** settings stop the start, because they decide who can spend money.
+
+`ENVIRONMENT=production` changes three defaults: cookies become `Secure`, PDFs go to Supabase, and books are processed on GitHub.
+
+## Startup and shutdown
+
+`lifespan` in [`main.py`](../../backend/api/main.py) runs these in order:
+
+1. `llm_providers.check()` reads every model setting. A mistake stops the start and names the variable, never the key.
+2. `init_schema()` applies [`schema.sql`](../../database/schema.sql). It is safe to repeat. A database lock keeps two processes from doing it at once. Without a database it does nothing.
+3. `resume_unfinished()` continues book processing left by the last run, if books are processed inside the API.
+
+At shutdown, `stop_local_worker()` stops the local worker, which gives its pages back. Then `shutdown()` closes the database connections.
+
+The API holds at most 7 connections: 4 in the main pool and 3 in a second one for guest counts and flashcard signups. The [database page](database.md) says more about both.
