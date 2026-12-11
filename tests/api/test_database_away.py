@@ -19,16 +19,20 @@ BOOK = '2b1c9c1e-0000-4000-8000-000000000001'
 ASK = {'messages': [{'role': 'user', 'content': 'variance'}]}
 
 
-@pytest.fixture
-def no_database(monkeypatch: pytest.MonkeyPatch):
-    """A real pool that finds nobody at the address."""
+@pytest.fixture(scope='module')
+def pool():
+    """A real pool that finds nobody at the address. One for all tests, because closing it takes seconds."""
     pool = ConnectionPool(NOWHERE, min_size=0, max_size=1, timeout=0.2, open=True)
+    yield pool
+    pool.close()
+
+
+@pytest.fixture
+def no_database(monkeypatch: pytest.MonkeyPatch, pool: ConnectionPool) -> None:
     monkeypatch.setenv('DATABASE_URL', NOWHERE)
     monkeypatch.setattr(connection, '_connections', lambda: pool)
     monkeypatch.setattr(connection, '_pool', None)
     monkeypatch.setattr(connection, '_pool_retry_at', float('inf'))
-    yield
-    pool.close()
 
 
 @pytest.mark.parametrize(
@@ -120,7 +124,7 @@ class _AsyncPool:
 
 
 @pytest.mark.parametrize(
-    ('pool', 'expected'),
+    ('broken', 'expected'),
     [
         (_AsyncPool(ConnectionRefusedError(), on_acquire=True), DatabaseUnavailable),
         (_AsyncPool(TimeoutError(), on_acquire=True), DatabaseUnavailable),
@@ -131,9 +135,9 @@ class _AsyncPool:
         (_AsyncPool(asyncpg.UndefinedTableError('x')), asyncpg.UndefinedTableError),
     ],
 )
-async def test_the_second_pool_makes_the_same_difference(monkeypatch: pytest.MonkeyPatch, pool, expected) -> None:
+async def test_the_second_pool_makes_the_same_difference(monkeypatch: pytest.MonkeyPatch, broken, expected) -> None:
     async def get_pool():
-        return pool
+        return broken
 
     monkeypatch.setattr(usage, 'get_pool', get_pool)
     with pytest.raises(expected):
