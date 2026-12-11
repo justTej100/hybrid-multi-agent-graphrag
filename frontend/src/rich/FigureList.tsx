@@ -14,6 +14,12 @@ const altText = (caption: string) =>
     .join('');
 
 type OpenPage = (documentId: string, page: number) => void;
+type Props = {
+  figures?: Figure[] | null;
+  onOpenPage?: OpenPage;
+  /** Whether this person may open a book. Left out, every figure gets the button. */
+  canOpen?: (documentId: string) => boolean;
+};
 
 function FigureCard({ figure, onOpenPage }: { figure: Figure; onOpenPage?: OpenPage }) {
   const [failed, setFailed] = useState(false);
@@ -46,14 +52,14 @@ function FigureCard({ figure, onOpenPage }: { figure: Figure; onOpenPage?: OpenP
 }
 
 /** Figures, tables and equation crops from the books, each with a way to its page. Renders nothing for none. */
-export default function FigureList({ figures, onOpenPage }: { figures?: Figure[] | null; onOpenPage?: OpenPage }) {
+export default function FigureList({ figures, onOpenPage, canOpen = () => true }: Props) {
   const [expanded, setExpanded] = useState(false);
   if (!figures?.length) return null;
   const shown = expanded ? figures : figures.slice(0, SHOWN_AT_FIRST);
   return (
     <div className="figure-list">
       {shown.map((figure) => (
-        <FigureCard key={figure.id} figure={figure} onOpenPage={onOpenPage} />
+        <FigureCard key={figure.id} figure={figure} onOpenPage={canOpen(figure.document_id) ? onOpenPage : undefined} />
       ))}
       {shown.length < figures.length && (
         <button type="button" className="btn btn-ghost" onClick={() => setExpanded(true)}>

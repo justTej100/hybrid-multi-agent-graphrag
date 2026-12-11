@@ -222,8 +222,8 @@ export function conceptDetail(key: string): ConceptDetail | null {
     type: concept.type,
     description: concept.description,
     books: [
-      { id: concept.book, title: bookTitle(concept.book) },
-      ...(concept.mentions > 20 ? [{ id: otherBook, title: bookTitle(otherBook) }] : []),
+      { id: concept.book, title: bookTitle(concept.book), can_open_pdf: true },
+      ...(concept.mentions > 20 ? [{ id: otherBook, title: bookTitle(otherBook), can_open_pdf: true }] : []),
     ],
     mention_count: concept.mentions,
     excerpts: [

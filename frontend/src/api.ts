@@ -307,7 +307,7 @@ export type ConceptDetail = {
   name: string;
   type: string;
   description: string;
-  books: { id: string; title: string | null }[];
+  books: { id: string; title: string | null; can_open_pdf: boolean }[];
   mention_count: number;
   excerpts: ConceptExcerpt[];
   links: ConceptLink[];

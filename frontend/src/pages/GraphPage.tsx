@@ -180,11 +180,8 @@ export default function GraphPage() {
 
               <FigureList
                 figures={concept.figures}
-                onOpenPage={
-                  concept.excerpts.some((item) => item.can_open_pdf)
-                    ? (documentId, page) => setPdf({ documentId, page })
-                    : undefined
-                }
+                canOpen={(documentId) => concept.books.some((book) => book.id === documentId && book.can_open_pdf)}
+                onOpenPage={(documentId, page) => setPdf({ documentId, page })}
               />
 
               {concept.links.length > 0 && (

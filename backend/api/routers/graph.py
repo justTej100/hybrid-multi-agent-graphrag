@@ -122,6 +122,9 @@ async def concept(key: str, request: Request) -> dict:
     admin = is_admin_email(email)
     mentions = [m for m in detail['mentions'] if m['book_id'] in documents]
 
+    # The PDF route needs a sign-in, and guests may open only shared books.
+    may_open = {book_id: bool(admin or (email and doc.get('shared'))) for book_id, doc in documents.items()}
+
     excerpts: list[dict] = []
     for mention in _spread_mentions(mentions, MAX_EXCERPTS):
         chunks = await get_page_chunks(mention['book_id'], mention['page_number'])
@@ -135,8 +138,7 @@ async def concept(key: str, request: Request) -> dict:
                 'book_title': document.get('title'),
                 'page_number': mention['page_number'],
                 'text': excerpt(text, detail['name']),
-                # The PDF route needs a sign-in, and guests may open only shared books.
-                'can_open_pdf': bool(admin or (email and document.get('shared'))),
+                'can_open_pdf': may_open[mention['book_id']],
             }
         )
 
@@ -147,7 +149,7 @@ async def concept(key: str, request: Request) -> dict:
         'name': detail['name'],
         'type': detail['type'],
         'description': detail['description'],
-        'books': [{'id': book_id, 'title': titles.get(book_id)} for book_id in books],
+        'books': [{'id': book_id, 'title': titles.get(book_id), 'can_open_pdf': may_open[book_id]} for book_id in books],
         'mention_count': len(mentions),
         'excerpts': excerpts,
         'links': [link for link in detail['links'] if not link.get('book_id') or link['book_id'] in documents],
