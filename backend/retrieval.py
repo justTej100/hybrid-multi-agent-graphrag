@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import Awaitable, Callable
 
 from data.chunks import get_page_chunks, keyword_search, nearest_chunks
-from data.connection import using_postgres
+from data.connection import DatabaseUnavailable, using_postgres
 from data.documents import get_scope_document_ids
 from ingestion.errors import describe
 from knowledge_graph.service import get_kg_adapter
@@ -107,6 +107,8 @@ async def vector_for_graph(query: str) -> tuple[list[float] | None, str]:
         return None, ''
     try:
         return await question_vector(query)
+    except DatabaseUnavailable:
+        raise
     except Exception as exc:
         logger.info('Concepts are matched by name only (%s)', describe(exc))
         return None, ''
@@ -208,7 +210,7 @@ async def retrieve(
                     adapter.retrieve_pages, query, document_ids, max(k * 2, 20), vector, model
                 )
             except Exception as exc:
-                if strict:
+                if strict or (mode == 'graph' and isinstance(exc, DatabaseUnavailable)):
                     raise
                 logger.warning('The knowledge graph failed (%s)', describe(exc))
                 if mode == 'graph':

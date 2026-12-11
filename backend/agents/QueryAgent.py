@@ -27,6 +27,7 @@ from langchain_core.messages import HumanMessage
 from langchain_core.tools import tool
 
 from agents.steps import MAX_EXTRA_CALLS, CannotSplit, fill, needs_filling, readable
+from data.connection import DatabaseUnavailable
 from reranking import CANDIDATES, rerank
 from retrieval import MODES, Retrieval, merge, retrieve
 
@@ -146,6 +147,8 @@ def make_query_node(llm, retriever: Retriever | None = None) -> Callable[[dict],
             used = [state.get('extra_calls') or 0]
             try:
                 result = await search_steps(steps, scope, mode if mode in MODES else 'hybrid', used)
+            except DatabaseUnavailable:
+                raise
             except Exception as exc:
                 logger.info('Searching step by step failed (%s). Searching once instead', type(exc).__name__)
                 state = {**state, 'steps': [], 'extra_calls': used[0]}

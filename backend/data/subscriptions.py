@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from data import memory
-from data.connection import as_uuid, get_pool
+from data.connection import as_uuid, borrow, get_pool
 from data.documents import get_document, list_documents
 
 
@@ -20,7 +20,7 @@ async def set_flashcards_open(document_id: str, enabled: bool) -> dict | None:
         return dict(doc)
     if as_uuid(document_id) is None:
         return None
-    async with pool.acquire() as conn:
+    async with borrow(pool) as conn:
         row = await conn.fetchrow(
             """
             UPDATE documents
@@ -50,7 +50,7 @@ async def subscribe(email: str, document_id: str) -> None:
     if pool is None:
         memory.subscriptions.add((key, document_id))
         return
-    async with pool.acquire() as conn:
+    async with borrow(pool) as conn:
         await conn.execute(
             """
             INSERT INTO flashcard_subscriptions (email, document_id)
@@ -71,7 +71,7 @@ async def unsubscribe(email: str, document_id: str) -> None:
         return
     if as_uuid(document_id) is None:
         return
-    async with pool.acquire() as conn:
+    async with borrow(pool) as conn:
         await conn.execute(
             """
             DELETE FROM flashcard_subscriptions
@@ -87,7 +87,7 @@ async def list_subscriber_emails(document_id: str) -> list[str]:
     pool = await get_pool()
     if pool is None:
         return sorted(email for email, doc_id in memory.subscriptions if doc_id == document_id)
-    async with pool.acquire() as conn:
+    async with borrow(pool) as conn:
         rows = await conn.fetch(
             """
             SELECT email FROM flashcard_subscriptions

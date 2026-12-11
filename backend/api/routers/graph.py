@@ -48,10 +48,7 @@ def _load_graph() -> dict:
 @router.get('/graph/data')
 async def graph_data() -> dict:
     """The graph as JSON. A path of its own, so a browser never serves the cached page in its place."""
-    try:
-        return await asyncio.to_thread(_load_graph)
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail='Knowledge graph is unavailable.') from exc
+    return await asyncio.to_thread(_load_graph)
 
 
 @router.get('/graph')
@@ -64,10 +61,7 @@ async def graph(request: Request):
                 detail='Frontend not built. Run: cd frontend && npm install && npm run build',
             )
         return FileResponse(index)
-    try:
-        return await asyncio.to_thread(_load_graph)
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail='Knowledge graph is unavailable.') from exc
+    return await asyncio.to_thread(_load_graph)
 
 
 def excerpt(text: str, term: str, limit: int = EXCERPT_CHARS) -> str:

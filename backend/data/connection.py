@@ -11,6 +11,7 @@ import asyncio
 import logging
 import threading
 import time
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from uuid import UUID
 
@@ -42,8 +43,22 @@ _pool_retry_at = 0.0
 POOL_RETRY_SECONDS = 5
 
 
-class DatabaseUnavailable(RuntimeError):
+class DatabaseUnavailable(ConnectionError):
     """DATABASE_URL is set, but the database cannot be reached. The API answers 503."""
+
+
+# What Postgres says when it is shutting down, starting up or full. Class 08 is a lost connection.
+_AWAY = {'57P01', '57P02', '57P03', '57P05', '53300'}
+
+
+def _is_away(sqlstate: str | None) -> bool:
+    return bool(sqlstate) and (sqlstate in _AWAY or sqlstate.startswith('08'))
+
+
+def _unavailable(exc: Exception) -> DatabaseUnavailable:
+    # The error's text can hold the address of the database, so only its kind is logged.
+    logger.warning('The database did not answer (%s)', type(exc).__name__)
+    return DatabaseUnavailable('The database did not answer.')
 
 
 def using_postgres() -> bool:
@@ -83,9 +98,21 @@ def _connections() -> ConnectionPool:
         return _sync_pool
 
 
+@contextmanager
 def connect():
-    """Borrow a connection whose rows are dicts, for one `with` block: one transaction, committed on success."""
-    return _connections().connection()
+    """Borrow a connection whose rows are dicts, for one `with` block: one transaction, committed on success.
+
+    Raises DatabaseUnavailable when there is no connection to be had or it breaks. Mistakes in the SQL,
+    deadlocks and timeouts of a statement keep their own errors.
+    """
+    try:
+        with _connections().connection() as conn:
+            yield conn
+    except psycopg.OperationalError as exc:
+        # Without a code the error does not come from Postgres: the client could not reach it (any more).
+        if exc.sqlstate is None or _is_away(exc.sqlstate):
+            raise _unavailable(exc) from None
+        raise
 
 
 def fetch_all(sql: str, params=()) -> list[dict]:
@@ -160,6 +187,29 @@ async def get_pool():
             _pool_retry_at = time.monotonic() + POOL_RETRY_SECONDS
             raise DatabaseUnavailable('The database did not answer.') from None
         return _pool
+
+
+@asynccontextmanager
+async def borrow(pool):
+    """A connection from get_pool(). Like connect(), it raises DatabaseUnavailable when the database is away."""
+    import asyncpg
+
+    try:
+        async with pool.acquire() as conn:
+            try:
+                yield conn
+            except asyncpg.InterfaceError as exc:  # also raised for wrong arguments, which are our mistake
+                if conn.is_closed():
+                    raise _unavailable(exc) from None
+                raise
+    except DatabaseUnavailable:
+        raise
+    except (OSError, TimeoutError) as exc:
+        raise _unavailable(exc) from None
+    except asyncpg.PostgresError as exc:
+        if _is_away(exc.sqlstate):
+            raise _unavailable(exc) from None
+        raise
 
 
 def forget_pool_failure() -> None:

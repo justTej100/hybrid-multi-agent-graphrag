@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from agents.LangGraphPipeline import build_pipeline
 from citations import says_not_covered
+from data.connection import DatabaseUnavailable
 from ingestion.errors import ServiceBlocked, describe
 from llm_fallback import ModelError
 from retrieval import GraphUnavailable
@@ -138,6 +139,8 @@ async def run_study(
         final = await graph.ainvoke(initial)
     except ModelError as exc:
         raise LLMError(str(exc), exc.status_code, exc.detail) from None
+    except DatabaseUnavailable:
+        raise  # the same 503 as on every other route
     except GraphUnavailable as exc:  # only when the concept graph was asked for by name
         raise LLMError(str(exc), 503) from None
     except ServiceBlocked as exc:  # the question could not be embedded

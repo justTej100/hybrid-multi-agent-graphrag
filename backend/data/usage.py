@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from data import memory
-from data.connection import connect, get_pool, using_postgres
+from data.connection import borrow, connect, get_pool, using_postgres
 
 
 async def load_usage(email: str) -> dict[str, Any] | None:
@@ -15,7 +15,7 @@ async def load_usage(email: str) -> dict[str, Any] | None:
     pool = await get_pool()
     if pool is None:
         return memory.usage.get(email)
-    async with pool.acquire() as conn:
+    async with borrow(pool) as conn:
         row = await conn.fetchrow(
             """
             SELECT email, last_chat_at, day_date, day_count
@@ -47,7 +47,7 @@ async def record_chat(email: str, now: datetime, cooldown_seconds: int, daily_li
             return False
         memory.usage[email] = {'last_chat_at': now, 'day_date': today, 'day_count': count + 1}
         return True
-    async with pool.acquire() as conn:
+    async with borrow(pool) as conn:
         # The row stays locked while the WHERE is checked, so the second of two questions sees the first.
         counted = await conn.fetchrow(
             """
