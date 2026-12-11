@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { chat, getSession, listDocuments, listExercises, listSessions } from '../../api';
+import { studyBooks } from '../../books';
 import AnswerBlock from '../AnswerBlock';
 import PdfViewer from '../PdfViewer';
 import { useMe } from '../../me';
@@ -37,7 +38,7 @@ export default function LearnTab() {
   useEffect(() => {
     listDocuments()
       .then((list) => {
-        setDocs(list.filter((doc) => doc.status === 'ready'));
+        setDocs(studyBooks(list));
         if (initialDoc) setDocumentId(initialDoc);
       })
       .catch(() => setDocs([]));

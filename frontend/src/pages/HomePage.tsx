@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getGraph, listDocuments } from '../api';
+import { studyBooks } from '../books';
 import SignInCard from '../components/SignInCard';
 import type { Document } from '../types';
 import { useMe, useMeLoaded } from '../me';
@@ -15,7 +16,7 @@ export default function HomePage() {
 
   useEffect(() => {
     listDocuments()
-      .then((docs) => setBooks(docs.filter((doc) => doc.status === 'ready')))
+      .then((docs) => setBooks(studyBooks(docs)))
       .catch(() => setBooks([]));
     getGraph()
       .then((graph) => setConcepts(graph.totals?.entities ?? graph.nodes.length))
