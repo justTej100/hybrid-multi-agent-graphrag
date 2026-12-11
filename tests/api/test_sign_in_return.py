@@ -10,7 +10,7 @@ from citations import pdf_href
 LINK = pdf_href('2b1c9c1e-0000-4000-8000-000000000001', 7)
 
 
-@pytest.mark.parametrize('path', ['/', '/graph', '/tutor?q=what%20is%20variance&tab=quiz', '/admin', LINK])
+@pytest.mark.parametrize('path', ['/', '/graph', '/graph?concept=big+o%28n%29', '/tutor?q=what%20is%20variance&tab=quiz', '/admin', LINK])
 def test_pages_of_the_app_are_kept(path: str) -> None:
     assert safe_next(path) == path
 

@@ -28,7 +28,7 @@ document.addEventListener('click', (event) => {
     switchTo('visitor', '#/');
   } else if (href?.startsWith('/auth/google')) {
     event.preventDefault();
-    switchTo('guest', '#/');
+    switchTo('guest', `#${new URL(href, 'http://demo.local').searchParams.get('next') ?? '/'}`);
   }
 });
 

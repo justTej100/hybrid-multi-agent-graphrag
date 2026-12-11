@@ -26,8 +26,14 @@ test('only a 401 means signed out; a broken server or network is an error', asyn
 });
 
 test('sign-in remembers the page the visitor wanted', () => {
-  assert.equal(signInUrl({ state: { from: '/pdf/abc?page=3' }, search: '' }), '/auth/google?next=%2Fpdf%2Fabc%3Fpage%3D3');
-  assert.equal(signInUrl({ state: null, search: '?error=oauth_failed&next=%2Ftutor' }), '/auth/google?next=%2Ftutor');
-  assert.equal(signInUrl({ state: null, search: '' }), '/auth/google');
-  assert.equal(signInUrl({ state: { from: 'https://evil.example' }, search: '' }), '/auth/google');
+  assert.equal(signInUrl({ pathname: '/', state: { from: '/pdf/abc?page=3' }, search: '' }), '/auth/google?next=%2Fpdf%2Fabc%3Fpage%3D3');
+  assert.equal(signInUrl({ pathname: '/', state: null, search: '?error=oauth_failed&next=%2Ftutor' }), '/auth/google?next=%2Ftutor');
+  assert.equal(signInUrl({ pathname: '/', state: null, search: '' }), '/auth/google');
+  assert.equal(signInUrl({ pathname: '/', state: { from: 'https://evil.example' }, search: '' }), '/auth/google');
+});
+
+test('sign-in from the graph returns to the graph and its open concept', () => {
+  assert.equal(signInUrl({ pathname: '/graph', state: null, search: '' }), '/auth/google?next=%2Fgraph');
+  const next = new URL(signInUrl({ pathname: '/graph', state: null, search: '?concept=big+o' }), 'http://x').searchParams.get('next');
+  assert.equal(next, '/graph?concept=big+o');
 });

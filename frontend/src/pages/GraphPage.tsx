@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { getConcept, getGraph, type ConceptDetail, type GraphView } from '../api';
 import GraphCanvas from '../components/GraphCanvas';
 import PdfViewer from '../components/PdfViewer';
 import { useMe } from '../me';
 import FigureList from '../rich/FigureList';
 import MathText from '../rich/MathText';
+import { signInUrl } from '../signIn';
 
 function relationshipLabel(relationship: string): string {
   return relationship.toLowerCase().replace(/_/g, ' ');
@@ -16,7 +17,14 @@ export default function GraphPage() {
   const [graph, setGraph] = useState<GraphView | null>(null);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState<string | null>(null);
+  // The open concept is in the address, so signing in, a reload and a shared link all keep it.
+  const signIn = signInUrl(useLocation());
+  const [params, setParams] = useSearchParams();
+  const selected = params.get('concept');
+  const setSelected = useCallback(
+    (key: string | null) => setParams(key ? { concept: key } : {}, { replace: true }),
+    [setParams],
+  );
   const [concept, setConcept] = useState<ConceptDetail | null>(null);
   const [conceptError, setConceptError] = useState('');
   const [loadingConcept, setLoadingConcept] = useState(false);
@@ -29,7 +37,7 @@ export default function GraphPage() {
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [setSelected]);
 
   useEffect(() => {
     getGraph()
@@ -124,7 +132,7 @@ export default function GraphPage() {
           {!me && (
             <>
               {' · '}
-              <a href="/auth/google">Sign in</a> to study them with the tutor
+              <a href={signIn}>Sign in</a> to study them with the tutor
             </>
           )}
         </p>
@@ -212,7 +220,7 @@ export default function GraphPage() {
                 </Link>
               ) : (
                 <p className="graph-cta">
-                  <a href="/auth/google">Sign in</a> to be quizzed on {concept.name}.
+                  <a href={signIn}>Sign in</a> to be quizzed on {concept.name}.
                 </p>
               )}
             </div>
