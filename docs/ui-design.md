@@ -80,6 +80,7 @@ A visitor gets a centred landing column with the sign-in card and the book title
 - **Labels.** Shown for the 20 biggest concepts, the selected concept and its neighbours, search matches, and everything once zoomed in. Labels have a black outline so they stay readable over edges.
 - **Zoom.** Three stacked buttons, bottom right: zoom in, zoom out and reset view. Hovering one shows its name and shortcut (*Zoom in +*, *Zoom out −*, *Reset view 0*). The shortcuts work anywhere on the page except while typing in a field: `+` (or `=`), `-` and `0`. The wheel zooms around the cursor and dragging pans.
 - **Interaction.** Hover or select a concept to highlight it and its neighbours and fade the rest. Search outlines matches with a dashed white ring and lists them in a dropdown. Every concept is keyboard-focusable and opens with Enter or Space.
+- **Address.** The open concept is kept in the address (`?concept=`), so a reload, a shared link and signing in all come back to it.
 - **Concept panel.** Description, the books that discuss it, up to six excerpts of at most 320 characters each (spread across books, the term in the middle, cut at word boundaries), and connected concepts as buttons. Excerpts are short because this page is public and the books may not be ours to republish. × or Escape closes it, and while it is open the zoom buttons move to its left.
 
 ### Tutor (`/tutor`, signed in)
@@ -100,7 +101,7 @@ A visitor gets a centred landing column with the sign-in card and the book title
 ```
 
 - **Tabs** are kept in the URL (`?tab=quiz`), so a tab can be bookmarked and Back works. Changing tab drops a one-off `?q=` so the Learn tab does not ask the same question again.
-- **Learn** is a chat with the answer on the left and the cited page on the right. A button under the answer for each page it cites, and each source row, open that page. If the checker found a citation problem, a warning says so. Scope (whole library or one book), the Socratic switch, the retrieval mode and, for the admin, the model sit in one row above the thread.
+- **Learn** is a chat with the answer on the left and the cited page on the right. A button under the answer for each page it cites, and each source row, open that page. If the checker found a citation problem, a warning says so. Scope (whole library or one book), the Socratic switch, the retrieval mode and, for the admin, the model sit in one row above the thread. The admin's latest saved thread is reopened; with a book chosen (*Study*), the latest one about that book, or a fresh start.
 - **Practice** shows the exercises printed in a book, one chapter at a time, as cards. *Show solution* fetches the printed solution; until then the browser does not have it. The page numbers of both open the PDF for anyone who may open it. *Work on it with the tutor* opens Learn with the exercise above the thread (`?exercise=`), where the tutor checks an attempt and gives hints.
 - **Figures** from the cited pages sit under the answer, three at first, each with its caption and an *Open page* button. When the cited pages have none, figures from the answer's other sources are shown.
 - **Quiz** writes multiple-choice questions. Picking a choice locks the question and outlines the right answer in green and a wrong pick in red.
@@ -204,7 +205,7 @@ Done:
 - Tabs use `role="tablist"`, `role="tab"` and `aria-selected`.
 - Form controls have labels or `aria-label`s, and keyboard focus is visible on tabs and graph nodes.
 - On the black page, body text (21:1), muted text (8.3:1, 7.6:1 on panels), green (9.2:1) and red (5.6:1) meet WCAG AA contrast. Concept outlines (3.9:1) meet the 3:1 needed for graphics.
-- Pages in the page chooser are buttons with `aria-pressed` and names like *Skip page 62, Index*. Progress bars have `role="progressbar"` with their counts.
+- Pages in the page chooser are buttons whose names say what the page is used for, like *Page 62, skipped. Looks like: Index*. Progress bars have `role="progressbar"` with their counts.
 - Formulas carry MathML for screen readers, and figures use their caption as alt text.
 - The zoom buttons have names that include their shortcut, and their hints also show on keyboard focus.
 

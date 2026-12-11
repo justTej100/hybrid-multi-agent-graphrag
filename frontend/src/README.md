@@ -28,6 +28,8 @@ There are three screens: Home and Graph, which anyone can open, and Tutor, which
 
 `pagePicker` is the page chooser: `suggestions.ts` holds the rules that suggest pages to skip and pages with solutions, `ranges.ts` reads and writes `1-12, 40`, `pdfSource.ts` reads the PDF in the browser, and `PagePicker.tsx` draws the grid.
 
+`books.ts` picks the books one can study: ready, and not a solution manual.
+
 `exerciseText.ts` joins the line breaks a PDF leaves in the text of an exercise.
 
 `rich` shows text that has more than words in it. `splitMath.ts` finds the maths, `RichText.tsx` draws Markdown with maths and pipe tables (`markdownPlugins.ts`), `MathText.tsx` does the same for plain text, and `FormulaView.tsx` loads KaTeX (`katexRender.ts`) the first time a formula appears. `FigureList.tsx` shows figures from the books, chosen by `pickFigures.ts` and fetched from the address in `figureUrl.ts`.

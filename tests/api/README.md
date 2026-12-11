@@ -4,7 +4,7 @@
 
 The file walks the product the UI depends on. Health. Anonymous chat is rejected. An empty user message is rejected. Upload, status, PDF download, delete, and bulk delete follow the admin rules. Chat, summary, quiz, and flashcards return the shapes the screens render, including quiz questions with choices and flashcard items with a front and a back. Guest chats hit the rate limit on the second call. Flashcard offers, subscribe, and broadcast behave. Admin stats and chunk samples are admin only.
 
-`test_uploads.py` covers the two-step upload, choosing and changing pages, and retry and resume. `test_sign_in_return.py` covers returning to a page after sign-in, `test_email_failures.py` cards whose email cannot be sent, `test_unknown_ids.py` ids that do not exist, and `test_blocking_calls.py` that storage and mail do not hold up other requests.
+`test_uploads.py` covers the two-step upload, choosing and changing pages, and retry and resume. `test_sign_in_return.py` covers returning to a page after sign-in, `test_email_failures.py` cards whose email cannot be sent, `test_unknown_ids.py` ids that do not exist, `test_blocking_calls.py` that storage and mail do not hold up other requests, `test_concept_books.py` which books of a concept may be opened, and `test_database_away.py` the 503 when the database cannot be reached.
 
 `test_exercises_api.py` covers practice, the match report and the tutor on an exercise. It checks that no response holds a solution before it is asked for.
 
