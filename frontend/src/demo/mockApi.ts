@@ -120,6 +120,9 @@ async function route(method: string, path: string, params: URLSearchParams, init
   const admin = role === 'admin';
   const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
   let match: RegExpMatchArray | null;
+  /** The admin opens every PDF, a guest the shared ones and a visitor none. */
+  const mayOpen = (bookId?: string | null) =>
+    admin || (signedIn && Boolean(books.find((book) => book.id === bookId)?.shared));
 
   if (path === '/me') return signedIn ? json(admin ? ADMIN_ME : GUEST_ME) : notSignedIn();
   if (path === '/graph/data') {
@@ -128,18 +131,25 @@ async function route(method: string, path: string, params: URLSearchParams, init
   if ((match = path.match(/^\/graph\/concepts\/(.+)$/))) {
     const detail = conceptDetail(decodeURIComponent(match[1]));
     if (!detail) return json({ detail: 'No such concept' }, 404);
-    // Visitors may read excerpts but not open the PDF itself.
-    return json({ ...detail, excerpts: detail.excerpts.map((item) => ({ ...item, can_open_pdf: signedIn })) });
+    // Everyone may read the excerpts.
+    return json({
+      ...detail,
+      books: detail.books.map((item) => ({ ...item, can_open_pdf: mayOpen(item.id) })),
+      excerpts: detail.excerpts.map((item) => ({ ...item, can_open_pdf: mayOpen(item.book_id) })),
+    });
   }
   if (path === '/documents' && method === 'GET') {
     books.forEach(workOn);
     if (!admin) return json(books
-        .filter((book) => (signedIn || book.shared) && !book.manual_for)
+        .filter((book) => !book.manual_for)
         .map(({ ingestion: _hidden, exercises: _report, manual_for: _manual, ...book }) => book));
     return json(books);
   }
   if ((match = path.match(/^\/documents\/([^/]+)\/file$/))) {
     if (!signedIn) return notSignedIn();
+    if (!mayOpen(match[1])) {
+      return json({ detail: "The owner hasn't shared this book's PDF. You can still study from it; answers cite its pages." }, 403);
+    }
     const page = Number(params.get('page') ?? '1');
     return json({ demo: true, text: pageText(match[1], page) });
   }
@@ -163,13 +173,13 @@ async function route(method: string, path: string, params: URLSearchParams, init
     if (!item) return json({ detail: 'Not found' }, 404);
     if (method === 'GET') {
       const source = books.find((book) => book.id === item.solution_document_id);
-      const mayOpen = admin || Boolean(source?.shared);
+      const canOpen = mayOpen(source?.id);
       return json({
         solution: item.solution,
         document_id: item.solution_document_id,
-        document_title: source && (mayOpen || !source.manual_for) ? source.title : null,
+        document_title: source && (canOpen || !source.manual_for) ? source.title : null,
         page_number: item.solution_page,
-        can_open: mayOpen,
+        can_open: canOpen,
       });
     }
     if (!admin) return adminOnly();

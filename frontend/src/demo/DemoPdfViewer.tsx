@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { pdfUrl } from '../api';
 import { BOOKS, bookTitle, pageText } from './sampleData';
 
 type Props = {
@@ -11,12 +12,27 @@ type Props = {
 /**
  * Stands in for PdfViewer in the demo: the sample books are not real PDFs, so
  * it draws a plain page with the book's title, the page number and sample text.
+ * Like the real one it asks the backend first, which refuses a guest a book that is not shared.
  */
 export default function DemoPdfViewer({ documentId, file, page, onPageChange }: Props) {
   const [current, setCurrent] = useState(page);
+  const [refused, setRefused] = useState('');
   useEffect(() => setCurrent(page), [page, documentId]);
+  useEffect(() => {
+    setRefused('');
+    if (file || !documentId) return;
+    let cancelled = false;
+    void fetch(pdfUrl(documentId)).then(async (res) => {
+      const detail = res.ok ? '' : (await res.json()).detail;
+      if (!cancelled) setRefused(detail);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [documentId, file]);
 
   if (!file && !documentId) return <p className="empty">Choose a PDF to preview.</p>;
+  if (refused) return <p className="empty">{refused}</p>;
 
   const total = BOOKS.find((book) => book.id === documentId)?.total_pages ?? 24;
   const title = file ? (typeof file === 'string' ? file : file.name) : bookTitle(documentId!);
