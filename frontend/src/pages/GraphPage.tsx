@@ -210,7 +210,7 @@ export default function GraphPage() {
 
               {pdf && (
                 <div className="concept-section">
-                  <PdfViewer documentId={pdf.documentId} page={pdf.page} />
+                  <PdfViewer documentId={pdf.documentId} page={pdf.page} onPageChange={(page) => setPdf({ ...pdf, page })} />
                 </div>
               )}
 

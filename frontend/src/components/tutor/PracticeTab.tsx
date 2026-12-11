@@ -62,7 +62,11 @@ export default function PracticeTab() {
       <div className="study-col">
         <div className="panel pdf-panel">
           <div className="section-label">{pdf?.title || 'Textbook'}</div>
-          {pdf ? <PdfViewer documentId={pdf.id} page={pdf.page} /> : <p className="empty">Pages open here.</p>}
+          {pdf ? (
+            <PdfViewer documentId={pdf.id} page={pdf.page} onPageChange={(page) => setPdf({ ...pdf, page })} />
+          ) : (
+            <p className="empty">Pages open here.</p>
+          )}
         </div>
       </div>
     </div>
