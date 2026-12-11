@@ -64,7 +64,8 @@ async def reveal(exercise_id: UUID, request: Request, response: Response) -> dic
     return {
         'solution': exercise['solution'],
         'document_id': exercise['solution_document_id'],
-        'document_title': source['title'] if source else None,
+        # Someone who cannot open a solution manual does not see its title either.
+        'document_title': source['title'] if source and (may_open or not source['manual_for']) else None,
         'page_number': exercise['solution_page'],
         'can_open': may_open,
     }

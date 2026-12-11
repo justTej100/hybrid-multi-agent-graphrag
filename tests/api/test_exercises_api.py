@@ -137,6 +137,18 @@ def test_a_manual_belongs_to_a_book_and_is_hidden_from_students(authenticated_cl
     listed = authenticated_client.get('/documents')
     assert [row['id'] for row in listed.json()] == [book]
     assert 'manual_for' not in listed.text and 'Garden Guide' not in listed.text
+    # Nor does the solution that comes from it, until the manual is shared. The book's own title is no secret.
+    ids = {row['number']: row['id'] for row in authenticated_client.get('/exercises').json()}
+
+    def title(number: int) -> str | None:
+        return authenticated_client.get(f'/exercises/{ids[number]}/solution').json()['document_title']
+
+    assert (title(1), title(3)) == ('Garden', None)
+    _as(authenticated_client, 'admin@test.com')
+    assert title(3) == 'Garden Guide'
+    authenticated_client.patch(f'/documents/{manual}/shared', json={'shared': True})
+    _as(authenticated_client, 'guest@test.com')
+    assert title(3) == 'Garden Guide'
     _as(authenticated_client, 'admin@test.com')
     assert authenticated_client.put(f'/documents/{manual}/manual', json={'book_id': None}).status_code == 200
     assert [row['number'] for row in authenticated_client.get('/exercises').json()] == [1]

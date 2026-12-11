@@ -163,12 +163,13 @@ async function route(method: string, path: string, params: URLSearchParams, init
     if (!item) return json({ detail: 'Not found' }, 404);
     if (method === 'GET') {
       const source = books.find((book) => book.id === item.solution_document_id);
+      const mayOpen = admin || Boolean(source?.shared);
       return json({
         solution: item.solution,
         document_id: item.solution_document_id,
-        document_title: source?.title ?? null,
+        document_title: source && (mayOpen || !source.manual_for) ? source.title : null,
         page_number: item.solution_page,
-        can_open: admin || Boolean(source?.shared),
+        can_open: mayOpen,
       });
     }
     if (!admin) return adminOnly();
