@@ -235,6 +235,7 @@ export type StudySessionSummary = {
   mode: string;
   updated_at: string;
   message_count: number;
+  scope: Scope;
 };
 
 export type StoredMessage = ChatMessage & {
@@ -244,7 +245,6 @@ export type StoredMessage = ChatMessage & {
 };
 
 export type StudySession = StudySessionSummary & {
-  scope: Scope;
   messages: StoredMessage[];
 };
 

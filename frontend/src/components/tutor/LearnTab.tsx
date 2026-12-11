@@ -5,6 +5,7 @@ import AnswerBlock from '../AnswerBlock';
 import PdfViewer from '../PdfViewer';
 import { useMe } from '../../me';
 import ExerciseCard from './ExerciseCard';
+import { sessionToResume } from './resumeSession';
 import MathText from '../../rich/MathText';
 import type { ChatMessage, Document, Exercise, Provider, RetrievalMode, Scope, Source } from '../../types';
 
@@ -109,7 +110,10 @@ export default function LearnTab() {
     if (!me?.is_admin || started.current || exerciseId) return;
     started.current = 'resume';
     listSessions()
-      .then((sessions) => (sessions[0] ? getSession(sessions[0].id) : null))
+      .then((sessions) => {
+        const latest = sessionToResume(sessions, initialDoc);
+        return latest ? getSession(latest.id) : null;
+      })
       .then((session) => {
         if (!session) return;
         sessionId.current = session.id;
