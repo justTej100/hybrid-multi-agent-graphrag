@@ -16,11 +16,16 @@ neurons: dict[date, float] = {}
 exercises: dict[str, dict[str, Any]] = {}  # exercise id -> row, with its solution
 exercise_runs: dict[str, dict[str, Any]] = {}  # document id -> row
 
+readings: dict[tuple[str, int], str | None] = {}  # (document id, page number) -> text, None where the plain text was kept
+figures: list[dict[str, Any]] = []
+
 
 def reset() -> None:
     """Clear everything (tests and the offline demo)."""
     from data.connection import forget_pool_failure
 
-    for table in (documents, chunks, sessions, subscriptions, usage, uploads, pages, neurons, exercises, exercise_runs):
+    for table in (
+        documents, chunks, sessions, subscriptions, usage, uploads, pages, neurons, exercises, exercise_runs, readings, figures
+    ):  # fmt: skip
         table.clear()
     forget_pool_failure()

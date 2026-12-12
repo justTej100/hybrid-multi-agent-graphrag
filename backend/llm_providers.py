@@ -16,7 +16,7 @@ Backup keys end in _2 to _9 (GEMINI_API_KEY_2). A key counts as paid unless
 <key name>_FREE=yes says otherwise. Only the first Gemini key is free by default.
 
 Each agent can have its own list, tried in order: REFINER_LLM, QUERY_LLM,
-RESPONSE_LLM, EVAL_LLM, TUTOR_LLM, GRAPH_LLM. For example
+RESPONSE_LLM, EVAL_LLM, TUTOR_LLM, GRAPH_LLM, FIGURE_LLM. For example
 RESPONSE_LLM=gemini,groq:some-model. Without one, nothing changes.
 
 Keys are only ever read here. They have no place in logs, errors or responses.
@@ -30,7 +30,8 @@ import config
 
 AGENTS = ('refiner', 'query', 'response', 'eval', 'tutor')
 GRAPH = 'graph'
-ROLES = (*AGENTS, GRAPH)
+FIGURE = 'figure'  # describes diagrams while a book is processed. Off unless FIGURE_LLM is set.
+ROLES = (*AGENTS, GRAPH, FIGURE)
 NEEDS_TOOLS = {'query'}
 NEEDS_STRUCTURED = {'response', 'eval', 'tutor', GRAPH}  # quizzes and cards, verdicts, plans, concepts
 

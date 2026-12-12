@@ -22,6 +22,7 @@ from config import ingest_concurrency, ingest_runner
 from data.connection import using_postgres
 from data.documents import get_document
 from data.exercises import due_matches, list_manuals, match_failed, save_match
+from data.figures import keep_if_same
 from data.pages import (
     Claim,
     EmbeddedPage,
@@ -41,6 +42,7 @@ from data.pages import (
     skipped_pages,
 )
 from data.uploads import forget_upload, stale_uploads
+from extraction.reader import PageReader
 from ingestion.chunking import chunk_pages
 from ingestion.embeddings import MAX_BATCH, SERVICE, get_embedder
 from ingestion.errors import ServiceBlocked, as_blocked, describe, is_outage
@@ -61,6 +63,8 @@ RETRY_SECONDS = 30
 # Failures in a row, with no success between them, that mean the service is down rather than the page bad.
 OUTAGE = 3
 BOOKS_IN_MEMORY = 3
+# How long one batch of pages may be read slowly. With one more page on top it stays inside the lease.
+READ_SECONDS = 8 * 60
 
 
 @dataclass
@@ -69,6 +73,8 @@ class Book:
     pages: dict[int, str]
     texts: tuple[str, ...]  # the same, for the free graph builder, without the pages the admin left out
     raw: list[dict]  # as they are in the PDF, for matching exercises
+    plain: dict[int, str]  # `pages` before the slow reader put equations and tables in
+    studied_before: bool = False
 
 
 class _Unopened(Exception):
@@ -154,6 +160,7 @@ class Worker:
         concurrency: int | None = None,
         retry_seconds: float = RETRY_SECONDS,
         clock=time.monotonic,
+        reader: PageReader | None = None,
     ):
         self._clock = clock
         self._deadline = clock() + seconds
@@ -165,6 +172,7 @@ class Worker:
         self._embed_done = asyncio.Event()
         self._books: OrderedDict[str, Book | None] = OrderedDict()
         self._opening = asyncio.Lock()
+        self._reader = reader or PageReader(self._opening)
         self._unusable: set[str] = set()
         self._threads = ThreadPoolExecutor(self._concurrency, thread_name_prefix='graph')
         self.embedded = 0
@@ -189,6 +197,7 @@ class Worker:
             await self._embed_concepts()
         finally:
             self._threads.shutdown(wait=False, cancel_futures=True)
+            await asyncio.to_thread(self._reader.close)
             for stage in ('embed', 'graph'):
                 await release_pages([claim for claim, held_for in self._held.items() if held_for == stage], stage)
             self._held.clear()
@@ -253,7 +262,8 @@ class Worker:
         texts = {page['page_number']: page['text'].strip() for page in clean}
         skipped = await skipped_pages(document_id)
         studied = tuple(text for number, text in texts.items() if number not in skipped)
-        return Book(document['title'], texts, studied, pages)
+        read = await self._reader.open(document_id, data, pages)
+        return Book(document['title'], {**texts, **read}, studied, pages, texts, document['status'] == 'ready')
 
     # ---------------------------------------------------------------- exercises
 
@@ -342,13 +352,23 @@ class Worker:
     async def _embed(self, embedder, claims: list[Claim]) -> None:
         batches: list[tuple[str, list[EmbeddedPage]]] = []
         size = 0
+        started = self._clock()
         for claim, book in await self._texts(self._embedding, claims):
+            if self._reader.needs(claim):
+                if self._out_of_time() or self._clock() - started > READ_SECONDS:
+                    await self._embedding.give_back([claim])
+                    continue
+                book.pages[claim.page_number] = await self._reader.read(claim, book.plain.get(claim.page_number, ''))
             page = {
                 'document_id': claim.document_id,
                 'page_number': claim.page_number,
                 'text': book.pages.get(claim.page_number, ''),
             }
             chunks = chunk_pages([page])
+            if book.studied_before and await keep_if_same(EmbeddedPage(claim, chunks), embedder.model if embedder else ''):
+                self._held.pop(claim, None)
+                self.embedded += 1
+                continue
             # One request covers many pages, but whole pages of one book, so each is saved complete.
             same_book = batches and batches[-1][1][-1].claim.document_id == claim.document_id
             if not same_book or size + len(chunks) > MAX_BATCH:
@@ -435,7 +455,9 @@ class Worker:
 
     async def _read_page(self, kg, claim: Claim) -> None:
         for _, book in await self._texts(self._graph, [claim]):
-            text = book.pages.get(claim.page_number, '')
+            # The text rules know words, not LaTeX.
+            pages = book.plain if kg.builder == 'free' else book.pages
+            text = pages.get(claim.page_number, '')
             try:
                 page = await asyncio.get_running_loop().run_in_executor(
                     self._threads, kg.read_page, text, book.title, book.texts

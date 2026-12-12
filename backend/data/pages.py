@@ -465,6 +465,8 @@ class _Memory:
             if row is None:
                 continue
             row.update(embed_status='done', last_error=None, lease_token=None, lease_until=None)
+            key = (page.claim.document_id, page.claim.page_number)
+            memory.chunks[:] = [chunk for chunk in memory.chunks if (chunk['document_id'], chunk['page_number']) != key]
             if page.chunks:
                 remember_chunks(page.claim.document_id, page.chunks)
             else:

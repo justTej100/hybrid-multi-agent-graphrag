@@ -289,6 +289,41 @@ ON kg_edges(target_key);
 CREATE INDEX IF NOT EXISTS kg_edges_document_idx
 ON kg_edges(document_id, page_number);
 
+-- What the slow reader (backend/extraction/) made of a page: its text with equations and tables,
+-- or outcome 'plain' when that failed and the page kept its ordinary text. Pages without
+-- equations, figures or tables have no row. Kept apart from chunks, which overlap.
+CREATE TABLE IF NOT EXISTS page_readings (
+    document_id UUID NOT NULL
+        REFERENCES documents(id)
+        ON DELETE CASCADE,
+    page_number INTEGER NOT NULL,
+    outcome TEXT NOT NULL
+        CHECK (outcome IN ('read', 'plain')),
+    content TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (document_id, page_number)
+);
+
+-- Pictures cut out of the pages. The files are in private storage, at storage_path.
+CREATE TABLE IF NOT EXISTS figures (
+    id UUID PRIMARY KEY,
+    document_id UUID NOT NULL
+        REFERENCES documents(id)
+        ON DELETE CASCADE,
+    page_number INTEGER NOT NULL,
+    position INTEGER NOT NULL,
+    kind TEXT NOT NULL
+        CHECK (kind IN ('figure', 'table', 'equation')),
+    caption TEXT,
+    storage_path TEXT NOT NULL,
+    width INTEGER,
+    height INTEGER,
+    bytes INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS figures_page_idx
+ON figures(document_id, page_number);
+
 -- Supabase exposes tables in the public schema through its REST API to anyone
 -- holding the project's anon key. Row-level security with no policies closes
 -- that door. The backend connects as the table owner, which RLS does not restrict.
@@ -309,3 +344,5 @@ ALTER TABLE kg_entities ENABLE ROW LEVEL SECURITY;
 ALTER TABLE kg_mentions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE kg_entity_embeddings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE kg_edges ENABLE ROW LEVEL SECURITY;
+ALTER TABLE page_readings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE figures ENABLE ROW LEVEL SECURITY;
