@@ -22,9 +22,11 @@ from api.schemas import (
 )
 from data.documents import delete_document, get_document, list_documents, set_document_shared
 from data.exercises import list_manuals, match_runs, set_manual_for, want_match
+from data.figures import forget_left_out, reading_counts
 from data.pages import is_listed, page_choice, progress, requeue, set_skipped
 from data.subscriptions import set_flashcards_open
 from data.uploads import confirm_upload, create_upload, get_upload
+from extraction.images import delete_book_images, delete_images
 from ingestion.pdf import UnreadablePdf, count_pages
 from ingestion.runner import start_ingestion
 from storage import (
@@ -55,8 +57,11 @@ _ADMIN_ONLY = {'storage_path', 'ingest_note', 'ingest_tries', 'manual_for'}
 async def documents(request: Request) -> list[dict]:
     rows = await list_documents()
     if _is_admin(request):
-        states, runs = await progress(), await match_runs()
-        return [{**row, 'ingestion': states.get(row['id']), 'exercises': runs.get(row['id'])} for row in rows]
+        states, runs, read = await progress(), await match_runs(), await reading_counts()
+        return [
+            {**row, 'ingestion': states.get(row['id']), 'exercises': runs.get(row['id']), 'extraction': read.get(row['id'])}
+            for row in rows
+        ]
     # Solution manuals are not for students, not even their titles.
     return [
         {key: value for key, value in row.items() if key not in _ADMIN_ONLY} for row in rows if not row['manual_for']
@@ -187,6 +192,11 @@ async def _queued_book(document_id: UUID) -> dict:
     return document
 
 
+async def _drop_left_out(document_id: str) -> None:
+    """Pages that are not studied keep no figures either."""
+    await asyncio.to_thread(delete_images, await forget_left_out(document_id))
+
+
 @router.get('/{document_id}/pages', dependencies=[Depends(require_admin)])
 async def document_pages(document_id: UUID) -> dict:
     """What each page of this book is for: skipped, solutions, or (not listed) study."""
@@ -203,6 +213,7 @@ async def choose_document_pages(document_id: UUID, body: PagesRequest) -> dict:
         body.skipped_pages, body.solution_pages, document['total_pages'], bool(document['manual_for'])
     )
     await set_skipped(document['id'], skipped, solutions)
+    await _drop_left_out(document['id'])
     skipped, solutions = await page_choice(document['id'])
     return {
         'id': document['id'],
@@ -223,6 +234,7 @@ async def choose_manual(document_id: UUID, body: ManualRequest) -> dict:
     skipped, _ = await page_choice(document['id'])
     await set_manual_for(document['id'], book_id)
     await set_skipped(document['id'], skipped)
+    await _drop_left_out(document['id'])
     return {'id': document['id'], 'manual_for': book_id, 'worker': await start_ingestion()}
 
 
@@ -258,6 +270,7 @@ async def remove_document(document_id: str) -> dict:
         raise HTTPException(status_code=404, detail='Document not found.')
     await asyncio.to_thread(delete_pdf, document.get('storage_path') or '')
     await delete_document(document_id)
+    await asyncio.to_thread(delete_book_images, document['id'])
     return {'ok': True}
 
 
@@ -270,6 +283,7 @@ async def bulk_remove_documents(body: BulkDeleteRequest) -> dict:
             continue
         await asyncio.to_thread(delete_pdf, document.get('storage_path') or '')
         await delete_document(document_id)
+        await asyncio.to_thread(delete_book_images, document['id'])
         deleted.append(document_id)
     return {'deleted': len(deleted), 'ids': deleted}
 

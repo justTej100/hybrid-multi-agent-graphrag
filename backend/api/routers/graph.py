@@ -22,7 +22,9 @@ from api.ip_limit import limit_public_graph
 from api.routers.auth import get_session_email, is_admin_email
 from data.chunks import get_page_chunks
 from data.documents import list_documents
+from extraction.relevant import MOST, figures_for, may_open
 from knowledge_graph.service import get_kg_adapter
+from maths import window
 
 router = APIRouter(tags=['Graph'])
 
@@ -84,6 +86,7 @@ def excerpt(text: str, term: str, limit: int = EXCERPT_CHARS) -> str:
     if end < len(clean):
         space = clean.rfind(' ', start, end)
         end = space if space > start else end
+    start, end = window(clean, start, end)
     snippet = clean[start:end].strip()
     return ('… ' if start > 0 else '') + snippet + (' …' if end < len(clean) else '')
 
@@ -117,24 +120,36 @@ async def concept(key: str, request: Request) -> dict:
     mentions = [m for m in detail['mentions'] if m['book_id'] in documents]
 
     # The PDF route needs a sign-in, and guests may open only shared books.
-    may_open = {book_id: bool(admin or (email and doc.get('shared'))) for book_id, doc in documents.items()}
+    can_open = {book_id: may_open(doc, admin=admin, signed_in=bool(email)) for book_id, doc in documents.items()}
 
     excerpts: list[dict] = []
+    pages: list[tuple[str, int, str]] = []
     for mention in _spread_mentions(mentions, MAX_EXCERPTS):
         chunks = await get_page_chunks(mention['book_id'], mention['page_number'])
         text = ' '.join(chunk.get('text') or '' for chunk in chunks)
         if not text.strip():
             continue
         document = documents[mention['book_id']]
+        if can_open[mention['book_id']] and detail['name'].lower() in text.lower():
+            pages.append((mention['book_id'], mention['page_number'], text))
         excerpts.append(
             {
                 'book_id': mention['book_id'],
                 'book_title': document.get('title'),
                 'page_number': mention['page_number'],
                 'text': excerpt(text, detail['name']),
-                'can_open_pdf': may_open[mention['book_id']],
+                'can_open_pdf': can_open[mention['book_id']],
             }
         )
+
+    # This page is public. A figure is listed only for someone who could open it.
+    name = detail['name'].lower()
+    figures = [
+        figure
+        for found in await figures_for(pages)
+        for figure in found
+        if figure['kind'] != 'equation' and name in (figure['caption'] or '').lower()
+    ][:MOST]
 
     titles = {book_id: doc.get('title') for book_id, doc in documents.items()}
     books = sorted({m['book_id'] for m in mentions})
@@ -143,8 +158,9 @@ async def concept(key: str, request: Request) -> dict:
         'name': detail['name'],
         'type': detail['type'],
         'description': detail['description'],
-        'books': [{'id': book_id, 'title': titles.get(book_id), 'can_open_pdf': may_open[book_id]} for book_id in books],
+        'books': [{'id': book_id, 'title': titles.get(book_id), 'can_open_pdf': can_open[book_id]} for book_id in books],
         'mention_count': len(mentions),
         'excerpts': excerpts,
+        **({'figures': figures} if figures else {}),
         'links': [link for link in detail['links'] if not link.get('book_id') or link['book_id'] in documents],
     }

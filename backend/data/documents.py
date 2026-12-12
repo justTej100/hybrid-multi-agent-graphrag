@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
 
-from data import graph, memory
+from data import figures, graph, memory
 from data.connection import as_uuid, connect, execute, fetch_all, fetch_one, using_postgres
 from data.exercises import forget_in_memory, forget_solutions, want, want_in_memory
 
@@ -155,6 +155,7 @@ async def delete_document(document_id: str) -> None:
     if store is not None:
         store.delete_book(document_id)
     forget_in_memory(document_id)
+    figures.forget_in_memory(document_id)
     book = memory.documents.pop(document_id, None)
     if book and book.get('manual_for'):
         want_in_memory(book['manual_for'])
