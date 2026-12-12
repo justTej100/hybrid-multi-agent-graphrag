@@ -24,7 +24,7 @@ The [docs README](../README.md#tests) lists every test file in one sentence.
 | Unit | [`tests/unit/`](../../tests/unit/) | One module, or a few together | The rules in that module hold |
 | API | [`tests/api/`](../../tests/api/) | The whole FastAPI app, with data in memory | Routes, permissions and response shapes |
 | Integration | [`tests/integration/`](../../tests/integration/) | The app and a real Postgres in Docker | The SQL, locks, cascades and vector search |
-| Frontend | [`frontend/tests/`](../../frontend/tests/), [`frontend/worker/`](../../frontend/worker/) | The Cloudflare Worker and the page chooser's rules, in Node | API calls are forwarded, and page suggestions are sensible |
+| Frontend | [`frontend/tests/`](../../frontend/tests/), [`frontend/worker/`](../../frontend/worker/) | The Cloudflare Worker and the site's rules, in Node | API calls are forwarded, and rules such as page suggestions, quiz marking and showing maths hold |
 | Type check | `npm run build` | The TypeScript compiler | The frontend's types fit together |
 
 Unit and API tests are the **fast suite**. They need no Docker, keys or internet, so they can run after every edit. The integration tests are slower and cover what memory cannot imitate.
@@ -37,7 +37,7 @@ Answer and search *quality* is measured by the benchmark in [`backend/evaluation
 |---|---|
 | `make test` | The fast suite |
 | `make test-integration` | Starts Postgres in Docker, runs the integration tests, then removes the container and its data, also when a test failed |
-| `cd frontend && npm test` | The Worker and page chooser tests |
+| `cd frontend && npm test` | The Worker and the site's rules |
 | `cd frontend && npm run build` | The type check and the production build |
 
 [`pytest.ini`](../../pytest.ini) sets up the Python tests:
@@ -67,7 +67,7 @@ A fake is a simple stand-in that behaves predictably. Most are in [`tests/fakes.
 
 | Fake | Replaces | How it behaves |
 |---|---|---|
-| `FakeChatModel` | The AI models | Looks at the prompt or the wanted data shape and returns a fixed reply. It can be told to misbehave first: `bad_answers`, `fail_grounding`, `leaky_tutor_replies`, `bad_quiz` |
+| `FakeChatModel` | The AI models | Looks at the prompt or the wanted data shape and returns a fixed reply. It can be told to misbehave first: `bad_answers`, `fail_grounding`, `leaky_tutor_replies`, `bad_quiz`. `tutor_says` sets the exact words of the tutor's reply |
 | `HashEmbedder` | Cloudflare embeddings | Hashes each word to one of 768 positions and counts them. Texts that share words get similar vectors, which is enough to test search |
 | `FakeGraphExtractor` | The model that finds concepts | Always returns *variance* and *data* with one link |
 | `make_pdf` | A real textbook | Builds a small PDF, one page per text |
@@ -116,6 +116,9 @@ The `integration_client` fixture in [`tests/integration/conftest.py`](../../test
 | File | What it covers |
 |---|---|
 | [`test_end_to_end.py`](../../tests/integration/test_end_to_end.py) | Upload to answer to deletion, signups and guest counts in the database, graph and hybrid search, the public graph, and row-level security |
+| [`test_exercises_postgres.py`](../../tests/integration/test_exercises_postgres.py) | Pages marked as solutions, matching, manuals, the admin's decisions, and practising through the API |
+| [`test_guest_limit.py`](../../tests/integration/test_guest_limit.py) | The guest limit, checked and counted in one statement |
+| [`test_search_and_ids.py`](../../tests/integration/test_search_and_ids.py) | Searching one book through the vector index, the order of chunks, and ids that cannot exist |
 | [`test_queue.py`](../../tests/integration/test_queue.py) | Claims, leases, tries, changing pages, re-embedding, concept vectors and the shared daily allowance |
 
 These checks only mean something on a real database:
@@ -123,11 +126,14 @@ These checks only mean something on a real database:
 - Four threads claim pages at once, and no page is claimed twice.
 - A worker whose lease ran out has its late result refused.
 - Thirty requests compete for room for ten, and exactly ten get through.
+- A guest sends eight questions at the same moment, and exactly one gets through.
+- A small book shares the library with a big one that is closer to the question, and the search still finds all 36 results it asked for.
+- The pages change while exercises are being matched, and the old result is refused.
 - One thread saves graph pages while another deletes a book that shares the concepts. Nothing deadlocks. A deadlock is two transactions each waiting for the other.
 - A worker is stopped halfway by a fake rate limit. A second one finishes, and no page is embedded or read twice.
 - The schema is applied again and again without harm.
 
-[Database](database.md#the-page-queue) explains the queue these tests exercise.
+[Database](database.md#the-page-queue) explains the queues these tests exercise.
 
 ## Tests that guard rules
 
@@ -142,6 +148,9 @@ Some tests check the shape of the project instead of one feature. They turn "ple
 | `database/` holds only SQL and its README | `test_layout.py` | Lists the folder |
 | The Cloudflare Worker forwards every API route and no page | `test_worker_routes.py` | Reads the routes from the real app and compares them with `worker/index.js` and `wrangler.jsonc` |
 | The hourly queue check needs only psycopg | `test_ingest_workflow.py` | Imports it in a new process and looks for heavier packages |
+| CI runs the integration tests when any single backend file changes | `test_production_settings.py` | Compares the files directly in `backend/` with the `integration` list in `tests.yml` |
+| The dev server sends the same addresses to the API as the Worker | `tests/devProxy.test.mjs` | Tries sample addresses against the proxy settings in `vite.config.ts` |
+| Slow storage and email calls do not block the server | `test_blocking_calls.py` | Replaces each call with one that notes whether it ran on the event loop, the single thread that serves all requests |
 | Vectors fit their column | `test_embeddings.py` | Compares the model's size with `schema.sql` |
 
 ### Security
@@ -158,15 +167,26 @@ Some tests check the shape of the project instead of one feature. They turn "ple
 | Guests cannot upload, delete, or open an unshared PDF | `test_routes.py`, `test_uploads.py` |
 | The browser cannot choose where a file is stored | `test_uploads.py` |
 | Every table has row-level security on | `test_end_to_end.py` |
+| The Google sign-in cookie is `Secure` in production, so it is never sent without HTTPS | `test_production_settings.py` |
+| Sign-in returns only to a page of this site | `test_sign_in_return.py` |
+| Guests' limits hold when questions arrive together, and a database that is away gives a 503 instead of fresh limits | `test_guest_limit_race.py`, `test_guest_limit.py` |
+| A solution never leaves the server before someone asks for it, and the tutor never sends it | `test_exercises_api.py` |
+| Text in an answer can never become HTML | `tests/richText.test.mjs` |
 
 ## Frontend tests
 
 `npm test` uses Node's built-in test runner, so no test package is installed.
 
 - [`worker/index.test.mjs`](../../frontend/worker/index.test.mjs) runs the real Worker code against a small local server. It checks that pages come from the static files, that API calls keep their method, body, query and cookies, that redirects go back to the browser, and that a browser cannot fake its address.
-- [`tests/pagePicker.test.mjs`](../../frontend/tests/pagePicker.test.mjs) builds made-up books and checks which pages are suggested for skipping, plus reading and writing ranges like `1-12, 498-512`. It also checks that a thousand pages take well under a second.
+- [`tests/pagePicker.test.mjs`](../../frontend/tests/pagePicker.test.mjs) builds made-up books and checks which pages are suggested for skipping or as solutions, plus reading and writing ranges like `1-12, 498-512`. It also checks that a thousand pages take well under a second.
+- [`tests/richText.test.mjs`](../../frontend/tests/richText.test.mjs) turns text into HTML with the real components and KaTeX, the package that draws maths. It checks formulas, tables and figures, that dollar signs and code are left alone, and that HTML in the text stays text.
+- [`tests/quizAnswer.test.mjs`](../../frontend/tests/quizAnswer.test.mjs) checks that the right choice is found by its text, as the backend sends it.
+- [`tests/api.test.mjs`](../../frontend/tests/api.test.mjs) checks that errors always have a message, that only a 401 means signed out, and that sign-in remembers the page.
+- [`tests/bookSelection.test.mjs`](../../frontend/tests/bookSelection.test.mjs) checks that a bulk action leaves out ticked books that the search hides.
+- [`tests/exerciseText.test.mjs`](../../frontend/tests/exerciseText.test.mjs) checks how the broken lines of a PDF are joined.
+- [`tests/devProxy.test.mjs`](../../frontend/tests/devProxy.test.mjs) checks which addresses the dev server passes to the API.
 
-The second file imports TypeScript directly, which needs a recent Node. The main [README](../../README.md) asks for 22.18 or newer.
+The files in `tests/` import TypeScript directly, which needs a recent Node. The main [README](../../README.md) asks for 22.18 or newer.
 
 ## Workflow: Tests
 
@@ -190,7 +210,7 @@ The three jobs in the middle run at the same time, each on its own new machine.
 | List | Main paths |
 |---|---|
 | `python` | Backend Python files, `requirements.txt`, `database/`, `tests/`, `pytest.ini`, `ingest.yml`, and the Worker with its settings, because a Python test reads them |
-| `integration` | `database/`, the backend folders the Postgres tests use, some single backend files, and the integration tests with their setup |
+| `integration` | `database/`, the backend folders the Postgres tests use, every single file in `backend/`, and the integration tests with their setup |
 | `frontend` | Everything in `frontend/` |
 
 A change to `tests.yml`, or a run started by hand, runs all three. A change to the docs alone runs none.
@@ -213,7 +233,7 @@ This workflow only tests. It does not deploy anything. [Hosting](../hosting.md) 
 
 | Started by | When |
 |---|---|
-| The API | Right after an upload, a page change, *Retry* or *Resume* |
+| The API | Right after an upload, a page change, *Retry*, *Resume*, or a request to match exercises again |
 | The schedule | Every hour, at 17 minutes past |
 | You, on the Actions tab | With a choice of `ingest`, `reembed`, or `reembed and delete old vectors` |
 
@@ -232,7 +252,7 @@ flowchart TD
 
 1. **Check the secrets.** The database address, two Cloudflare values and two Supabase values. Without them the run ends as a success with a notice, so a copy of the repo does not fail every hour.
 2. **Check out the code and set up Python 3.12.**
-3. **Look for queued pages.** `python -m ingestion pending` prints `yes` or `no`. It counts waiting pages, books not opened yet, and concepts without a vector. Only psycopg is installed at this point, so an hourly run with nothing to do ends quickly. The two reembed tasks skip this check.
+3. **Look for queued pages.** `python -m ingestion pending` prints `yes` or `no`. It counts waiting pages, books not opened yet, books whose exercises need matching, and concepts without a vector. Only psycopg is installed at this point, so an hourly run with nothing to do ends quickly. The two reembed tasks skip this check.
 4. **Install** everything in `requirements.txt`, only if there is work.
 5. **Run** the chosen command with the keys and settings it needs.
 
@@ -256,7 +276,7 @@ The logs are public too, so [`logs.py`](../../backend/ingestion/logs.py) prints 
 
 ## What is not tested
 
-- **The React screens.** They are type-checked, but no test clicks through them. The compiler checks the shapes the frontend *declares*, not what the API really sends, so a mismatch between the two goes unnoticed. The [UI demo](../ui/README.md) runs on its own sample data, so it can hide one too.
+- **The React screens.** They are type-checked, and the rules behind some of them are tested, but no test clicks through them. The compiler checks the shapes the frontend *declares*, not what the API really sends, so a mismatch between the two goes unnoticed. The [UI demo](../ui/README.md) runs on its own sample data, so it can hide one too.
 - **Real services.** Google sign-in, Gemini, DeepSeek, Cloudflare, Supabase Storage and Gmail are always replaced. A change on their side will not fail a test.
 - **Deployment.** No test runs against the live site.
 
@@ -267,6 +287,7 @@ The logs are public too, so [`logs.py`](../../backend/ingestion/logs.py) prints 
 | A rule inside one module | `tests/unit/` |
 | A route, permission or response | `tests/api/` |
 | SQL, a lock, a cascade or the queue | `tests/integration/`, marked with `pytestmark = pytest.mark.integration` |
-| The Worker or the page chooser | `worker/index.test.mjs` or `tests/pagePicker.test.mjs` |
+| The Worker | `frontend/worker/index.test.mjs` |
+| A rule on the site | `frontend/tests/`. Put the rule in a small file without React, as `quizAnswer.ts` does, so Node can import it |
 
-If the change adds a new backend file that the Postgres tests depend on, check that the `integration` list in `tests.yml` covers it. Otherwise a change to that file will not run them.
+If the change adds a new backend *folder* that the Postgres tests depend on, add it to the `integration` list in `tests.yml`. A test already checks this for files directly in `backend/`, but not for folders.

@@ -4,7 +4,7 @@ How the website works, from the first script that runs to the Cloudflare Worker 
 
 Related pages: [backend](backend.md), [search and agents](search-and-agents.md), [ingestion](ingestion.md), [database](database.md), [tests and CI](tests-and-ci.md).
 
-**On this page:** [The big picture](#the-big-picture) · [Startup](#startup) · [Routes](#routes) · [Who sees what](#who-sees-what) · [State](#state) · [API calls](#api-calls) · [Home](#home) · [Graph](#graph) · [Tutor](#tutor) · [Citations and the PDF viewer](#citations-and-the-pdf-viewer) · [Admin](#admin) · [Uploading a book](#uploading-a-book) · [The page chooser](#the-page-chooser) · [Styling](#styling) · [The Cloudflare Worker](#the-cloudflare-worker) · [Development and builds](#development-and-builds) · [Tests](#tests) · [The UI demo](#the-ui-demo) · [Known gaps](#known-gaps)
+**On this page:** [The big picture](#the-big-picture) · [Startup](#startup) · [Routes](#routes) · [Who sees what](#who-sees-what) · [State](#state) · [API calls](#api-calls) · [Home](#home) · [Graph](#graph) · [Tutor](#tutor) · [Citations and the PDF viewer](#citations-and-the-pdf-viewer) · [Maths, tables and figures](#maths-tables-and-figures) · [Admin](#admin) · [Uploading a book](#uploading-a-book) · [The page chooser](#the-page-chooser) · [Styling](#styling) · [The Cloudflare Worker](#the-cloudflare-worker) · [Development and builds](#development-and-builds) · [Tests](#tests) · [The UI demo](#the-ui-demo) · [Known gaps](#known-gaps)
 
 ## The big picture
 
@@ -16,6 +16,7 @@ The site is a **single-page app**: the browser loads one HTML file and one set o
 | React Router 7 | Matches the address to a page |
 | `react-pdf` and `pdfjs-dist` | Read and draw PDFs in the browser |
 | `react-markdown` | Turns the tutor's Markdown into formatted text |
+| KaTeX | Draws formulas |
 | Vite 6 and TypeScript 5 | Build the site and check its types |
 
 There is no component library, chart library or state library. Each would add weight for something this site does in a few files. The graph decision is explained in [design decision 15](../design-decisions.md#15-hand-written-svg-graph-no-chart-library).
@@ -23,10 +24,10 @@ There is no component library, chart library or state library. Each would add we
 ```mermaid
 flowchart TD
     Main["main.tsx"] --> App["App.tsx<br/>routes"]
-    App --> Guard["ProtectedRoute<br/>/tutor and /admin only"]
+    App --> Guard["ProtectedRoute<br/>/tutor, /admin and /pdf"]
     App --> Layout
     Guard --> Layout["Layout<br/>nav bar + MeProvider"]
-    Layout --> Pages["Home, Graph, Tutor, Admin"]
+    Layout --> Pages["Home, Graph, Tutor, Admin, one PDF"]
     Pages --> Parts["Tabs, panels, GraphCanvas,<br/>PagePicker, PdfViewer"]
     Pages --> Api["api.ts"]
     Parts --> Api
@@ -50,6 +51,7 @@ flowchart TD
 | `/graph` | `GraphPage`, filling the window | Anyone |
 | `/tutor` | `TutorPage` | Signed in |
 | `/admin` | `AdminPage` | Admin |
+| `/pdf/:documentId` | `PdfPage`, one book at `?page=N` | Signed in |
 | `/login` | Redirects to `/` and keeps the query, such as `?error=oauth_failed` | Anyone |
 | `/study` | Redirects to `/tutor` | Signed in |
 | `/quiz` | Redirects to `/tutor?tab=quiz` | Signed in |
@@ -68,10 +70,15 @@ The query string (the part after `?`) carries choices worth linking to:
 
 | Parameter | Used by | Meaning |
 |---|---|---|
-| `tab` | Tutor | `learn`, `quiz`, `flashcards` or `books`. Anything else means `learn` |
+| `tab` | Tutor | `learn`, `practice`, `quiz`, `flashcards` or `books`. Anything else means `learn` |
 | `q` | Learn tab | A question to ask straight away |
 | `document` | Learn tab | Study this one book |
+| `exercise` | Learn tab | Work on this printed exercise |
+| `page` | `/pdf/...` | The page to open at. Page 1 if it is missing |
 | `error` | Home's sign-in card | Why sign-in failed |
+| `next` | Home's sign-in links | After a failed sign-in, the page to return to once it works |
+
+[`PdfPage`](../../frontend/src/pages/PdfPage.tsx) shows one book's PDF and a link to study it with the tutor. Page links in flashcard emails lead here.
 
 ## Who sees what
 
@@ -81,12 +88,13 @@ The query string (the part after `?`) carries choices worth linking to:
 | Right of the nav | Sign in | *Guest (rate limited)*, Logout | Email, Logout |
 | Home | Sign-in card, book titles | Question box, tutor link | Same as a guest |
 | Graph | Concepts and excerpts | + *Study this concept*, *Open page* for shared books | + *Open page* for every book |
-| Tutor | Sent to Home | All four tabs | + saved session, *Send to subscribers*, preview of every book |
+| Tutor | Sent to Home | All five tabs | + saved session, *Send to subscribers*, preview of every book |
+| One PDF | Sent to Home | Shared books only | Every book |
 | Admin | Sent to Home | Sent to Home | Everything |
 
 There are two checks:
 
-- `ProtectedRoute` calls `isAuthenticated()`, which is true when `/me` answers 200. Until then it shows *Checking session…*. A visitor goes to Home.
+- `ProtectedRoute` calls `isAuthenticated()`, which is true when `/me` answers 200. Until then it shows *Checking session…*. A visitor goes to Home. If the server or network fails, that says nothing about who you are, so it shows a message and a *Try again* button instead.
 - [`AdminPage`](../../frontend/src/pages/AdminPage.tsx) waits for the signed-in user to load, then sends anyone who isn't the admin to Home.
 
 **These checks are for convenience, not security.** Anyone can change JavaScript in their own browser. The real protection is in the API, which checks every request again. See [backend](backend.md) and [design decision 10](../design-decisions.md#10-three-access-levels-and-models-chosen-by-role).
@@ -119,6 +127,22 @@ Other places state lives:
 
 Signing in and out use ordinary links, `/auth/google` and `/logout`, not API calls. The browser leaves the app, the server sets or clears the cookie, and the site loads fresh. No old user data can be left in memory.
 
+### Returning after sign-in
+
+Someone who opens a protected page signed out should end up there after signing in, for example from a link in a flashcard email.
+
+```mermaid
+flowchart LR
+    P["ProtectedRoute<br/>saves the address"] --> H["Home"]
+    H --> S["signInUrl()<br/>/auth/google?next=..."]
+    S --> G["Google"]
+    G -- "worked" --> B["The page you wanted"]
+    G -- "failed" --> E["Home with ?error= and ?next="]
+    E --> S
+```
+
+`ProtectedRoute` keeps the address in React Router's state, which travels with a page change but does not show in the address bar. [`signIn.ts`](../../frontend/src/signIn.ts) adds it to the sign-in link. The backend's `safe_next` accepts only known pages of this site, so a crafted link cannot send you elsewhere after you sign in. Without a saved page, you land on Home.
+
 ## API calls
 
 Every address the site calls is in [`api.ts`](../../frontend/src/api.ts), one function each. The shapes of the data are in [`types.ts`](../../frontend/src/types.ts), with some beside the calls in `api.ts`. TypeScript checks these only at build time. If the backend changes an answer, nothing on the site notices until that part is used.
@@ -139,7 +163,7 @@ Most calls go through `request()`:
 | Text | That text |
 | An object with `message` | The message, plus *Next chat in ~N min.* and *N left today.* when the server sent those numbers |
 | Any other object | The raw JSON |
-| Missing, or the answer is not JSON | The HTTP status text, such as *Bad Gateway* |
+| Missing, or the answer is not JSON | The HTTP status text, or *Request failed (502)* when that is empty, as it always is over HTTP/2 |
 
 Each component catches the error and shows it in red near the control that caused it. There is no global error page and no automatic retry.
 
@@ -147,7 +171,7 @@ Some calls do not use `request()`:
 
 | Function | Why |
 |---|---|
-| `isAuthenticated` | A 401 is a normal answer here, not an error |
+| `isAuthenticated` | A 401 is a normal answer here and means signed out. Any other failure is still an error |
 | `uploadBook`, when files are kept locally | Sends a form with a file, not JSON |
 | `putFile` | Uses `XMLHttpRequest`, because `fetch` cannot report upload progress |
 | `getPdf` | Returns a file, not JSON |
@@ -216,17 +240,18 @@ The view can be 125 to 3000 units wide, which is 8 times closer to 3 times furth
 
 Typing in *Find a concept* outlines every matching node and lists the first 8 matches. The search runs in the browser over the loaded nodes, so it cannot find a concept outside those 150.
 
-The panel shows the description, the books, the excerpts and the connected concepts, which are buttons that move to that concept. *Open page* appears only when the server says `can_open_pdf`. Signed-in people get *Study this concept*, which opens `/tutor?q=Teach me <name>`.
+The panel shows the description, the books, the excerpts and the connected concepts, which are buttons that move to that concept. Formulas in the text are drawn, and any figures the server sends appear below the excerpts. *Open page* appears only when the server says `can_open_pdf`. Signed-in people get *Study this concept*, which opens `/tutor?q=Teach me <name>`.
 
 ## Tutor
 
-[`TutorPage`](../../frontend/src/pages/TutorPage.tsx) draws four tabs and only the chosen one. Switching tabs removes the old one, so its messages, quiz or cards are lost. It also clears `?q=` and `?document=`, so that going back to Learn does not ask the same question again.
+[`TutorPage`](../../frontend/src/pages/TutorPage.tsx) draws five tabs and only the chosen one. Switching tabs removes the old one, so its messages, quiz or cards are lost. It also clears `?q=`, `?document=` and `?exercise=`, so that going back to Learn does not ask the same question again.
 
 Learn, Quiz and Flashcards all call the same `chat()` function with a different `mode`. What happens after that is in [search and agents](search-and-agents.md).
 
 | Tab | Mode sent | Searches | Reads from the answer |
 |---|---|---|---|
-| Learn | `tutor`, or `chat` with *Socratic tutor* off | Whole library or one book | `brief` (the text) and `sources` |
+| Learn | `tutor`, or `chat` with *Socratic tutor* off | Whole library or one book | `brief` (the text), `sources` and `eval.citation_errors` |
+| Practice | none | none | none. It reads `/exercises` instead |
 | Quiz | `quiz` | Whole library | `structured.questions` and `sources` |
 | Flashcards | `flashcards` | Whole library | `structured.items` and `sources` |
 | Books | none | none | none |
@@ -256,15 +281,37 @@ sequenceDiagram
 - **Enter** sends and **Shift+Enter** starts a new line.
 - The controls choose the scope, the Socratic mode, how to search (`auto`, `vector`, `graph` or `hybrid`) and, if offered, the model.
 - A question in `?q=` starts a new session.
-- With no `?q=`, the admin's most recent saved session is loaded, including its last cited page. Guests' chats are not reloaded.
+- With no `?q=` and no `?exercise=`, the admin's most recent saved session is loaded, including its last cited page. Guests' chats are not reloaded.
+- If the backend found a problem with the citations, `AnswerBlock` shows it in a yellow box under the answer.
+
+### Practice
+
+[`PracticeTab`](../../frontend/src/components/tutor/PracticeTab.tsx) lists exercises printed in the books, one book and chapter at a time. The backend pairs each exercise with its printed solution, and only exercises with a usable solution are listed. [Design decision 31](../design-decisions.md#31-pair-exercises-with-their-printed-solutions-by-rules-and-keep-solutions-apart) says how and why.
+
+Each one is an [`ExerciseCard`](../../frontend/src/components/tutor/ExerciseCard.tsx):
+
+- **The solution is not in the page until you ask.** `/exercises` never includes it. *Show solution* fetches it from `/exercises/<id>/solution`, so you cannot see it early by accident, not even in the browser's tools.
+- The question's page and the solution's page are buttons if you may open that PDF, and plain text if not.
+- `flow()` in [`exerciseText.ts`](../../frontend/src/exerciseText.ts) tidies the text. A PDF breaks lines where the printed line ended, so it joins them and mends split words, but keeps lists and short lines apart.
+
+*Work on it with the tutor* opens `/tutor?exercise=<id>`. The Learn tab then changes:
+
+| Part | With an exercise |
+|---|---|
+| Top | The exercise card, still with *Show solution* |
+| Scope and *Socratic tutor* | Replaced by a link back to all exercises. The mode is always `tutor` |
+| Request | Also sends `exercise_id`, so the server can compare your attempt with the solution |
+| Saved session | Not loaded |
+
+You cannot send a message until the exercise has loaded. `TutorPage` gives `LearnTab` the exercise id as its React `key`, so another exercise starts with an empty thread.
 
 ### Quiz
 
-[`QuizTab`](../../frontend/src/components/tutor/QuizTab.tsx) sends a topic and gets multiple-choice questions. Marking happens in the browser, because each question arrives with its `correct_choice`. The first pick locks the question, outlines the right choice in green and a wrong pick in red. Scores are not saved. Someone could read the answers in the browser's tools, which is fine for self-study.
+[`QuizTab`](../../frontend/src/components/tutor/QuizTab.tsx) sends a topic and gets multiple-choice questions. Marking happens in the browser, because each question arrives with its `correct_choice`. That is the text of the right choice, not its position, so [`isCorrectChoice`](../../frontend/src/components/tutor/quizAnswer.ts) compares the texts and ignores spaces around them, as the backend does. The first pick locks the question, outlines the right choice in green and a wrong pick in red. Scores are not saved. Someone could read the answers in the browser's tools, which is fine for self-study.
 
 ### Flashcards
 
-[`FlashcardsTab`](../../frontend/src/components/tutor/FlashcardsTab.tsx) makes cards that flip when clicked.
+[`FlashcardsTab`](../../frontend/src/components/tutor/FlashcardsTab.tsx) makes cards that flip when clicked. The page chips are separate buttons below the flip area, so the keyboard reaches both.
 
 - *Email me* sends the cards to your own address.
 - *Send to subscribers*, for the admin, emails everyone signed up to one book: the book of the first source. The cards searched the whole library, so check that they fit that book first.
@@ -290,7 +337,7 @@ flowchart LR
     C -- click --> V["PdfViewer<br/>that book, that page"]
 ```
 
-[`AnswerBlock`](../../frontend/src/components/AnswerBlock.tsx) shows the Markdown, then one chip per citation below it. The tags in the text stay as plain text. `react-markdown` does not run HTML found in an answer, so a model cannot add a script to the page.
+[`AnswerBlock`](../../frontend/src/components/AnswerBlock.tsx) shows the answer, then one chip per citation below it, then any [figures](#maths-tables-and-figures) and citation warnings. The tags in the text stay as plain text. `react-markdown` does not run HTML found in an answer, so a model cannot add a script to the page.
 
 `findSource()` looks in this order:
 
@@ -306,21 +353,74 @@ The page to open always comes from the tag, even when the source was a fallback.
 [`PdfViewer`](../../frontend/src/components/PdfViewer.tsx) takes a book and a page.
 
 1. It downloads the whole PDF from `/documents/<id>/file`, with the cookie. The API refuses a guest if the book is not shared, and the viewer shows that reason.
-2. `react-pdf` draws every page, one above the other. Pages are 240 to 640 pixels wide, depending on the space.
-3. It scrolls to the asked-for page. A new citation in the same book scrolls without downloading again.
-4. The page box follows as you scroll, and typing a number jumps there. While the viewer scrolls itself, it ignores scroll events briefly (400 ms, or 50 ms for a jump), so the two do not fight.
+2. It gives every page an empty box of the right size, starting with the first page's shape and then correcting pages that differ. This way each page has its final place before it is drawn.
+3. It scrolls to the asked-for page, and again if the sizes change.
+4. It draws only the pages near the one you see: one before and three after. The rest stay empty boxes, so a long book does not fill the memory. Pages are 240 to 640 pixels wide, depending on the space.
+5. The page box follows as you scroll, and typing a number jumps there. While the viewer scrolls itself, it ignores scroll events briefly (400 ms, or 50 ms for a jump), so the two do not fight.
+
+The pages scroll inside their own box. Its maximum height in the CSS matters: without one the box would grow to fit the whole book and there would be nothing to scroll.
+
+A new citation in the same book scrolls without downloading again. The viewer reports the visible page through `onPageChange`, and Learn, Quiz and Flashcards store it. That is why clicking the same citation again, after scrolling away, jumps back: the stored page really changes.
 
 `pdf.js`, the library under `react-pdf`, reads PDFs in a **web worker**, a background script that keeps the page responsive. [`pdfWorker.ts`](../../frontend/src/pdfWorker.ts) says where that script is. Its version must match the one `react-pdf` uses, which is why [`package.json`](../../frontend/package.json) pins `pdfjs-dist` to exactly 4.8.69. This is not related to the Cloudflare Worker.
+
+## Maths, tables and figures
+
+The code is in `frontend/src/rich/`. How the results look is in [UI design](../ui-design.md#maths-tables-and-figures).
+
+| File | Job |
+|---|---|
+| [`splitMath.ts`](../../frontend/src/rich/splitMath.ts) | Finds formulas in text |
+| [`FormulaView.tsx`](../../frontend/src/rich/FormulaView.tsx) | Shows one formula |
+| [`katexRender.ts`](../../frontend/src/rich/katexRender.ts) | Turns one formula into HTML with KaTeX |
+| [`MathText.tsx`](../../frontend/src/rich/MathText.tsx) | Plain text with formulas: quizzes, flashcards, exercises, excerpts, captions |
+| [`RichText.tsx`](../../frontend/src/rich/RichText.tsx) | Markdown with formulas and tables: the tutor's answers |
+| [`markdownPlugins.ts`](../../frontend/src/rich/markdownPlugins.ts) | Adds formulas and tables to `react-markdown` |
+| [`FigureList.tsx`](../../frontend/src/rich/FigureList.tsx), [`pickFigures.ts`](../../frontend/src/rich/pickFigures.ts), [`figureUrl.ts`](../../frontend/src/rich/figureUrl.ts) | Show figures, choose which, and say where the images are |
+
+### Formulas
+
+Formulas are written in **LaTeX**, a text notation for maths: `\(x^2\)` inside a line, `\[x^2\]` on a line of its own. A dollar sign is always just a dollar sign, so prices are safe. Code is never searched for maths.
+
+```mermaid
+flowchart LR
+    T["Answer text"] --> H["hideMath()<br/>swaps formulas for marks"]
+    H --> M["react-markdown<br/>+ table rules"]
+    M --> P["Marks become<br/>formulas again"]
+    P --> F["FormulaView"]
+    K["KaTeX, loaded on<br/>the first formula"] --> F
+```
+
+The swap is needed because Markdown would read the backslashes and underscores in a formula as its own signs.
+
+- **Loaded on demand.** KaTeX, its styles and its fonts download the first time a formula appears. Pages without maths never pay for it.
+- **Never blank.** Until KaTeX arrives, or if it cannot read a formula, you see the formula as written.
+- **Safe.** The formula is put on the page as HTML, but only as KaTeX's own output with `trust` off, which blocks links and similar commands. Formulas over 4,000 characters are not drawn, and macros and sizes are limited.
+- **Accessible.** KaTeX also adds MathML, which screen readers can read.
+- **Wide formulas** scroll in their own box instead of widening the page.
+
+### Tables
+
+`react-markdown` does not read tables written with `|` by itself. A small rule in `markdownPlugins.ts` finds them and builds real tables, which scroll sideways when wide. It builds page elements, never HTML text, so nothing in an answer can become a script.
+
+### Figures
+
+A figure is a picture cut from a book page: a figure, a table or an equation. The site shows them if a source or a concept has a `figures` list. **The backend in this version does not send any yet**, so for now they appear only in the demo.
+
+- `pickFigures()` prefers figures on the pages the answer cites. If those have none, it uses the figures of all its sources. Each appears once.
+- `FigureList` shows three, then a *Show N more* button. Images load only when they come near the screen.
+- The caption is also the text for screen readers. If an image fails to load, a sentence says so.
+- Images are expected at `/documents/<id>/figures/<figure id>`.
 
 ## Admin
 
 The Admin page stacks three parts: `BookManager` with `manage` on, [`ModelsPanel`](../../frontend/src/components/admin/ModelsPanel.tsx) and [`DatabasePanel`](../../frontend/src/components/admin/DatabasePanel.tsx).
 
-**Managing books.** `manage` adds uploading, deleting one or many, sharing a PDF, choosing pages again and opening flashcard signup. Two things must both be true for these to show: the page passed `manage`, and the user is the admin. Most buttons go through one helper, `act()`: it disables that book's buttons, does the action, reloads the list and shows any error.
+**Managing books.** `manage` adds uploading, deleting one or many, sharing a PDF, choosing pages again, checking exercises and opening flashcard signup. Two things must both be true for these to show: the page passed `manage`, and the user is the admin. Most buttons go through one helper, `act()`: it disables that book's buttons, does the action, reloads the list and shows any error.
 
-**Deleting** always goes through [`ConfirmDeleteModal`](../../frontend/src/components/ConfirmDeleteModal.tsx), which names up to 10 books and counts the rest.
+**Deleting** always goes through [`ConfirmDeleteModal`](../../frontend/src/components/ConfirmDeleteModal.tsx), which names up to 10 books and counts the rest. *Select all* and *Delete* act only on books the search shows. A ticked book that the search hides is left alone. The rule is in [`bookSelection.ts`](../../frontend/src/components/admin/bookSelection.ts).
 
-**Progress.** While a book is being processed, the list reloads every 4 seconds (`POLL_MS`). The next timer starts only after an answer, so slow answers never pile up. Nothing is asked while the browser tab is hidden. It stops when no book has work left, or when the work is paused or failed.
+**Progress.** While a book is being processed, the list reloads every 4 seconds (`POLL_MS`). The next timer starts only after an answer, so slow answers never pile up. Nothing is asked while the browser tab is hidden. It stops when no book has work left, or when the work is paused or failed. A book whose exercises are waiting to be matched keeps it going too.
 
 [`IngestionStatus`](../../frontend/src/components/admin/IngestionStatus.tsx) turns the counts into one line at a time:
 
@@ -335,11 +435,34 @@ The Admin page stacks three parts: `BookManager` with `manage` on, [`ModelsPanel
 
 What these stages mean is in [ingestion](ingestion.md).
 
+### Solution manuals and the match report
+
+A **solution manual** is a PDF that holds only solutions to another book. You mark it when uploading, or later in the report of the PDF. A manual has no *Study*, *Exercises* or flashcard signup button. *Make it a book to study* turns it back.
+
+The *Exercises* button on a book opens [`ExerciseReport`](../../frontend/src/components/admin/ExerciseReport.tsx), which shows how pairing exercises with solutions went:
+
+- Warnings, unclear numbers, solutions without an exercise, and numbers that jumped.
+- A table per chapter: found, matched, *pointer only* (the solution just says where to look) and without a solution.
+- Every exercise with its solution, so you can check them.
+
+| Button | What it does |
+|---|---|
+| Match exercises, Match again | Asks for a new match |
+| Use the manual anyway | Accepts a manual that was not used because it did not seem to fit. Shown only then |
+| It is right | Releases a very long solution that was held back |
+| Add solution, Correct | Saves your text and its page |
+| Remove solution | Students no longer get this exercise |
+| Undo my change | Drops your decision |
+
+The matching itself runs in the worker, not in the browser. While it waits, the report shows the last result.
+
+### Models and database
+
 **Models** shows which models each agent uses for you and for guests, and whether each provider has a key. The server never sends the keys. **Database** shows counts, links to Supabase, warnings about missing or old vectors, and three sample chunks per book when you press *Sample*.
 
 ## Uploading a book
 
-[`UploadPanel`](../../frontend/src/components/admin/UploadPanel.tsx) collects a title, a description, whether to share the PDF, and the file. It refuses files that do not end in `.pdf` or are over 50 MB (`MAX_PDF_MB`), the most Supabase's free plan stores in one file. Then the page chooser opens. Nothing leaves the browser until the last button.
+[`UploadPanel`](../../frontend/src/components/admin/UploadPanel.tsx) collects a title, a description, whether to share the PDF, whether it is a book or the solution manual of one, and the file. It refuses files that do not end in `.pdf` or are over 50 MB (`MAX_PDF_MB`), the most Supabase's free plan stores in one file. Then the page chooser opens. Nothing leaves the browser until the last button.
 
 ```mermaid
 sequenceDiagram
@@ -347,14 +470,14 @@ sequenceDiagram
     participant A as API
     participant S as Storage
     B->>B: Pick a PDF, read it, choose pages
-    B->>A: POST /documents/uploads (title, size, shared)
+    B->>A: POST /documents/uploads (title, size, shared, manual)
     alt Supabase storage
         A-->>B: mode "signed", a one-time upload address
         B->>S: PUT the PDF, showing progress
-        B->>A: POST /documents/uploads/ID/complete (page count, skipped pages)
+        B->>A: POST /documents/uploads/ID/complete (page count, page choice)
     else Files kept on the server
         A-->>B: mode "direct"
-        B->>A: POST /documents (the file and skipped pages)
+        B->>A: POST /documents (the file and page choice)
     end
     A-->>B: worker "running" or "waiting"
     B->>B: Reload the list, progress appears
@@ -362,17 +485,25 @@ sequenceDiagram
 
 The PDF goes straight to storage in production, so a large file never has to pass through the API server. The server picks the mode, so the site needs no setting. `running` means processing has started. `waiting` means it starts within the hour.
 
-*Choose pages* on an existing book downloads its PDF and opens the same chooser with the current choice. Saving sends only the new list of skipped pages.
+*Choose pages* on an existing book downloads its PDF and opens the same chooser with the current choice. Saving sends only the new lists of skipped and solution pages.
 
 ## The page chooser
 
-A textbook has pages that add nothing to search, such as the index. Skipping them saves the free daily allowance and keeps results clean. Everything runs in the browser, before anything is sent: see [design decision 23](../design-decisions.md#23-the-admin-chooses-pages-before-anything-is-sent-to-a-model).
+A textbook has pages that add nothing to search, such as the index. Skipping them saves the free daily allowance and keeps results clean. Other pages hold printed solutions, which the tutor must not quote by accident. So each page has one of three states:
+
+| State | What happens to the page |
+|---|---|
+| Included | Searched, cited and read for the graph |
+| Skipped | Left out of everything |
+| Solutions | Used only to match solutions to exercises. Never searched or cited |
+
+ Everything runs in the browser, before anything is sent: see [design decision 23](../design-decisions.md#23-the-admin-chooses-pages-before-anything-is-sent-to-a-model).
 
 | File | Job |
 |---|---|
 | [`PagePicker.tsx`](../../frontend/src/pagePicker/PagePicker.tsx) | The grid, the range box and the buttons |
 | [`pdfSource.ts`](../../frontend/src/pagePicker/pdfSource.ts) | Reads page text, bookmarks and thumbnails with `pdf.js` |
-| [`suggestions.ts`](../../frontend/src/pagePicker/suggestions.ts) | Decides which pages to suggest. Plain rules, no AI |
+| [`suggestions.ts`](../../frontend/src/pagePicker/suggestions.ts) | Suggests pages to skip and pages with solutions. Plain rules, no AI |
 | [`ranges.ts`](../../frontend/src/pagePicker/ranges.ts) | Turns `1-12, 498-512` into page numbers and back |
 
 Page numbers count from the PDF's first page, not the numbers printed in the book.
@@ -385,9 +516,9 @@ Page numbers count from the PDF's first page, not the numbers printed in the boo
 
 ### Choosing
 
-Click a page to skip or keep it, or type ranges and press Enter. A bad range explains itself, for example *"9-2" runs backwards.* The arrow keys, Home and End move between pages, and Space or Enter switches one. You must keep at least one page.
+Click a page to go from included to skipped to solutions and round again, or type ranges in one of the two boxes and press Enter. A page has one state, so the box changed last wins. For a solution manual there is no solutions box: every page that is not skipped holds solutions. A bad range explains itself, for example *"9-2" runs backwards.* The arrow keys, Home and End move between pages, and Space or Enter switches one. You must keep at least one page to study, or for a manual at least one page that is not skipped.
 
-### The suggestion rules
+### Rules for pages to skip
 
 The rules would rather miss a page than drop a useful one. `suggestSkips()` works in this order:
 
@@ -413,9 +544,18 @@ A section must also be in a believable place, and it can run only so far:
 
 "Near the front" means the first 12 pages or the first 12% of the book, whichever is more. "Back" means after 70%. References must look like references even when the outline marks the end. A section always stops where a new chapter or a protected section begins.
 
+### Rules for pages with solutions
+
+`suggestSolutions()` runs next, and never on a solution manual.
+
+1. It looks for a heading such as *Solutions*, *Exercise Solutions*, *Answer key* or *Answers to the odd-numbered exercises*, on a page not already suggested for skipping.
+2. Numbered items, such as `3.` or `Solution 3`, must follow on that page or the next. *Solutions* is also a chapter title in chemistry, and this tells them apart.
+3. It carries on over the next pages while items continue. One long solution may fill up to two pages without a new item. If the bookmarks say where the section ends, that is used instead.
+4. It stops at a skipped page, at a heading such as *Appendix*, *Glossary* or *Index*, or where the next chapter opens.
+
 ## Styling
 
-All styles are in one file, [`global.css`](../../frontend/src/styles/global.css), using plain CSS and class names. The colours and their uses are in [UI design](../ui-design.md#visual-language).
+Styles are plain CSS with class names. [`global.css`](../../frontend/src/styles/global.css) holds nearly everything and loads [`rich.css`](../../frontend/src/styles/rich.css), for maths, tables and figures. KaTeX brings its own styles. The colours and their uses are in [UI design](../ui-design.md#visual-language).
 
 - **Variables** at the top (`--bg`, `--text`, `--accent`, `--danger` and others) hold the colours, corner size and font. Change one and the whole site follows.
 - **Shared classes** do most of the work: `.btn` with `.btn-primary`, `.btn-ghost` or `.btn-danger`, plus `.panel`, `.section-label` and `.cite-chip`.
@@ -457,7 +597,7 @@ Two lists must agree: `API_PATHS` in the Worker, and `run_worker_first` in [`wra
 
 | Addresses | Go to |
 |---|---|
-| `/auth/...`, `/documents`, `/sessions` and everything under them | API |
+| `/auth/...`, `/documents`, `/sessions`, `/exercises` and everything under them | API |
 | `/me`, `/logout`, `/health`, `/chat`, `/search` | API |
 | `/graph/...`, `/flashcards/...`, `/admin/...` | API |
 | `/graph`, `/flashcards`, `/admin` on their own | Site, because they are pages |
@@ -499,9 +639,11 @@ There are three ways the site reaches the API, and the site's code is the same i
 | `make app` | FastAPI, port 8000, from `dist/` | Directly |
 | Production | Cloudflare | The Worker |
 
-The dev proxy plays the Worker's part, so the cookie works locally too. It matches the start of an address, so it cannot tell the page `/graph` from the API's `/graph/data`. While developing, reach Graph and Admin by clicking links from Home. If you open or refresh `/graph` or `/admin` on port 5173, FastAPI answers with the last built site, whose scripts Vite does not have, or says the site is not built.
+The dev proxy plays the Worker's part, so the cookie works locally too. Like the Worker, it must tell the page `/graph` from the API's `/graph/data`. Its keys for `/graph`, `/admin` and `/flashcards` start with `^`, which makes them patterns that match only the addresses under them. Refreshing one of those pages therefore stays with Vite.
 
-`dist/` contains `index.html` and an `assets/` folder. File names include a code made from their contents, so a new build never gets mixed up with old cached files. Without the Worker, [`backend/api/main.py`](../../backend/api/main.py) serves the same folder and lists each page address by hand. A new page in `App.tsx` needs a line there too.
+A new API address needs a line here as well as in the Worker's two lists.
+
+`dist/` contains `index.html` and an `assets/` folder. Both builds use [`katexFonts.ts`](../../frontend/katexFonts.ts), which ships KaTeX's fonts only as `woff2`, the format current browsers read, instead of three copies of each. File names include a code made from their contents, so a new build never gets mixed up with old cached files. Without the Worker, [`backend/api/main.py`](../../backend/api/main.py) serves the same folder and lists each page address by hand. A new page in `App.tsx` needs a line there too.
 
 ## Tests
 
@@ -510,11 +652,17 @@ The dev proxy plays the Worker's part, so the cookie works locally too. It match
 | File | Tests | Covers |
 |---|---|---|
 | [`worker/index.test.mjs`](../../frontend/worker/index.test.mjs) | 5 | Which addresses are forwarded, methods and bodies, redirects with cookies, and that a browser cannot fake its address |
-| [`tests/pagePicker.test.mjs`](../../frontend/tests/pagePicker.test.mjs) | 12 | The suggestion rules on invented books, 1000 pages in under a second, and reading ranges |
+| [`tests/pagePicker.test.mjs`](../../frontend/tests/pagePicker.test.mjs) | 15 | The skip and solution rules on invented books, 1000 pages in under a second, and reading ranges |
+| [`tests/richText.test.mjs`](../../frontend/tests/richText.test.mjs) | 14 | Formulas, tables and figures, and that text can never become HTML |
+| [`tests/api.test.mjs`](../../frontend/tests/api.test.mjs) | 3 | Errors always have a message, only a 401 means signed out, and the sign-in link |
+| [`tests/quizAnswer.test.mjs`](../../frontend/tests/quizAnswer.test.mjs) | 2 | Marking a quiz, also with the demo's questions |
+| [`tests/bookSelection.test.mjs`](../../frontend/tests/bookSelection.test.mjs) | 2 | Searching books, and leaving hidden ones alone |
+| [`tests/devProxy.test.mjs`](../../frontend/tests/devProxy.test.mjs) | 2 | Which addresses the dev proxy forwards |
+| [`tests/exerciseText.test.mjs`](../../frontend/tests/exerciseText.test.mjs) | 2 | Joining the lines of an exercise |
 
 On GitHub, a change in `frontend/` runs `npm test` and `npm run build`. A change to the Worker also runs the Python tests. See [tests and CI](tests-and-ci.md).
 
-The React components have no automated tests. The type check catches wrong data shapes, and the demo makes it quick to click through every screen.
+Apart from the maths, table and figure components, the React components have no automated tests. Rules worth testing are kept in small files of their own, such as `quizAnswer.ts`, so they can be tested without a browser. The type check catches wrong data shapes, and the demo makes it quick to click through every screen.
 
 ## The UI demo
 
@@ -526,7 +674,7 @@ flowchart LR
     Entry["demo/main.tsx<br/>HashRouter + control bar"] --> Demo
     Mock["mockApi.ts<br/>replaces window.fetch"] --> Demo
     Data["sampleData.ts"] --> Mock
-    Pdf["Stand-ins for reading PDFs"] --> Demo
+    Pdf["Stand-ins for PDFs and figures"] --> Demo
 ```
 
 | Problem | Answer |
@@ -535,9 +683,9 @@ flowchart LR
 | There is no sign-in | [`demo/main.tsx`](../../frontend/src/demo/main.tsx) catches clicks on `/auth/google` and `/logout` and switches role. The role is kept in `localStorage`, the browser's small store for a site |
 | A file on disk has no server to answer `/tutor` | `HashRouter` puts the page after a `#`, as in `index.html#/tutor` |
 | Browsers will not load module scripts from disk | [`vite.demo.config.ts`](../../frontend/vite.demo.config.ts) puts the script and styles inside the HTML |
-| The books are invented, so there are no PDFs | The build swaps `PdfViewer` and `pdfSource` for [`DemoPdfViewer.tsx`](../../frontend/src/demo/DemoPdfViewer.tsx) and [`demoPdfSource.ts`](../../frontend/src/demo/demoPdfSource.ts) |
+| The books are invented, so there are no PDFs | The build swaps `PdfViewer` and `pdfSource` for [`DemoPdfViewer.tsx`](../../frontend/src/demo/DemoPdfViewer.tsx) and [`demoPdfSource.ts`](../../frontend/src/demo/demoPdfSource.ts), and `figureUrl` for [`demoFigureUrl.ts`](../../frontend/src/demo/demoFigureUrl.ts), which draws small sample figures |
 
-The fake backend copies the main access rules: a visitor gets 401 and a guest gets 403 on admin actions. It differs in two places. Its visitors see only shared books on Home, while the real API lists every title. Its guests can open any PDF, while the real API allows only shared ones. The page chooser always shows the same 64-page book, but the suggestions come from the real rules. Uploads, deletes and processing progress are pretend and last until a reload.
+The fake backend copies the main access rules: a visitor gets 401 and a guest gets 403 on admin actions. It differs in two places. Its visitors see only shared books on Home, while the real API lists every title. Its guests can open any PDF from the graph, while the real API allows only shared ones. The page chooser always shows the same 64-page book, but the suggestions come from the real rules. Uploads, deletes and processing progress are pretend and last until a reload.
 
 When you add an API call, add it to `mockApi.ts`. Until then the demo shows *The demo has no sample data for...*. Then run `npm run build:demo`, because the demo file is committed and does not rebuild itself.
 
@@ -547,11 +695,7 @@ These come from reading the code. Accessibility gaps in the design are listed in
 
 | Gap | Effect |
 |---|---|
-| `.pdf-viewport` has a minimum height but no maximum | The PDF box probably grows to fit the whole book instead of scrolling inside itself, so jumping to a cited page may do nothing. Check this one in a browser |
-| `PdfViewer` draws every page at once | Long books use a lot of memory and open slowly |
-| `ProtectedRoute` does not handle a network failure | It stays on *Checking session…* |
-| *Select all* in the book list ignores the filter | It also selects books you cannot see. The confirmation names only the first 10 |
-| `LearnTab` ignores the `eval` result | Citation warnings that `AnswerBlock` can show never appear |
-| Page chips on flashcards cannot be reached with the keyboard | They can only be clicked |
-| An error that is not JSON uses only the status text, which HTTP/2 leaves empty | The message can be blank, so nothing appears. The *Request failed (status)* fallback is not reached |
-| After sign-in you always land on Home | The page you first wanted is forgotten |
+| Sign-in links on Graph do not pass on the page | You land on Home. Only being sent away from a protected page is remembered |
+| *Study* on a book loads the admin's latest session | It can be about another book, and the next question joins that session |
+| Practice and the concept panel do not store the visible page | After scrolling away, clicking the same page button again does not jump back |
+| One openable excerpt turns on *Open page* for all of a concept's figures | A guest may get a button for a book that is not shared. The viewer then shows the reason |

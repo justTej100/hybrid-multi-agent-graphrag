@@ -10,6 +10,7 @@ Related pages: [backend](backend.md), [ingestion](ingestion.md), [database](data
 - [Splitting a question](#splitting-a-question)
 - [Quizzes and flashcards](#quizzes-and-flashcards)
 - [The tutor](#the-tutor)
+- [Working on an exercise](#working-on-an-exercise)
 - [Three ways to search](#three-ways-to-search)
 - [A worked example](#a-worked-example)
 - [Finding concepts by meaning](#finding-concepts-by-meaning)
@@ -39,7 +40,8 @@ The state is a dictionary called `PipelineState`:
 |---|---|---|
 | `user_input` | `run_study` | The question, after up to 6 earlier messages |
 | `mode` | The request | `chat`, `tutor`, `summary`, `quiz` or `flashcards` |
-| `scope` | The request | The whole library or one book. Only `ready` books are searched for pages |
+| `scope` | The request | The whole library or one book. Only `ready` books are searched, and never solution manuals |
+| `exercise` | The request | An exercise and its solution, for the tutor. Private to the planner and the checks |
 | `retrieval_mode` | The request | `auto`, `vector`, `graph` or `hybrid` |
 | `refined_query`, `steps` | Refiner | The better query, and smaller searches if needed |
 | `retrieved_chunks`, `retrieved_graph_facts` | Query | Page text, and sentences from the graph |
@@ -66,7 +68,7 @@ If the excerpts do not hold the answer, it must start with "Your books don't cov
 
 | Check | Modes | Uses a model? |
 |---|---|---|
-| "Not covered" passes at once, since it claims nothing | chat, summary, tutor | No |
+| "Not covered" passes at once, since it claims nothing | chat, summary, tutor (not on an exercise) | No |
 | More than bare tags: at least 18 words | chat, summary | No |
 | Every cited page was really found, in the book it names | chat, summary, tutor | No |
 | The quiz questions are well formed | quiz | No |
@@ -157,19 +159,58 @@ For a [split question](#splitting-a-question) the tutor works on one step at a t
 
 Another model call compares the reply with the target idea. For a split question, it also looks for answers to later steps. That part runs even for `reveal`, because revealing step 1 must not give away step 2. A move that may state the idea, with no later steps, skips the check.
 
-A leaking reply is written again with the **same plan**, so the target does not move. If the third draft still leaks, the student gets the plan's `fallback_question`, a safe question made in advance. That counts as passed.
+A leaking reply is written again with the **same plan**, so the target does not move. The plan also keeps the steps it was made from, because the Refiner may split the question differently on a retry. If the third draft still leaks, the student gets the plan's `fallback_question`, a safe question made in advance. That counts as passed.
+
+## Working on an exercise
+
+A student can work on an [exercise from the book](backend.md#exercises-and-solutions). The tutor then compares the attempt with the printed solution, without giving it away.
+
+| Part | Sees the exercise | Sees the solution |
+|---|---|---|
+| Refiner, search | Yes | No |
+| Planner | Yes | Yes |
+| Writer | Yes | No, only the plan |
+| Leak check, groundedness check | Yes | Yes |
+
+The writer cannot copy what it never saw. The plan's target idea can still hold a part of the solution, so the reply is checked as well.
+
+**The plan is held to the rules by code.** In `_exercise_plan`, `reveal` becomes a strong hint and `not_covered` becomes a question, whatever the model chose. If a student gives up, the tutor says they can press *Show solution*. That is a button and not the tutor's decision, so no clever message can talk the tutor into it.
+
+**Every reply is checked, whatever the move**, in two ways:
+
+1. `copies_solution` looks for 6 words in a row from the solution (or all of a shorter one) that are not in the exercise or the conversation. This is plain code. Very short solutions, such as "4", are left to the next check, because they appear in many harmless sentences.
+2. A model judges whether the reply gives away any part the student has not said, in any words.
+
+If the third draft still leaks, the student gets a fixed question, `EXERCISE_FALLBACK`. The planner has seen the solution, so its own question might hold it.
+
+Eval's remarks could quote the solution too. They are replaced by fixed sentences before they reach the student or the next search. A reworded leak can still get past the model, so this lowers the risk but does not remove it.
 
 ## Three ways to search
 
 `retrieve()` is used by the named modes and by the benchmark. What is measured is therefore what those modes use ([decision 6](../design-decisions.md#6-three-retrieval-modes-plus-auto-fused-with-rrf)).
 
-**Vector.** The question becomes a list of 768 numbers, like every chunk did ([embeddings](ingestion.md#embeddings-and-the-daily-budget)). *pgvector*, an add-on for Postgres, finds the chunks whose numbers point in the most similar direction. This is good when the book says the same thing in other words. The last 256 question vectors are kept, so repeating a question costs nothing.
+**Vector.** The question becomes a list of 768 numbers, like every chunk did ([embeddings](ingestion.md#embeddings-and-the-daily-budget)). *pgvector*, an add-on for Postgres, finds the chunks whose numbers point in the most similar direction. This is good when the book says the same thing in other words.
+
+The chunks are found through an *index*, a shortcut that looks at promising vectors instead of all of them. It does not know which book a vector belongs to. Vectors from other books are dropped afterwards, which could leave too few. So `nearest_chunks` in [`chunks.py`](../../backend/data/chunks.py) tells pgvector 0.8 or newer to keep looking until enough are left, up to 100,000 vectors. Older versions look at 1,000 to begin with.
+
+The last 256 question vectors are kept, so repeating a question costs nothing.
 
 **Graph.** The question's words are compared with concept names. From those *seed* concepts, weight flows along links to related concepts. Pages are ranked by the weight of the concepts on them. This can find a page that shares no words with the question. `KnowledgeGraphAdapter.retrieve_pages` in [`adapter.py`](../../backend/knowledge_graph/adapter.py) does it, with the maths in [`ranking.py`](../../backend/knowledge_graph/ranking.py). No language model is needed.
 
 **Hybrid.** Runs both and merges the two rankings.
 
-If there is no graph, or no concept matches, `hybrid` uses the vector ranking alone, and `graph` finds nothing. The pipeline then answers from no excerpts, which should lead to "not covered". `meta.retrieval.graph` says `ok`, `no_entity_match` or `unavailable`.
+If there is no graph, or no concept matches, `hybrid` uses the vector ranking alone, and `graph` finds nothing. The pipeline then answers from no excerpts, which should lead to "not covered". `meta.retrieval.graph` says `ok`, `no_entity_match`, `unavailable` or `failed`.
+
+If the graph gives an error, it depends on the mode:
+
+| Mode | What happens |
+|---|---|
+| `auto` | The answer is written without graph facts |
+| `hybrid` | The vector ranking is used alone |
+| `graph` | A 503, because the graph was asked for by name |
+| The benchmark | The error is recorded, so a broken graph cannot pass as `hybrid` |
+
+A search inside one book that is not ready finds nothing. It never widens to the whole library.
 
 The writer gets at most 12 chunks from `retrieve()`. In `graph` and `hybrid` they come from the best 8 pages.
 
@@ -206,7 +247,7 @@ Each step along a link passes on half, for two steps. Direction does not matter.
 | bucket | | 0.298 | | 0.298 |
 | overflow page | | | 0.149 | 0.149 |
 
-If several neighbours pass weight to a concept in the same step, only the largest counts. After step 1, at most 40 new concepts are followed further.
+If several neighbours pass weight to a concept in the same step, only the largest counts. A concept such as *data* can touch hundreds of others. So after step 1 only the 40 strongest new concepts are followed further. A neighbour is stronger if more pages of the searched books state the link, and if the concept it comes from weighs more. The others still get their weight from step 1.
 
 ### 3. Score the pages
 

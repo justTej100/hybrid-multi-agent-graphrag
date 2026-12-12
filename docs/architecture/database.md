@@ -1,6 +1,6 @@
 # Database
 
-Argus keeps almost everything in one Postgres database: books, their text, the vectors used for search, the knowledge graph, the work queue and the daily limits. Only the PDF files live somewhere else (see [Backend](backend.md)).
+Argus keeps almost everything in one Postgres database: books, their text, the vectors used for search, the knowledge graph, exercises and their solutions, the work queue and the daily limits. Only the PDF files live somewhere else (see [Backend](backend.md)).
 
 This page explains every table in [`database/schema.sql`](../../database/schema.sql) and the code in [`backend/data/`](../../backend/data/) that uses them. The [docs README](../README.md) has the overview.
 
@@ -11,6 +11,7 @@ This page explains every table in [`database/schema.sql`](../../database/schema.
 - [How vectors are stored and searched](#how-vectors-are-stored-and-searched)
 - [How the knowledge graph is stored](#how-the-knowledge-graph-is-stored)
 - [The page queue](#the-page-queue)
+- [The matching queue](#the-matching-queue)
 - [The daily counters](#the-daily-counters)
 - [Row-level security](#row-level-security)
 - [How the schema is applied](#how-the-schema-is-applied)
@@ -47,6 +48,10 @@ erDiagram
     documents ||--o{ chunks : "is cut into"
     documents ||--o{ chunk_embeddings : "owns"
     documents ||--o{ flashcard_subscriptions : "has signups"
+    documents ||--o| exercise_runs : "is matched by"
+    documents ||--o{ exercises : "asks"
+    exercises ||--o| exercise_solutions : "has one solution"
+    documents ||--o{ exercise_solutions : "prints"
     documents ||--o{ kg_mentions : "mentions concepts"
     documents |o--o{ kg_edges : "states links"
     chunks ||--o| chunk_embeddings : "has one vector"
@@ -84,6 +89,24 @@ erDiagram
     flashcard_subscriptions {
         uuid document_id PK, FK
         text email PK
+    }
+    exercise_runs {
+        uuid document_id PK, FK
+        int wanted
+        int done
+    }
+    exercises {
+        uuid id PK
+        uuid document_id FK
+        int chapter
+        int number
+        text question
+    }
+    exercise_solutions {
+        uuid exercise_id PK, FK
+        uuid document_id FK
+        int page_number
+        text content
     }
     kg_entities {
         text key PK
@@ -134,6 +157,8 @@ erDiagram
     }
 ```
 
+One link is missing from the diagram because it is not a foreign key. `documents.manual_for` holds the id of the book that a solution manual belongs to. If it were a foreign key, deleting the book would have to delete the manual or clear the column, and a cleared column would turn the manual into an ordinary book that students can search.
+
 There is no users table. Sign-in is a signed cookie holding the email ([why](../design-decisions.md#11-signed-cookie-sessions-instead-of-a-hosted-auth-service)), so rows that belong to a person store the email.
 
 ## Every table
@@ -159,8 +184,9 @@ One row per book. Code: [`documents.py`](../../backend/data/documents.py).
 | `uploaded_at` | timestamp, default now | Also decides whose pages are processed first |
 | `ingest_tries` | integer, default 0 | How often opening the PDF has failed |
 | `ingest_note` | text | Why work is paused, such as a used-up daily limit |
+| `manual_for` | UUID, not a foreign key | Set when this PDF is the solution manual of another book. Empty for an ordinary book |
 
-`ready` means the book can be searched. Its graph may still be growing. Only `ready` books are searched (`get_scope_document_ids`).
+`ready` means the book can be searched. Its graph may still be growing. Only `ready` books are searched, and never a solution manual (`get_scope_document_ids`). Guests do not see manuals in the book list.
 
 ### `pending_uploads`
 
@@ -171,9 +197,10 @@ Uploads that were given an address but have not been confirmed. A book exists on
 | `id` | UUID, primary key | Becomes the book's id |
 | `title`, `description`, `shared` | as in `documents` | Copied to the book on confirmation |
 | `storage_path` | text, required | Chosen by the server, never by the browser |
+| `manual_for` | UUID | Copied to the book too. See [`documents`](#documents) |
 | `created_at` | timestamp, default now | Decides when the upload is too old |
 
-`confirm_upload` deletes the pending row, inserts the book and inserts one queue row per page, all in one transaction. A second click finds no pending row and changes nothing.
+`confirm_upload` deletes the pending row, inserts the book, inserts one queue row per page and asks for its exercises to be matched, all in one transaction. A second click finds no pending row and changes nothing.
 
 An upload can be confirmed for 24 hours (`CONFIRM_HOURS`). The worker deletes its file and row after 48 hours (`FORGET_HOURS`). The gap means a file is never cleared while it can still be confirmed.
 
@@ -192,8 +219,57 @@ The work queue: one row per PDF page. [The page queue](#the-page-queue) explains
 | `lease_token` | UUID | Which claim holds the page now |
 | `lease_until` | timestamp | When the claim ends, or the earliest next try |
 | `graph_builder` | text | `ai` or `free`. Empty until the graph is built, for blank pages, and for pages from before this column existed |
+| `is_solutions` | boolean, default false | The page holds printed solutions. It is also `skipped` in both stages |
 
 Primary key: `document_id` and `page_number` together.
+
+So a page has one of three uses: study, skipped or solutions. A solution page never gets chunks, vectors or concepts, which keeps it out of search, the graph and citations. Only exercise matching reads it. In a solution manual, every page that is not skipped is a solution page.
+
+### `exercises`
+
+The numbered exercises printed in a book. Code: [`exercises.py`](../../backend/data/exercises.py). The rules that find them are in [Ingestion](ingestion.md), and the reasons in [decision 31](../design-decisions.md#31-pair-exercises-with-their-printed-solutions-by-rules-and-keep-solutions-apart).
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | UUID, primary key | Stays the same when the book is matched again |
+| `document_id` | UUID, foreign key to `documents` | The book |
+| `chapter`, `number` | integers, required | Numbers start again in each chapter, so both are needed |
+| `question` | text, required | As the PDF gives it, line by line |
+| `page_number`, `last_page` | integers, required | Where it starts and ends |
+| `held` | boolean, default false | It looks like two exercises run together, so students do not get it until the admin decides |
+| `locked` | boolean, default false | The admin decided on the solution, so matching leaves that decision alone |
+
+Book, chapter and number together are unique.
+
+### `exercise_solutions`
+
+The printed solution of an exercise. An exercise without a row here has no known solution.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `exercise_id` | UUID, primary key, foreign key to `exercises` | At most one solution per exercise |
+| `document_id` | UUID, foreign key to `documents` | The PDF it is printed in: the book or its manual |
+| `page_number`, `last_page` | integers, required | Where it is printed |
+| `content` | text, required | |
+| `pointer` | boolean, default false | It only says where to look, such as "See the website", so there is nothing to show |
+
+Index: `exercise_solutions_document_idx` on the PDF.
+
+Solutions have their own table so that reading an exercise never brings its solution along. `for_students` returns only exercises that have a real solution and are not held, and it does not select the solution. `get_exercise` and `list_exercises` do return it, for the solution route, the tutor's checks and the admin.
+
+### `exercise_runs`
+
+Which books need their exercises matched. [The matching queue](#the-matching-queue) explains the counters.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `document_id` | UUID, primary key, foreign key to `documents` | Never a manual |
+| `wanted` | integer, default 0 | Goes up with every change that needs a new match |
+| `done` | integer, default 0 | The value of `wanted` that the last finished match started from |
+| `tries` | integer, default 0 | Failed tries since the last change |
+| `trusted` | boolean, default false | The admin accepts a manual that does not seem to fit the questions |
+| `error` | text | Why the last try failed |
+| `report` | JSONB, default `{}` | What the admin should look at |
 
 ### `chunks`
 
@@ -338,6 +414,10 @@ flowchart TD
     D --> V["chunk_embeddings"]
     C --> V
     D --> F["flashcard_subscriptions"]
+    D --> X["exercises"]
+    D --> XR["exercise_runs"]
+    D --> XS["exercise_solutions<br/>printed in this PDF"]
+    X --> XS
     D --> M["kg_mentions"]
     D --> E["kg_edges from this book"]
     M -. "then delete_unused_entities" .-> K["concepts no page mentions"]
@@ -350,7 +430,10 @@ Solid lines are cascades that Postgres carries out. The dotted line is code. A c
 | Action | What goes | What stays |
 |---|---|---|
 | Delete a book | Everything in the diagram. The route deletes the PDF first | Concepts and links from other books, saved chats (including their quoted excerpts), both counters |
-| Skip a page (`set_skipped`) | Its chunks, vectors, mentions and links, and concepts nobody else mentions | Its queue row, now `skipped` |
+| Delete a book that has a manual | The book, as above | The manual. It stays marked as one, so students still cannot see or search it |
+| Delete a manual | The solutions taken from it. Exercises that used them are unlocked, and the book is matched again | The book and its exercises |
+| Turn a book into a manual, or back (`set_manual_for`) | Its own exercises, and the solutions other books took from it. The route then sets its pages again, so a new manual also loses its chunks, vectors and concepts | The PDF. The books involved are matched again |
+| Skip a page or mark it as solutions (`set_skipped`) | Its chunks, vectors, mentions and links, and concepts nobody else mentions | Its queue row, now `skipped`. The exercises are matched again |
 | Include a page again | Nothing | It is queued with fresh tries |
 | Delete a study session | Its messages, by cascade | The app has no button or route for this |
 
@@ -366,7 +449,16 @@ The model turns each chunk into 768 numbers. `halfvec` stores each number in 2 b
 
 **The vector index.** `chunk_embeddings_embedding_idx` uses HNSW, a web of links between nearby vectors. A search walks the web instead of comparing every row. It is fast, but approximate: it can miss a close match.
 
-There is one more catch. With an HNSW index, pgvector finds candidates first and applies filters such as "only this book" afterwards. A search in one small book of a big library can therefore return fewer rows than it asked for. The app sets none of pgvector's options for this. On a small library Postgres may skip the index and compare everything.
+There is one more catch. With an HNSW index, pgvector finds candidates first (40 by default) and applies filters such as "only this book" afterwards. In a big library, all 40 could come from other books. `_hnsw_settings` in [`chunks.py`](../../backend/data/chunks.py) prevents that, depending on the installed version of pgvector:
+
+| pgvector | Settings | Effect |
+|---|---|---|
+| 0.8 or newer | `hnsw.ef_search` 100, `hnsw.iterative_scan` `relaxed_order`, `hnsw.max_scan_tuples` 100,000 | Starts with 100 candidates and keeps looking until enough are left, up to about 100,000 vectors |
+| Older | `hnsw.ef_search` 1,000 | Cannot keep looking, so it starts with more candidates. A small book can still come up short |
+
+`relaxed_order` finds more, but can return rows slightly out of order, so `_nearest` sorts them again. The settings last for one transaction and do not leak to the next user of the connection. On a small library Postgres may skip the index and compare everything.
+
+**Chunk order.** A chunk id ends in its number on the page, and sorted as text `_c10` would come before `_c2`. Queries that need reading order therefore sort by the length of the id first.
 
 **Models never mix.** Vectors from two models cannot be compared. Each row stores the model's name, and every search asks for one name. The name includes the pooling, the way the model combines its word vectors into one, because that changes the numbers too. `EMBED_MODEL` in [`embeddings.py`](../../backend/ingestion/embeddings.py) is `@cf/baai/bge-base-en-v1.5#cls` ([why this model](../design-decisions.md#24-bge-base-en-v15-on-cloudflare-workers-ai)).
 
@@ -407,7 +499,7 @@ Each page has two stages: **embed** (cut into chunks, make vectors) and then **g
 | `pending` | Waiting, being worked on, or waiting to try again | The same |
 | `done` | Chunks and vectors saved | Concepts saved, or the page was blank |
 | `failed` | Three tries used | Three tries used |
-| `skipped` | Left out by the admin | Left out by the admin |
+| `skipped` | Left out by the admin, or a page of solutions | The same |
 | `not_built` | Not used | Nothing was set up that could build a graph |
 
 "Being worked on" is not a state of its own. It is `pending` with a `lease_token` and a `lease_until` in the future. A crashed worker therefore never leaves a page stuck in a "running" state.
@@ -468,17 +560,34 @@ Opening the PDF is counted apart, in `documents.ingest_tries`. Three failures, o
 |---|---|
 | At least one embedded | `ready` |
 | None embedded, some failed | `error`: "No page of this book could be processed." |
+| A solution manual with at least one solution page | `ready`. It has nothing to embed |
 | All skipped | `error`: "Every page is skipped, so there is nothing to study." |
 
 `requeue` is behind the admin's two buttons. *Resume* ends the waiting between tries and queues `not_built` pages. *Retry* does that too, and gives failed pages and failed books fresh tries.
 
 [Ingestion](ingestion.md) follows the worker from start to finish.
 
+## The matching queue
+
+Matching exercises needs no outside service and takes the whole book at once, so it does not use the page queue. `exercise_runs` has one row per book and two counters. A book needs matching while `wanted` is higher than `done`.
+
+1. A new book, a change of pages, a new or deleted manual, or the admin's *undo* raises `wanted`, in the same transaction as the change itself. *Match again* and *Retry* raise it too.
+2. The worker reads the text of the book and its manuals, and pairs exercises with solutions.
+3. `save_match` replaces the results in one transaction, but only if `wanted` is still the number the match started from. It then writes that number to `done`.
+
+If something changed during step 2, the result is thrown away and the book is matched again. A true or false "needs matching" flag could not tell the two changes apart.
+
+There is no lease. If two workers match the same book, both get the same result, so the second save does no harm.
+
+A failed match adds to `tries`. After three (`MAX_TRIES`), or at once if a PDF cannot be opened at all, the book waits for the admin. Any later change starts the tries again. The rest of the book does not wait for any of this.
+
+What the admin decided survives: a `locked` exercise keeps its solution, or its lack of one, as long as the exercise is still found in the book.
+
 ## The daily counters
 
 Both days change at 00:00 UTC. Neither table needs a clean-up job to reset it.
 
-**Guest questions (`chat_usage`).** One row per guest is reused every day. If `day_date` is not today, the count is read as zero. The admin is not counted. The limits themselves are in [`rate_limit.py`](../../backend/api/routers/rate_limit.py). The code reads the row, decides, then writes it, so two questions sent at the same instant can both get through.
+**Guest questions (`chat_usage`).** One row per guest is reused every day. If `day_date` is not today, the count is read as zero. The admin is not counted. The limits themselves are in [`rate_limit.py`](../../backend/api/routers/rate_limit.py). `record_chat` checks the wait and the daily limit and counts the question in one SQL statement. Postgres locks the row meanwhile, so of two questions sent at the same instant the second sees the first. A refused question is not counted.
 
 **Embedding allowance (`embedding_usage`).** Cloudflare gives away 10,000 neurons a day. The API and the ingestion runs add to the same row *before* each request, in a single statement: "add this much, but only if the total stays under the limit". Two processes can never both take the last part. If Cloudflare refuses the request, `return_neurons` takes the amount off again.
 
@@ -522,7 +631,11 @@ There are two connection pools. A pool keeps a few connections open and lends th
 
 The limits are low because Supabase's free session pooler allows about 15 connections. Use its session pooler address, not the transaction one ([setup](../hosting.md#2-supabase)). `connect()` lends a connection for one `with` block, which is one transaction: it commits at the end, or undoes everything if there is an error.
 
-If the asyncpg pool cannot be opened, `get_pool` logs a warning and the process stops trying. Guest counts and signups are then kept in memory until a restart. The main pool has no such fallback: its errors are raised.
+If the second pool cannot be opened within 10 seconds, `get_pool` raises `DatabaseUnavailable`, and the API answers 503, "The database did not answer. Try again in a minute." For the next 5 seconds (`POOL_RETRY_SECONDS`) calls fail at once instead of queueing. After that, a call tries again. It never switches to memory, because guest limits would start from zero and signups would be lost.
+
+The main pool waits up to 30 seconds for a connection and then raises its own error. That is not a `DatabaseUnavailable`, so the friendly 503 does not cover it.
+
+**Ids from addresses.** Postgres raises an error when text that is not a UUID is compared with a UUID column. `as_uuid` turns such an id into `None` first, so the answer is a normal 404.
 
 ## Memory mode
 
@@ -531,11 +644,12 @@ With `DATABASE_URL` empty, nothing touches Postgres. The same functions use the 
 | Postgres | In memory |
 |---|---|
 | `documents`, `chunks`, `chat_usage`, `flashcard_subscriptions`, `pending_uploads`, `ingestion_pages`, `embedding_usage` | One dictionary, list or set each |
+| `exercises`, `exercise_solutions`, `exercise_runs` | Two dictionaries, with each solution inside its exercise. `for_students` still leaves it out |
 | `study_sessions`, `study_messages` | One dictionary, with messages inside each session |
 | `chunk_embeddings` | Not kept. `keyword_search` scores chunks by how many of the question's words they contain |
 | Graph tables | Off, unless a test or the offline benchmark demo installs `MemoryGraph` from [`graph_memory.py`](../../backend/data/graph_memory.py) |
 
-The queue has two classes in `pages.py`, `_Postgres` and `_Memory`, with the same methods. `_run` picks one. `PostgresGraph` and `MemoryGraph` match each other in the same way.
+`pages.py` and `exercises.py` each have two classes, `_Postgres` and `_Memory`, with the same methods. `_run` picks one. `PostgresGraph` and `MemoryGraph` match each other in the same way.
 
 The cost is two versions to keep in step. Memory mode cannot show that the SQL, the locks or the cascades are right. The [integration tests](tests-and-ci.md#integration-tests-on-real-postgres) do that.
 

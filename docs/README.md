@@ -55,10 +55,12 @@ Each part has its own page: [Frontend](architecture/frontend.md), [Backend](arch
 
 ### What happens when a book is uploaded
 
-1. The admin picks a PDF, and the browser suggests pages to skip, such as the index.
+1. The admin picks a PDF, and the browser suggests pages to skip, such as the index, and pages with printed solutions.
 2. The PDF goes straight from the browser to storage, and the API adds one queue row per page. (With local storage, the PDF goes through the API instead.)
 3. A worker claims up to 32 pages at a time, cleans the text, cuts it into chunks and embeds them. The book is ready to study once no page is waiting for this step.
 4. The worker also reads each page for concepts and links, and saves them as the knowledge graph.
+
+The admin can also mark pages that hold printed solutions, or upload a separate solution manual. Before step 3, the worker pairs each exercise in the book with its solution, using rules and no model. Solution pages are never searched or quoted. Students find the exercises on the Tutor page, under Practice ([why it works this way](design-decisions.md#31-pair-exercises-with-their-printed-solutions-by-rules-and-keep-solutions-apart)).
 
 The queue is a Postgres table. If the worker stops or a daily limit runs out, finished pages are kept and the next run carries on. [Ingestion](architecture/ingestion.md) has the details.
 
@@ -84,7 +86,7 @@ The Query step can search in three ways:
 
 In `auto`, the default, the model chooses between a vector search, a lookup of links in the graph, or both. A question split into steps uses hybrid.
 
-If it is set up, a reranker then looks at the best passages again. In tutor mode, the reply is also checked so it doesn't give the answer away. [Search and agents](architecture/search-and-agents.md) explains each step.
+If it is set up, a reranker then looks at the best passages again. In tutor mode, the reply is also checked so it doesn't give the answer away. When the student is working on an exercise from a book, that check uses the printed solution. [Search and agents](architecture/search-and-agents.md) explains each step.
 
 ## Folder tree
 
@@ -113,8 +115,9 @@ hybrid-multi-agent-graphrag/
 │   │   ├── demo/             the fake backend and data behind docs/ui
 │   │   ├── pagePicker/       choosing a book's pages before upload
 │   │   ├── pages/            one file per page of the site
+│   │   ├── rich/             shows maths, tables and figures in text
 │   │   └── styles/           the look of the site
-│   ├── tests/                tests for the page chooser
+│   ├── tests/                tests for the site's rules, such as quiz marking
 │   └── worker/               the Cloudflare Worker
 └── tests/                    backend tests
     ├── api/                  through the API, with no database
@@ -196,9 +199,10 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `auth.py` | Handles Google sign-in, the login cookie and who is admin |
 | `chat.py` | Takes questions, and lists the admin's saved sessions |
 | `documents.py` | Lists, uploads, shares, processes and deletes books |
+| `exercises.py` | Lists exercises, shows a solution when asked, and gives the admin the match report |
 | `flashcards.py` | Emails flashcards and manages signups |
 | `graph.py` | Serves the public graph and concept details |
-| `rate_limit.py` | Sets the wait between a guest's questions and their daily limit |
+| `rate_limit.py` | Applies the wait between a guest's questions and their daily limit |
 
 ### `backend/data/`
 
@@ -207,6 +211,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `chunks.py` | Stores the pieces of text and their vectors, and searches them |
 | `connection.py` | Opens database connections and applies the schema |
 | `documents.py` | Stores each book's title, status and sharing |
+| `exercises.py` | Stores exercises, their solutions, and which books need matching |
 | `graph.py` | Stores the knowledge graph in Postgres |
 | `graph_memory.py` | Does the same in memory, for tests and the demo |
 | `memory.py` | Holds the other tables in memory when there is no database |
@@ -214,7 +219,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `sessions.py` | Stores the admin's saved study sessions |
 | `subscriptions.py` | Stores who signed up for a book's flashcards |
 | `uploads.py` | Tracks uploads that have started but not finished |
-| `usage.py` | Counts guests' questions and the daily embedding allowance |
+| `usage.py` | Checks and counts guests' questions and the daily embedding allowance |
 
 ### `backend/ingestion/`
 
@@ -225,6 +230,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `dispatch.py` | Asks GitHub to start processing now |
 | `embeddings.py` | Turns text into vectors with Cloudflare Workers AI |
 | `errors.py` | Tells a used-up limit apart from a bad page |
+| `exercises.py` | Finds a book's exercises and pairs them with their printed solutions |
 | `extractor.py` | Asks an AI model for a page's concepts and links |
 | `free_extractor.py` | Finds concepts with text rules instead of AI |
 | `furniture.py` | Removes repeated headers, footers and page numbers |
@@ -234,7 +240,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `reembed.py` | Makes all vectors again after the embedding model changes |
 | `runner.py` | Starts a worker, here or on GitHub |
 | `tokens.py` | Estimates how long a text is for the embedding model |
-| `worker.py` | Claims queued pages, embeds them and builds the graph |
+| `worker.py` | Matches exercises, then claims queued pages, embeds them and builds the graph |
 
 ### `backend/knowledge_graph/`
 
@@ -251,6 +257,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | File | What it does |
 |---|---|
 | `gmail.py` | Builds and sends flashcard emails |
+| `plain_math.py` | Turns formulas into readable plain text, because emails cannot draw them |
 
 ### `backend/evaluation/`
 
@@ -283,7 +290,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `architecture/frontend.md` | Explains the site, the Worker and the demo |
 | `architecture/tests-and-ci.md` | Explains the tests and the GitHub workflows |
 
-`ui/screenshots/` holds ten numbered pictures, `01-home-visitor.png` to `10-admin-choose-pages.png`, each named after its screen.
+`ui/screenshots/` holds thirteen numbered pictures, `01-home-visitor.png` to `13-admin-exercises.png`, each named after its screen.
 
 ### `frontend/`
 
@@ -291,6 +298,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 |---|---|
 | `demo.html` | Is the starting page for the demo build |
 | `index.html` | Is the starting page of the site |
+| `katexFonts.ts` | Keeps only the modern font files of KaTeX, the package that draws maths |
 | `package.json` | Lists the JavaScript packages and commands |
 | `package-lock.json` | Pins the exact package versions |
 | `tsconfig.json` | Sets the TypeScript rules for the site |
@@ -305,7 +313,13 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 |---|---|
 | `worker/index.js` | Sends API calls to the backend and everything else to the site |
 | `worker/index.test.mjs` | Tests the Worker against a fake backend |
+| `tests/api.test.mjs` | Tests error messages, the signed-in check and the sign-in link |
+| `tests/bookSelection.test.mjs` | Tests that a bulk action never touches a book the search hides |
+| `tests/devProxy.test.mjs` | Tests which addresses the dev server sends to the API |
+| `tests/exerciseText.test.mjs` | Tests joining the broken lines of a PDF |
 | `tests/pagePicker.test.mjs` | Tests the page suggestions and page ranges |
+| `tests/quizAnswer.test.mjs` | Tests quiz marking |
+| `tests/richText.test.mjs` | Tests maths, tables and figures, and that text never becomes HTML |
 
 ### `frontend/src/`
 
@@ -313,9 +327,11 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 |---|---|
 | `api.ts` | Holds every call the site makes to the backend |
 | `App.tsx` | Matches addresses to pages |
+| `exerciseText.ts` | Joins the lines of an exercise that the PDF broke up |
 | `main.tsx` | Starts the site |
 | `me.tsx` | Shares who is signed in with every page |
 | `pdfWorker.ts` | Tells the PDF reader where its background script is |
+| `signIn.ts` | Builds the Google sign-in link, which remembers the page the visitor wanted |
 | `types.ts` | Describes the data the API returns |
 | `vite-env.d.ts` | Gives TypeScript Vite's types |
 
@@ -326,13 +342,14 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `AdminPage.tsx` | Shows uploads, books, models and the database to the admin |
 | `GraphPage.tsx` | Shows the full-screen graph and a panel for the chosen concept |
 | `HomePage.tsx` | Introduces the site and holds the sign-in |
-| `TutorPage.tsx` | Holds the Learn, Quiz, Flashcards and Books tabs |
+| `PdfPage.tsx` | Shows one book open at one page, where links in flashcard emails lead |
+| `TutorPage.tsx` | Holds the Learn, Practice, Quiz, Flashcards and Books tabs |
 
 ### `frontend/src/components/`
 
 | File | What it does |
 |---|---|
-| `AnswerBlock.tsx` | Shows an answer with its page links |
+| `AnswerBlock.tsx` | Shows an answer with its page links and any figures |
 | `ConfirmDeleteModal.tsx` | Asks before deleting a book |
 | `GraphCanvas.tsx` | Draws the graph and handles zoom and dragging |
 | `Layout.tsx` | Draws the menu bar around each page |
@@ -340,22 +357,43 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `ProtectedRoute.tsx` | Sends visitors who aren't signed in back to Home |
 | `SignInCard.tsx` | Shows the Google sign-in button and any sign-in error |
 | `admin/BookManager.tsx` | Lists, uploads, shares and deletes books, and handles flashcard email signups |
+| `admin/bookSelection.ts` | Decides which books a search shows and a bulk action applies to |
 | `admin/DatabasePanel.tsx` | Shows database counts and stored text |
+| `admin/ExerciseReport.tsx` | Shows which exercises were matched, and lets the admin correct a pair |
 | `admin/IngestionStatus.tsx` | Shows how far a book has got and what failed |
 | `admin/ModelsPanel.tsx` | Shows which model each agent uses |
 | `admin/UploadPanel.tsx` | Walks through picking a PDF, choosing pages and confirming |
+| `tutor/ExerciseCard.tsx` | Shows one exercise, and its solution once asked for |
 | `tutor/FlashcardsTab.tsx` | Makes flashcards and emails them to you or, for the admin, to subscribers |
-| `tutor/LearnTab.tsx` | Is the chat with the tutor |
+| `tutor/LearnTab.tsx` | Is the chat with the tutor, also about one exercise |
+| `tutor/PracticeTab.tsx` | Lists the books' own exercises, a chapter at a time |
+| `tutor/quizAnswer.ts` | Decides whether a quiz choice is right |
 | `tutor/QuizTab.tsx` | Makes a quiz and marks it |
 
 ### `frontend/src/pagePicker/`
 
 | File | What it does |
 |---|---|
-| `PagePicker.tsx` | Shows the book's pages so the admin can keep or skip them |
+| `PagePicker.tsx` | Shows the book's pages so the admin can keep them, skip them or mark them as solutions |
 | `pdfSource.ts` | Reads the PDF in the browser |
 | `ranges.ts` | Reads and writes page lists like `1-12, 498-512` |
-| `suggestions.ts` | Suggests pages to skip, such as contents and index |
+| `suggestions.ts` | Suggests pages to skip, such as contents and index, and pages with solutions |
+
+### `frontend/src/rich/`
+
+| File | What it does |
+|---|---|
+| `FigureList.tsx` | Shows figures with their captions and a way to their page |
+| `figureUrl.ts` | Builds the address of a figure's image |
+| `FormulaView.tsx` | Shows one formula, and loads KaTeX the first time one is needed |
+| `katexRender.ts` | Turns one formula into HTML with KaTeX |
+| `markdownPlugins.ts` | Adds maths and tables to Markdown |
+| `MathText.tsx` | Shows plain text that may hold maths |
+| `pickFigures.ts` | Chooses which figures belong with an answer |
+| `RichText.tsx` | Shows Markdown with maths and tables |
+| `splitMath.ts` | Finds the maths in a text |
+
+The backend in this version does not send any figures yet, so `FigureList.tsx` only shows some in the demo.
 
 ### `frontend/src/demo/`
 
@@ -363,16 +401,18 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 |---|---|
 | `demo.css` | Styles the demo's control bar and stand-in book page |
 | `DemoPdfViewer.tsx` | Stands in for the PDF viewer |
+| `demoFigureUrl.ts` | Draws stand-ins for the figure images |
 | `demoPdfSource.ts` | Stands in for reading a real PDF |
 | `main.tsx` | Starts the real site with the fake backend |
 | `mockApi.ts` | Pretends to be the backend |
-| `sampleData.ts` | Holds the made-up books, graph and answers |
+| `sampleData.ts` | Holds the made-up books, graph, exercises and answers |
 
 ### `frontend/src/styles/`
 
 | File | What it does |
 |---|---|
-| `global.css` | Holds all the styling: black and white, in Inter |
+| `global.css` | Holds most of the styling: black and white, in Inter |
+| `rich.css` | Styles maths, tables and figures |
 
 ### `tests/`
 
@@ -381,11 +421,19 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `conftest.py` | Keeps tests off real services and signs in test users |
 | `fakes.py` | Holds the stand-in AI model, embedder and PDF maker |
 | `integration_services.py` | Holds the test database's address |
+| `api/test_blocking_calls.py` | Tests that slow storage and email calls don't hold up other requests |
+| `api/test_email_failures.py` | Tests that a failed email doesn't cost the student their cards |
+| `api/test_exercises_api.py` | Tests who sees exercises, and that a solution never leaves before it is asked for |
 | `api/test_routes.py` | Tests sign-in, books, chat, flashcards, admin and graph routes |
+| `api/test_sign_in_return.py` | Tests that sign-in returns to the wanted page and never to another site |
+| `api/test_unknown_ids.py` | Tests that ids which cannot exist give a 404 |
 | `api/test_uploads.py` | Tests uploading, choosing pages and carrying on |
 | `integration/conftest.py` | Empties the test database between tests |
 | `integration/test_end_to_end.py` | Takes a book from upload to answer and deletion on real Postgres |
+| `integration/test_exercises_postgres.py` | Tests matching, manuals and the admin's decisions on real Postgres |
+| `integration/test_guest_limit.py` | Tests that guest questions sent together cannot all pass |
 | `integration/test_queue.py` | Tests the page queue on real Postgres, including work done at the same time |
+| `integration/test_search_and_ids.py` | Tests searching one book in a big library, chunk order and impossible ids |
 
 ### `tests/unit/`
 
@@ -402,11 +450,16 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `test_eval_dataset.py` | Loading benchmark questions |
 | `test_eval_harness.py` | Running the benchmark |
 | `test_eval_metrics.py` | The benchmark's scores |
+| `test_exercise_matching.py` | Matching inside the worker, and when it runs again |
+| `test_exercises.py` | The rules that pair exercises with solutions |
 | `test_extractor.py` | Reading concepts from an AI answer |
 | `test_free_graph.py` | Building the graph without AI |
 | `test_furniture.py` | Removing headers, footers and watermarks |
 | `test_gemini_embedder.py` | The benchmark's Gemini embedder |
+| `test_graph_failures.py` | What a search does when the graph fails |
 | `test_graph_retrieval.py` | Finding pages through the graph |
+| `test_guest_limit_race.py` | Guest limits when questions arrive together or the database is away |
+| `test_hub_concepts.py` | Which links the search follows from a concept with hundreds of them |
 | `test_ingest_workflow.py` | That the public GitHub job keeps its security rules |
 | `test_ip_limit.py` | The limit per visitor |
 | `test_layout.py` | That only `backend/data/` talks to the database |
@@ -414,6 +467,8 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `test_models.py` | The model names, and that DeepSeek's thinking stays off |
 | `test_not_covered.py` | Admitting when the books don't cover a question |
 | `test_pipeline.py` | The four agents and the retry loop |
+| `test_plain_math.py` | Readable formulas in emails |
+| `test_production_settings.py` | The secure sign-in cookie, and that CI watches every backend module |
 | `test_providers.py` | Several providers, and backups when one fails |
 | `test_public_logs.py` | That secrets and book text stay out of the logs |
 | `test_rate_limit.py` | Guests' waiting time and daily limit |
@@ -426,6 +481,8 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `test_storage.py` | Saving PDFs, and which Supabase key is used |
 | `test_subscriptions.py` | Flashcard signups |
 | `test_tutor.py` | That the tutor asks first and doesn't leak answers |
+| `test_tutor_retry_steps.py` | That a retried tutor reply stays on the same step |
+| `test_vector_index_settings.py` | The vector index settings for each pgvector version |
 | `test_worker.py` | Processing a book page by page |
 | `test_worker_routes.py` | That the Cloudflare Worker forwards every API address |
 

@@ -9,6 +9,7 @@ Related pages: [ingestion](ingestion.md), [search and agents](search-and-agents.
 - [Every route](#every-route)
 - [Sign-in and cookies](#sign-in-and-cookies)
 - [Limits](#limits)
+- [Exercises and solutions](#exercises-and-solutions)
 - [Choosing a model](#choosing-a-model)
 - [PDF storage](#pdf-storage)
 - [Email](#email)
@@ -38,7 +39,7 @@ Simple routes, such as sharing a book, go straight to the data layer.
 
 **Two kinds of storage.** The data functions ask `using_postgres()` in [`connection.py`](../../backend/data/connection.py). With `DATABASE_URL` set they use Postgres. Without it they use lists and dictionaries in [`memory.py`](../../backend/data/memory.py), which vanish on restart. The fast tests use this. In that mode there are no embeddings, so search compares words, and there is no graph unless a test or the demo installs one.
 
-**Blocking work.** One Python process serves many requests by switching between them whenever one waits (`async`). Most slow calls that cannot wait politely, such as SQL and PDF reading, go to a thread with `asyncio.to_thread`. Otherwise everybody would wait for them.
+**Blocking work.** One Python process serves many requests by switching between them whenever one waits (`async`). Slow calls that cannot wait politely, such as SQL, PDF files and email, go to a thread with `asyncio.to_thread`. Otherwise everybody would wait for them.
 
 ## How a request travels
 
@@ -55,8 +56,9 @@ sequenceDiagram
     B->>W: POST /chat, with the cookie
     W->>C: same request
     C->>C: require_session, then choose_provider
+    C->>D: look up the session or exercise, if one is named
     C->>L: check_and_record_chat
-    L->>D: load_usage, save_usage
+    L->>D: record_chat
     C->>S: run_study
     S->>D: search chunks and concepts
     S-->>C: StudyResult
@@ -67,24 +69,29 @@ sequenceDiagram
 2. FastAPI checks the body against a model in [`schemas.py`](../../backend/api/schemas.py). A wrong type or an unknown `mode` gives a 422, and the route never runs.
 3. The route's *dependency* runs. That is a function FastAPI calls first, here `require_session`. It gives a 401 without a valid cookie.
 4. `choose_provider` refuses a model this person may not pick, with a 403.
-5. `check_and_record_chat` checks the guest limits. It counts the question **before** the answer is made, so a question that fails still uses one up.
-6. [`run_study`](../../backend/agents/service.py) runs the agents. They read through `backend/data`.
-7. For the admin, the question and answer are saved as a session. Guests' questions are not saved.
-8. If the request is for flashcards and asks for an email, the deck is sent. Then the JSON goes back.
+5. A `session_id` (admin only) or `exercise_id` is looked up now. A wrong one gives a 404 before any model is called or question counted.
+6. `check_and_record_chat` checks the guest limits. It counts the question **before** the answer is made, so a question that fails still uses one up.
+7. [`run_study`](../../backend/agents/service.py) runs the agents. They read through `backend/data`.
+8. For the admin, the question and answer are saved as a session. Guests' questions are not saved.
+9. If the request is for flashcards and asks for an email, the deck is sent, and `meta.email` says whether that worked. The cards come back either way.
 
 Failures become an HTTP status with a message that is safe to show:
 
 | Status | Meaning on `/chat` |
 |---|---|
-| 400 | There is no message from the user |
+| 400 | There is no message from the user, or an exercise is used outside tutor mode |
 | 401, 403 | Not signed in, or a model this account may not use |
-| 404 | The admin's `session_id` does not exist |
+| 404 | The admin's session does not exist, or the exercise is not available |
 | 422 | The body does not match the schema |
 | 429 | A guest limit, or the answer model is out of quota |
 | 502 | The model's key or the request was refused, or something unexpected broke |
-| 503 | The model is down, none is set up, or book search is paused |
+| 503 | The model is down, none is set up, book search is paused, `graph` mode has no answer from the graph, or the guest counts cannot be reached |
 
 The admin also gets a detail that names the agent and model. Text from the AI provider is never passed on, because it can quote a key or the book.
+
+**When the database is away.** Guest counts and flashcard signups use their own connection pool. If it cannot connect, `get_pool` raises `DatabaseUnavailable`, and the app answers 503. It never switches to memory, because limits would start again from zero and signups would be lost. For 5 seconds after a failure, calls fail at once. Then it tries again. Other database errors are not turned into this 503.
+
+**Ids that cannot exist.** Postgres gives an error for an id that is not a UUID (a long random id). `as_uuid` catches those for books and sessions, so they count as not found.
 
 ## Every route
 
@@ -94,8 +101,8 @@ The admin also gets a detail that names the agent and model. Text from the AI pr
 
 | Route | Who | What it does |
 |---|---|---|
-| `GET /auth/google` | Anyone | Sends the browser to Google |
-| `GET /auth/google/callback` | Anyone | Google returns here. Sets the cookie, or goes to `/?error=oauth_failed` |
+| `GET /auth/google` | Anyone | Sends the browser to Google. `?next=` names the page to return to |
+| `GET /auth/google/callback` | Anyone | Google returns here. Sets the cookie and goes to that page, or to `/?error=oauth_failed` |
 | `GET /logout` | Anyone | Removes the cookie and goes to `/` |
 | `GET /me` | Signed in | Email, whether this is the admin, remaining questions and allowed models |
 
@@ -112,13 +119,14 @@ The admin also gets a detail that names the agent and model. Text from the AI pr
 
 | Route | Who | What it does |
 |---|---|---|
-| `GET /documents` | Anyone | Lists books. The storage path, pause note, tries and progress are for the admin only |
+| `GET /documents` | Anyone | Lists books. Solution manuals, the storage path, pause note, tries, progress and match results are for the admin only |
 | `POST /documents/uploads` | Admin | Upload step 1: says where to send the PDF |
 | `POST /documents/uploads/{upload_id}/complete` | Admin | Upload step 2: checks the file arrived and queues its pages |
 | `POST /documents` | Admin | Upload through the API, for local storage |
-| `GET /documents/{document_id}/pages` | Admin | Page count and skipped pages |
-| `PUT /documents/{document_id}/pages` | Admin | Changes the skipped pages |
-| `POST /documents/{document_id}/ingestion/{action}` | Admin | `resume` carries on, `retry` also gives failed pages new tries |
+| `GET /documents/{document_id}/pages` | Admin | Page count, skipped pages and solution pages |
+| `PUT /documents/{document_id}/pages` | Admin | Changes what the pages are for |
+| `PUT /documents/{document_id}/manual` | Admin | Makes a PDF the solution manual of a book, or an ordinary book again |
+| `POST /documents/{document_id}/ingestion/{action}` | Admin | `resume` carries on. `retry` also gives failed pages new tries and matches the exercises again |
 | `GET /documents/{document_id}/status` | Signed in | Status, page count, scan warning and error |
 | `GET /documents/{document_id}/file` | Signed in | The PDF. Guests get a 403 unless the book is shared |
 | `PATCH /documents/{document_id}/shared` | Admin | Lets guests open the PDF, or stops it |
@@ -127,6 +135,16 @@ The admin also gets a detail that names the agent and model. Text from the AI pr
 | `POST /documents/bulk-delete` | Admin | The same for several books |
 
 The [ingestion page](ingestion.md#from-choosing-pages-to-the-queue) explains the upload steps.
+
+### Exercises: [`exercises.py`](../../backend/api/routers/exercises.py)
+
+| Route | Who | What it does |
+|---|---|---|
+| `GET /exercises` | Signed in | Exercises to practise, for one book or all. Without solutions |
+| `GET /exercises/{exercise_id}/solution` | Signed in | The printed solution and its page |
+| `GET /documents/{document_id}/exercises` | Admin | The match report, with every exercise and solution |
+| `POST /documents/{document_id}/exercises/match` | Admin | Matches the book again. `trust_manuals` accepts a manual that does not seem to fit |
+| `PUT /exercises/{exercise_id}/solution` | Admin | Corrects one pair: `set`, `keep`, `remove` or `undo` |
 
 ### Flashcards: [`flashcards.py`](../../backend/api/routers/flashcards.py)
 
@@ -165,10 +183,11 @@ The whole router requires the admin.
 |---|---|---|
 | `GET /health` | Anyone | `ok` and the time. It does not check the database |
 | `GET /`, `/tutor`, `/admin` | Anyone | The built site. The page then asks `/me` who is there |
+| `GET /pdf/{document_id}` | Anyone | The site, open at one page of a book. Links in flashcard emails lead here |
 | `GET /login`, `/study`, `/quiz`, `/flashcards`, `/library` | Anyone | Old addresses. They return the site, which redirects |
 | `/assets/...` | Anyone | The site's scripts and styles, if it has been built |
 
-Serving the `/admin` page to anyone is safe, because its data comes from routes that check. FastAPI also adds its own `/docs`, `/redoc` and `/openapi.json`. They are not turned off, but the Worker does not forward them.
+Serving `/admin` and `/pdf/...` to anyone is safe, because their data comes from routes that check. FastAPI also adds its own `/docs`, `/redoc` and `/openapi.json`. They are not turned off, but the Worker does not forward them.
 
 ## Sign-in and cookies
 
@@ -183,7 +202,7 @@ sequenceDiagram
     G-->>B: redirect to the callback, with a code
     B->>A: GET /auth/google/callback
     A->>G: swap the code for the email address
-    A-->>B: set argus_session, redirect to /
+    A-->>B: set argus_session, redirect to the page they came from
 ```
 
 This is OAuth: Google confirms who someone is, and we never see their password. The library is Authlib. Any Google account may sign in.
@@ -197,7 +216,9 @@ This is OAuth: Google confirms who someone is, and we never see their password. 
 | `Secure` | Only with `ENVIRONMENT=production` | Local development has no HTTPS |
 | `SameSite` | `lax` | Other sites cannot send it along with a POST |
 
-A second cookie, `session`, comes from Starlette's `SessionMiddleware`. Authlib uses it to remember a sign-in while the browser is away at Google.
+A second cookie, `session`, comes from Starlette's `SessionMiddleware`. It remembers the state of a sign-in, and the page to return to, while the browser is away at Google. It is `Secure` in production too.
+
+**Returning after sign-in.** `safe_next` accepts only a list of the site's own pages, such as `/tutor` or `/pdf/<id>`. Anything else becomes Home. Otherwise a link to our sign-in could send people on to a harmful site.
 
 **What this design cannot do.** Signing out removes the cookie from that browser. A copied cookie would work until it expires. To end every session at once, change `SECRET_KEY`.
 
@@ -220,6 +241,8 @@ These protect the free AI quota. [`rate_limit.py`](../../backend/api/routers/rat
 
 Every mode counts as one question. A refusal is a 429 with `retry_after_seconds` and `remaining_today`. `GET /me` returns the same numbers, so the site can show them first. The counts are in the `chat_usage` table, so a restart does not reset them.
 
+`record_chat` in [`usage.py`](../../backend/data/usage.py) checks both limits and counts the question in one SQL statement. If the two were separate, several questions sent at the same moment could all pass the check.
+
 ### Per-visitor limit
 
 Visitors have no email, so [`ip_limit.py`](../../backend/api/ip_limit.py) counts by network address. It applies to **one route only**, `GET /graph/concepts/{key}`: 60 requests a minute (`GRAPH_RATE_LIMIT_PER_MINUTE`, `0` turns it off).
@@ -229,6 +252,24 @@ Visitors have no email, so [`ip_limit.py`](../../backend/api/ip_limit.py) counts
 - An IPv6 address counts by its `/64` block, because one home gets a whole block.
 
 **Which address?** In production the API only sees Render's proxy. The Worker sends the real address in `X-Argus-Client-IP`, with a secret in `X-Argus-Proxy-Secret`. The API believes the address only if the secret equals `PROXY_SECRET`. Anyone could fake the header otherwise. If the secret is not set on both sides, all visitors share one allowance.
+
+## Exercises and solutions
+
+Students can practise with a book's own exercises. The worker [pairs them with the printed solutions](ingestion.md#matching-exercises-to-solutions).
+
+An exercise is available if all of these are true. Otherwise the answer is a 404:
+
+- It has a real solution, not only "see the website".
+- It is not *held*, which means it looked too long and waits for the admin.
+- Its book is `ready`.
+
+**Keeping solutions apart.** They have a table of their own, and the query behind `GET /exercises` returns none of their text. One route gives a solution to a student, and only when they ask. That answer is marked `no-store`, so the browser does not keep a copy. It also says whether this person may open the PDF at that page.
+
+**Working with the tutor.** `POST /chat` with an `exercise_id` needs `mode: "tutor"`. The search is limited to that book, and it counts as a normal question. The solution goes to the tutor's planner and checkers, never into the response ([how](search-and-agents.md#working-on-an-exercise)).
+
+**The admin's corrections** lock a pair, so later matching leaves it alone until `undo`. Changing or deleting the manual a solution came from also ends the lock.
+
+[Decision 31](../design-decisions.md#31-pair-exercises-with-their-printed-solutions-by-rules-and-keep-solutions-apart) has the reasons.
 
 ## Choosing a model
 
@@ -299,13 +340,17 @@ flowchart TD
 
 ## Email
 
-[`gmail.py`](../../backend/mail/gmail.py) sends flashcards through Gmail's mail server, with `GMAIL_USER` and a Google app password. Each email has an HTML and a plain text version. Text from cards is escaped, so it cannot add HTML. Page tags become links that start with `APP_BASE_URL`. They lead to `/pdf/<book>?page=<n>`, an address the site does not have today, so they do not open the book yet.
+[`gmail.py`](../../backend/mail/gmail.py) sends flashcards through Gmail's mail server, with `GMAIL_USER` and a Google app password. Each email has an HTML and a plain text version. Text from cards is escaped, so it cannot add HTML. Page tags become links that start with `APP_BASE_URL`. They open the book at that page, after sign-in if needed. Guests can only open shared books.
 
-| Where it starts | If Gmail is not set up |
-|---|---|
-| `POST /flashcards/email` | 503 |
-| `POST /flashcards/broadcast` | 503. Other failures are counted per person, and the rest still go out |
-| `POST /chat` with `email_flashcards` | Nothing is sent, and the cards still come back |
+Mail programs cannot draw formulas. [`plain_math.py`](../../backend/mail/plain_math.py) therefore turns LaTeX, the usual way to write maths, into plain characters: `\(\frac{a}{b}\)` becomes `a/b`. A formula it cannot read stays as written.
+
+If sending fails:
+
+| Where it starts | Gmail is not set up | Another failure, such as a refused login |
+|---|---|---|
+| `POST /flashcards/email` | 503 | 502 |
+| `POST /flashcards/broadcast` | 503 | Counted per person, and the rest still go out |
+| `POST /chat` with `email_flashcards` | The cards come back, and `meta.email` explains | The same |
 
 ## Settings
 
@@ -315,7 +360,7 @@ Most are read each time they are needed, by small functions such as `rerank_enab
 
 A bad number usually falls back to the default. Bad **model** settings stop the start, because they decide who can spend money.
 
-`ENVIRONMENT=production` changes three defaults: cookies become `Secure`, PDFs go to Supabase, and books are processed on GitHub.
+`ENVIRONMENT=production` changes three defaults: both cookies become `Secure`, PDFs go to Supabase, and books are processed on GitHub.
 
 ## Startup and shutdown
 
