@@ -392,4 +392,24 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 
 **Cost.** One more thing to check for each book, though the pages are suggested. The rules are for English books with numbered exercises. Solutions on pages that were not marked stay searchable, and the report warns about them. The word-for-word check does not catch a reworded solution; that depends on the model that checks the reply. A shared PDF still shows its solution pages to anyone who scrolls there.
 
-**Revisit when** formulas are read properly. The text is stored as the PDF gives it, with its pages, so matching again replaces it.
+**Revisit when** exercises should show formulas too. Pages are read properly now (decision 32), but matching still uses the plain text.
+
+### 32. Read equations, figures and tables with a local tool, and check what it says
+
+**Context.** A PDF stores an equation as loose characters, so `E = mc²` survives but a fraction or a sum turns into nonsense. Answers, quizzes and flashcards then repeated the nonsense. Figures were lost.
+
+**Decision.** During processing, pages with maths, figures or tables are also read by [MinerU](https://github.com/opendatalab/MinerU), a local open-source tool. Its small models run on a processor without a graphics card. Books are not sent to any new service.
+
+- **The PDF's own text stays the base.** The tool lost a line of code and moved a block in a small test, so only equations, sentences with formulas, and tables are replaced.
+- **Nothing doubtful is shown as certain.** A formula must be valid for KaTeX, have matching brackets, and have the letters the PDF has in that place. Otherwise the text says `[equation, see page N]` and the picture is kept. A table that cannot be read is treated the same way.
+- **A separate process** with its own environment and none of the app's keys. When it is missing, crashes or hangs, the page keeps its plain text and finishes.
+- **Page by page in the existing queue**, so a run that is stopped loses one page. Reading a book again uses the same queue and keeps its concept graph.
+- **Figures follow the rules of the PDF.** They are in a private bucket, and only people who may open the book get them. The public concept page lists none to anyone else.
+
+@@TEST@@
+
+**Why not others.** Docling with its formula model gave good LaTeX too, but took 203 seconds for a page that MinerU did in 37, and more than 8 minutes for the first page. Hosted OCR would mean sending the books out.
+
+**Cost.** Processing takes longer. The checks do not catch everything: a wrong sign or a swapped index has the same letters. A paragraph with a formula loses its original line breaks, and sometimes the hyphen of a word that was split over two lines. MinerU's licence asks online services to say that they use it (the README does) and needs a commercial licence for very large companies.
+
+**Revisit when** books with scanned pages should work, or a run on GitHub turns out to be too slow.

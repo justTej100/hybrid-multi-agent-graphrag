@@ -16,6 +16,10 @@ Nothing in this folder draws a page by itself, except that `api/main.py` returns
 
 `storage.py` saves, loads and deletes PDF bytes, and makes the one-time address a browser uploads to. With `STORAGE_BACKEND` set to `local`, files go under `uploaded_pdfs` in this folder. Otherwise they go to a private Supabase bucket.
 
+`maths.py` finds LaTeX in stored text, so that nothing cuts a formula in half, and holds the rule about formulas that the agents are given.
+
+`requirements-extract.txt` is for the page reader in `extraction/`. Only the ingestion workflow installs it, in an environment of its own.
+
 `requirements.txt` is the Python dependency list `make install` installs.
 
 ## Folders
@@ -26,6 +30,7 @@ Nothing in this folder draws a page by itself, except that `api/main.py` returns
 | [`agents`](agents/README.md) | Turns a question into a checked answer |
 | [`data`](data/README.md) | The only code that talks to the database. The tables are in [`database/`](../database/README.md) |
 | [`ingestion`](ingestion/README.md) | Turns uploaded PDFs into searchable pages and a graph |
+| [`extraction`](extraction/README.md) | Reads equations, figures and tables from the pages that have them |
 | [`knowledge_graph`](knowledge_graph/README.md) | What the graph means, and how pages are ranked with it |
 | [`evaluation`](evaluation/README.md) | The retrieval benchmark |
 | [`mail`](mail/README.md) | Sends flashcard decks |

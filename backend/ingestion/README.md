@@ -5,7 +5,7 @@ Turns an uploaded PDF into pages the tutor can search and a graph of their conce
 ## How a book is processed
 
 1. The upload adds one row per page to the queue (`data/pages.py`). Skipped pages are marked and never sent anywhere.
-2. A worker claims a few pages, reads their text, removes running headers and page numbers, cuts the text into chunks the embedding model can read whole, and embeds them. When every page is done or has failed, the book is `ready`.
+2. A worker claims a few pages, reads their text, removes running headers and page numbers, reads pages with equations, figures or tables more carefully ([`extraction/`](../extraction/README.md)), cuts the text into chunks the embedding model can read whole without cutting a formula, and embeds them. When every page is done or has failed, the book is `ready`.
 3. At the same time, pages that are already embedded go to DeepSeek, several at once, and the concepts are saved.
 
 A page gets three tries. If the worker stops, its pages are free again after 15 minutes. When a service reports a used-up limit or a bad key, the worker stops calling it for that run and the pages stay queued.

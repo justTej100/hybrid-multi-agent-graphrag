@@ -62,7 +62,7 @@ Create these yourself; every key belongs in a dashboard, never in the repository
 2. In *Connect*, copy the **Session pooler** connection string for `DATABASE_URL`. Not the transaction pooler (port 6543), which does not support the prepared statements asyncpg uses. Not the direct connection either, which needs IPv6.
 3. Copy the project URL for `SUPABASE_URL` and the service role (secret) key for `SUPABASE_SERVICE_KEY`.
 
-There is no table or bucket to create. The API runs `database/schema.sql` when it starts, which also turns on row-level security so the public anon key can read nothing. The first upload creates a private bucket called `argus-pdfs`.
+There is no table or bucket to create. The API runs `database/schema.sql` when it starts, which also turns on row-level security so the public anon key can read nothing. The first upload creates a private bucket called `argus-pdfs`, and the first figure one called `argus-figures`.
 
 ### 3. Render
 
@@ -115,9 +115,11 @@ What the Worker (`frontend/worker/index.js`) does:
 
 If the token is missing or expired, uploads still work. They wait for the hourly run, and the Admin page says so.
 
-Optional repository **variables** on the same page: `INGEST_CONCURRENCY` (pages sent to DeepSeek at once, default 8, at most 32), `INGEST_NEURONS_PER_DAY` (9000, at most 10000), `SUPABASE_BUCKET`, `DEEPSEEK_MODEL`, `GRAPH_BUILDER` (`free` builds the graph with text rules and never calls DeepSeek; default `ai`), and `GRAPH_LLM` and `LLM_PROVIDERS` ([models and keys](#models-and-keys)).
+Optional repository **variables** on the same page: `INGEST_CONCURRENCY` (pages sent to DeepSeek at once, default 8, at most 32), `INGEST_NEURONS_PER_DAY` (9000, at most 10000), `SUPABASE_BUCKET`, `SUPABASE_FIGURES_BUCKET` (set the same on Render), `FIGURE_LLM` (AI descriptions of diagrams, off when empty), `DEEPSEEK_MODEL`, `GRAPH_BUILDER` (`free` builds the graph with text rules and never calls DeepSeek; default `ai`), and `GRAPH_LLM` and `LLM_PROVIDERS` ([models and keys](#models-and-keys)).
 
 The workflow's logs are public. They contain counts and kinds of error only, never titles or book text.
+
+**The page reader.** The first run with a book also installs MinerU and downloads about 840 MB of models from Hugging Face. GitHub keeps both in its cache for later runs, and drops them after a week without use. If that step fails, the book is still processed, with plain text for its equations.
 
 ### 6. Keep-alive
 
@@ -140,6 +142,8 @@ You do this on the live site. Nothing runs on your laptop.
 An interrupted run loses at most the pages it was working on. Every page is a row in a Postgres table, and the next run takes the rows that are not finished. You can change the chosen pages later with *Choose pages*.
 
 **Exercises.** Press *Exercises* on a book to see how many were matched to a solution, what was unclear and why. You can correct or remove a pair there. For a book you added before this existed, first mark its solution pages with *Choose pages*.
+
+**Equations, figures and tables.** Pages that have them take longer, so a book full of maths can need a few hours. A run stops after five hours, and the next one carries on. For a book you added before this existed, send `POST /documents/{id}/extract` as the admin. It can be studied meanwhile, its graph is kept, and only pages whose text changed are embedded again.
 
 ### Models and keys
 
@@ -204,6 +208,8 @@ Rough estimates, not measurements, for six books of about 500 pages and three ch
 
 The PDFs go to the 1 GB storage bucket, which will fill first: at 50 MB each that is 20 books.
 
+@@SIZE@@
+
 ## Why this split
 
 - **Static frontend on Cloudflare.** Home and Graph load at once even while the API wakes up. Pages' `_redirects` file cannot forward to another domain, so a Worker is needed either way.
@@ -229,7 +235,8 @@ Done in code, but not yet tried on the real services:
 - [ ] The workflow's public log shows no title or book text
 - [ ] After the first book, compare *Workers AI* usage in the Cloudflare dashboard with the `embedding_usage` table. The table should be the higher one
 - [ ] Search gives sensible pages. To check it properly, [compare embedding models](../backend/evaluation/README.md#comparing-embedding-models)
-- [ ] The storage bucket is private
+- [ ] After the first book with equations, `extraction` in `GET /documents` shows few `pages_plain`, and a figure opens beside an answer
+- [ ] The storage buckets are private
 - [ ] The keep-alive is on, and Render stays awake
 - [ ] A reminder is set for the GitHub token's expiry date
 

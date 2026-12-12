@@ -10,6 +10,7 @@ The layer between the app and the database, and the only folder with SQL, databa
 | `pages.py` | The ingestion queue: one row per page, which step it is at, tries and errors |
 | `uploads.py` | Uploads that have started but not finished |
 | `exercises.py` | Exercises, their solutions, solution manuals, and which books still need matching |
+| `figures.py` | Text with equations and tables, the pictures cut from pages, and queueing a book to be read again |
 | `graph.py` | The knowledge graph tables. `graph_memory.py` is the same thing in memory |
 | `sessions.py` | The admin's saved study threads |
 | `usage.py` | Guest chat counts, and the embedding allowance used today |

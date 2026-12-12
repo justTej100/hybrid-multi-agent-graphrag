@@ -22,7 +22,8 @@ Design notes live in [docs](docs/README.md): [UI design](docs/ui-design.md), [de
 4. **Study** on the Tutor page: Learn (the Socratic tutor, or plain answers), Practice (the book's own exercises), Quiz, or Flashcards. Answers cite textbook pages (guests: cooldown + daily chat cap)
 5. **Flashcard signup** — admin opens a textbook for signup; guests subscribe/unsubscribe; admin can email a deck to all subscribers
 6. **View** the PDF in-panel; citation chips jump to the right page
-7. **Inspect** the database on `/admin` (admins only)
+7. **Equations, figures and tables** are read from the PDF: formulas as LaTeX, and pictures next to the answers that use them, for people who may open the book
+8. **Inspect** the database on `/admin` (admins only)
 
 Citations are **page-level**: `[pN]`, or `[bK pN]` when excerpts come from several books.
 
@@ -104,7 +105,7 @@ The next steps, in order:
 1. **Deploy for free:** Render (API), Cloudflare Workers static assets (frontend), Supabase (Postgres, vectors, graph and PDFs), GitHub Actions (book processing), with a scheduled ping so nothing sleeps. The code is ready; [hosting](docs/hosting.md) has the steps.
 2. **Mastery on the graph:** every tutor exchange updates a per-concept mastery score, and the graph is coloured by it.
 3. **Spaced review, teach-back and a daily plan:** a scheduler picks the concepts that are due, the tutor writes questions on them, and a teach-back mode marks your own explanations against the book. See [Research and sources](#research-and-sources) for why.
-4. **Equations and figures** read properly from the PDF, also in exercises and solutions, which are plain text for now.
+4. **Equations and figures in exercises and solutions**, which are plain text for now.
 5. A lightweight classifier to route a query to the right book(s) before retrieval runs.
 
 ## Repo layout
@@ -116,6 +117,7 @@ The next steps, in order:
 │   ├── api/                     app factory, routers (auth, documents, chat, exercises, graph, flashcards, admin), schemas
 │   ├── data/                    the layer between the app and the database: the only code with SQL
 │   ├── ingestion/               book processing: page text, chunks, embeddings, concept extraction, the worker
+│   ├── extraction/              equations, figures and tables, read by a separate process
 │   ├── knowledge_graph/         what the graph means: concept names, relationship types, ranking
 │   ├── agents/                  LangGraph pipeline: Refiner → Query → Response → Eval, plus the Socratic tutor
 │   ├── evaluation/              retrieval benchmark (python -m evaluation)
@@ -123,7 +125,8 @@ The next steps, in order:
 │   ├── reranking.py             second look at the best results
 │   ├── citations.py, storage.py, config.py, mail/
 │   ├── llm_providers.py, llm_policy.py, llm_fallback.py   models and keys, who may use what, what happens on failure
-│   └── requirements.txt
+│   ├── maths.py                 LaTeX in stored text
+│   └── requirements.txt, requirements-extract.txt (the page reader, for the workflow only)
 ├── frontend/                    React + Vite UI: Home (sign-in), Graph, Tutor, Admin
 │   └── worker/                  Cloudflare Worker that forwards API calls to the backend
 ├── tests/                       unit, API and Docker integration tests
@@ -240,6 +243,9 @@ Copy `.env.example` to `.env`. Full key setup is below.
 | `SUPABASE_SERVICE_KEY` | Recommended | **service_role** secret (PDF uploads) |
 | `STORAGE_BACKEND` | Optional | `local` (dev) or `supabase` (prod; default when `ENVIRONMENT=production`) |
 | `SUPABASE_BUCKET` | Optional | Storage bucket name (default `argus-pdfs`) |
+| `SUPABASE_FIGURES_BUCKET` | Optional | Private bucket for figures (default `argus-figures`). The same on Render and GitHub |
+| `EXTRACT_PYTHON`, `MINERU_HOME` | Optional | The page reader on your own computer. See [extraction](backend/extraction/README.md) |
+| `FIGURE_LLM` | Optional | Describes diagrams with a model that accepts images. Off when empty, because it sends figures out and costs money |
 | `ENVIRONMENT` | Optional | `production` → secure cookies + supabase storage default |
 | `GEMINI_MODEL` | Optional | Chat model (default `gemini-3.5-flash-lite`) |
 | `LLM_PROVIDER` | Optional | Model for scripts such as the benchmark: `gemini` (default) or `deepseek`. Chat picks per person |
@@ -437,6 +443,8 @@ The first job lists the changed files with `dorny/paths-filter` and writes a tab
 | GET | `/exercises/{id}/solution` | Yes | The printed solution, when asked for |
 | PUT | `/exercises/{id}/solution` | Admin | Correct, keep, remove or undo one pair |
 | POST | `/documents/{id}/ingestion/{retry\|resume}` | Admin | Retry failed pages, or carry on with waiting ones |
+| POST | `/documents/{id}/extract` | Admin | Read a book again for equations, figures and tables, without uploading it |
+| GET | `/documents/{id}/figures/{figure_id}` | Yes | A figure, for whoever may open the PDF |
 | GET | `/documents/{id}/status` | Yes | Ingestion status |
 | GET | `/documents/{id}/file` | Yes | PDF bytes (viewer) |
 | DELETE | `/documents/{id}` | Admin | Delete one book |
@@ -540,6 +548,10 @@ Argus implements neither HippoRAG2 nor LinearRAG. The optional [graph without a 
 
 - [LLM-generated retrieval practice questions in data science courses (arXiv 2507.05629)](https://arxiv.org/html/2507.05629v2): quiz accuracy of about 89% with generated practice, against 73% without. Generated questions still need checking.
 
+**Reading PDFs**
+
+- [MinerU](https://github.com/opendatalab/MinerU) reads equations, figures and tables when books are processed. This app uses it unchanged, under the [MinerU Open Source License](https://github.com/opendatalab/MinerU/blob/master/LICENSE.md), which asks online services to say so.
+
 **Hosting limits** (checked December 2026; free tiers change, so confirm before relying on them)
 
 - [Supabase pricing](https://supabase.com/pricing) and [free-tier details](https://park23.io/insights/supabase-free-tier-limits/)
@@ -559,6 +571,7 @@ Argus implements neither HippoRAG2 nor LinearRAG. The optional [graph without a 
 | Upload refused | PDFs may be at most 50 MB (Supabase's free limit) and need selectable text; scans are not supported |
 | Chat 429 / 503 | Gemini quota or outage; retry, change `GEMINI_MODEL`, or [add a backup model](docs/hosting.md#models-and-keys). The admin's error names the agent and model. "Searching the books is not possible" means the Cloudflare keys are missing or the day's allowance is used up |
 | DB connection error | URL-encode password in `DATABASE_URL`; wake paused Supabase project; copy a **fresh** URI from Dashboard → Database (error `tenant/user … not found` = wrong/old project ref). App falls back to in-memory if Postgres is unreachable. |
+| Equations look scrambled in one book | It was processed before equations were read, or the page reader failed. `GET /documents` shows `pages_plain` for the admin; `POST /documents/{id}/extract` reads the book again |
 | Blank UI | Run `make frontend` before `make app`; need `frontend/dist` |
 | Old books have no answers | They still have vectors from the previous embedding model. Run `python -m ingestion reembed` from `backend/`, or the *Ingest books* workflow with the task *reembed* |
 
