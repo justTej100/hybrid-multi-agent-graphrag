@@ -53,13 +53,15 @@ def _history_text(query: str, history: list[dict] | None) -> str:
     return '\n'.join(lines)
 
 
-async def _sources(chunks: list[dict]) -> list[dict]:
+async def _sources(chunks: list[dict], is_admin: bool = False) -> list[dict]:
     from citations import assign_book_labels
     from data.documents import get_document
+    from extraction.relevant import figures_for, may_open
 
     label_of = {document_id: label for label, document_id in assign_book_labels(chunks).items()}
 
     titles: dict[str, str | None] = {}
+    open_books: set[str] = set()
     sources: list[dict] = []
     seen: set[str] = set()
     for chunk in chunks:
@@ -72,6 +74,8 @@ async def _sources(chunks: list[dict]) -> list[dict]:
         if document_id not in titles:
             document = await get_document(document_id) if document_id else None
             titles[document_id] = document.get('title') if document else None
+            if may_open(document, admin=is_admin):
+                open_books.add(document_id)
         sources.append(
             {
                 'source_type': 'document',
@@ -84,6 +88,16 @@ async def _sources(chunks: list[dict]) -> list[dict]:
                 'similarity': chunk.get('similarity'),
             }
         )
+    # Only for people who could open the pictures.
+    seen_with = [source for source in sources if source['document_id'] in open_books]
+    try:
+        shown = await figures_for([(source['document_id'], source['page_number'], source['text']) for source in seen_with])
+    except Exception as exc:  # the answer is written already, and is worth more than its pictures
+        logger.warning('Figures could not be looked up (%s)', type(exc).__name__)
+        return sources
+    for source, figures in zip(seen_with, shown):
+        if figures:
+            source['figures'] = figures
     return sources
 
 
@@ -162,7 +176,7 @@ async def run_study(
         query_type=mode,
         brief=final.get('draft_response') or '',
         eval=final.get('eval_detail') or _empty_eval('The draft was not evaluated.'),
-        sources=await _sources(chunks),
+        sources=await _sources(chunks, is_admin),
         meta={
             'retry_count': final.get('retry_count') or 0,
             'mode': mode,

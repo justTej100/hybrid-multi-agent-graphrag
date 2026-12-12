@@ -15,6 +15,8 @@ from pydantic import BaseModel, Field
 
 from agents.TutorAgent import feedback_block, make_tutor_writer
 from citations import NOT_COVERED, assign_book_labels, citation_tag
+from maths import RULE as MATHS_RULE
+from maths import mend
 
 
 class QuizQuestion(BaseModel):
@@ -51,7 +53,7 @@ ANSWER_SYSTEM = (
     '(bK names the book when excerpts come from more than one). '
     'Put 1-3 page refs at the end on a "References:" line — never make the whole reply '
     'just page tags. Never invent page numbers not shown in the excerpts. '
-    + NOT_COVERED_RULE + '\n\n'
+    + NOT_COVERED_RULE + ' ' + MATHS_RULE + '\n\n'
     'Context:\n{context}'
 )
 
@@ -79,7 +81,7 @@ SUMMARY_PROMPT = ChatPromptTemplate.from_messages(
             'Write a clear study summary of the material in the context. '
             'Explain the ideas in your own words. Cite pages with [pN] and end with a References line. '
             'Never invent page numbers that are not in the excerpts. '
-            + NOT_COVERED_RULE + '\n\n'
+            + NOT_COVERED_RULE + ' ' + MATHS_RULE + '\n\n'
             'Context:\n{context}',
         ),
         ('human', '{feedback}Summarize this topic: {user_input}'),
@@ -91,7 +93,7 @@ QUIZ_PROMPT = ChatPromptTemplate.from_messages(
         (
             'system',
             'Using ONLY the context below, write 3 multiple-choice quiz questions '
-            'testing understanding of the material.\n\nContext:\n{context}',
+            'testing understanding of the material. ' + MATHS_RULE + '\n\nContext:\n{context}',
         ),
         ('human', '{feedback}Generate the quiz.'),
     ]
@@ -102,7 +104,7 @@ FLASHCARD_PROMPT = ChatPromptTemplate.from_messages(
         (
             'system',
             'Using ONLY the context below, write 4 flashcards. Each card needs a front question, '
-            'a back answer, and citations like [pN] taken from the context.\n\nContext:\n{context}',
+            'a back answer, and citations like [pN] taken from the context. ' + MATHS_RULE + '\n\nContext:\n{context}',
         ),
         ('human', '{feedback}Create the flashcards.'),
     ]
@@ -123,6 +125,15 @@ def _format_context(chunks: list[dict] | None, graph_facts: list[str] | None) ->
     return '\n\n'.join(lines)
 
 
+def _mended(value):
+    """Structured answers with the backslashes of their formulas put back."""
+    if isinstance(value, str):
+        return mend(value)
+    if isinstance(value, list):
+        return [_mended(item) for item in value]
+    return {key: _mended(item) for key, item in value.items()} if isinstance(value, dict) else value
+
+
 def make_response_node(llm, tutor_llm=None) -> Callable[[dict], dict]:
     """Return an async LangGraph node bound to the given LLM client. Tutor replies can have their own."""
     answer_chain = ANSWER_PROMPT | llm | StrOutputParser()
@@ -140,10 +151,12 @@ def make_response_node(llm, tutor_llm=None) -> Callable[[dict], dict]:
         structured = None
         if mode == 'quiz':
             quiz_set: QuizSet = await quiz_chain.ainvoke({'context': context, 'feedback': feedback})
+            quiz_set = QuizSet(**_mended(quiz_set.model_dump()))
             draft = quiz_set.model_dump_json(indent=2)
             structured = quiz_set.model_dump()
         elif mode == 'flashcards':
             deck: FlashcardSet = await flash_chain.ainvoke({'context': context, 'feedback': feedback})
+            deck = FlashcardSet(**_mended(deck.model_dump()))
             draft = deck.model_dump_json(indent=2)
             structured = deck.model_dump()
         elif mode == 'summary':

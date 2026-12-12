@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field
 
 from agents.steps import readable
 from citations import NOT_COVERED
+from maths import RULE as MATHS_RULE
 
 # Moves that may state the idea. Everything else must only ask or hint.
 REVEALING_MOVES = {'reveal', 'confirm_and_extend'}
@@ -100,7 +101,8 @@ WRITE_PROMPT = ChatPromptTemplate.from_messages(
             '- If the student is right, say so plainly. If they are wrong, do not call it stupid and do not give the '
             'right answer; ask a question that lets them see the problem.\n'
             '- Use only facts from the CONTEXT. When you state a fact, cite it with the exact tag printed before the '
-            'excerpt. Questions and hints need no citation.\n\n'
+            'excerpt. Questions and hints need no citation.\n'
+            f'- {MATHS_RULE}\n\n'
             'PLAN:\nmove: {move}\nhint_level: {hint_level}\nstudent_state: {student_state}\n'
             'target_idea (private, do not state unless allowed): {target_idea}\n\n'
             '{later}{feedback}'

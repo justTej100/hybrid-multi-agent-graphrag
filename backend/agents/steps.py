@@ -17,6 +17,8 @@ import re
 
 from langchain_core.messages import HumanMessage
 
+from maths import shorten
+
 MAX_STEPS = 3
 MAX_EXTRA_CALLS = 2
 MAX_LENGTH = 300
@@ -77,7 +79,7 @@ async def fill(llm, steps: list[str], number: int, found: list[list[dict]]) -> s
     """Step `number` (from 0) with the earlier findings in place of [1] and [2]. One model call."""
     findings = []
     for reference in sorted({int(n) for n in _REFERENCE.findall(steps[number])}):
-        excerpts = '\n---\n'.join(str(chunk.get('text') or '')[:1000] for chunk in found[reference - 1][:4])
+        excerpts = '\n---\n'.join(shorten(str(chunk.get('text') or ''), 1000) for chunk in found[reference - 1][:4])
         if not excerpts:
             raise CannotSplit
         findings.append(f'[{reference}] is the answer to: {steps[reference - 1]}\nEXCERPTS:\n{excerpts}')

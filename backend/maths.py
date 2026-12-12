@@ -36,3 +36,27 @@ def shorten(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
     return text[: window(text, 0, limit)[1]]
+
+
+# For the agents. No braces, because prompts are templates.
+RULE = (
+    'Formulas in the excerpts are LaTeX between \\( and \\) or \\[ and \\]. Copy a formula exactly, with those marks, and write '
+    'your own the same way. Never use dollar signs for maths. "[equation, see page N]" stands for an equation that could not be '
+    'read: point the student to that page and never guess what it says.'
+)
+
+# What JSON makes of a backslash that a model forgot to double: \\frac arrives as a form feed and "rac".
+_EATEN = [('\f', r'\f'), ('\b', r'\b'), ('\v', r'\v'), ('\r', r'\r'), ('\t', r'\t')]
+_EATEN_N = re.compile(r'\n(?=(?:abla|eq|eg|u|ot|otin|i|e|exists|mid|parallel|leq|geq)(?![A-Za-z]))')
+
+
+def mend(text: str) -> str:
+    """Put back the backslashes that structured answers lose inside formulas."""
+
+    def fix(match: re.Match[str]) -> str:
+        formula = match.group()
+        for eaten, written in _EATEN:
+            formula = re.sub(re.escape(eaten) + r'(?=[A-Za-z])', lambda _: written, formula)
+        return _EATEN_N.sub(lambda _: '\\n', formula)
+
+    return SPAN.sub(fix, text)

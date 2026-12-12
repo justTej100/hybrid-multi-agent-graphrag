@@ -43,6 +43,7 @@ Rules:
 - Use full concept names (for example "natural selection" or "hash index", not "it", "selection" or "the index").
 - Leave out people, publishers, page furniture, and names that only appear in an exercise, a citation or a made-up example.
 - Do not create relationships that the page does not support.
+- Formulas on the page are LaTeX between \\( \\) or \\[ \\]. Use them to understand the page, but write names, descriptions and evidence in words, without LaTeX.
 - If the page teaches nothing, return empty lists.
 
 Relationship types (use only these):

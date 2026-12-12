@@ -117,7 +117,9 @@ EVAL_PROMPT = ChatPromptTemplate.from_messages(
         (
             'system',
             'You are a strict fact-checker. Given the CONTEXT and the DRAFT, '
-            'determine if every claim in the draft is supported by the context.\n\n'
+            'determine if every claim in the draft is supported by the context. '
+            'Formulas are LaTeX. The same formula written another way is supported; a formula given for '
+            '"[equation, see page N]" is not, because that one could not be read.\n\n'
             'CONTEXT:\n{context}',
         ),
         ('human', 'DRAFT:\n{draft_response}'),
