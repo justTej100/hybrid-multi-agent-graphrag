@@ -11,9 +11,9 @@ import re
 SPAN = re.compile(r'\\\((?:(?!\\\().)+?\\\)|\\\[(?:(?!\\\[).)+?\\\]', re.DOTALL)
 
 
-def missing(page_number: int) -> str:
-    """What stands in the text for an equation that could not be read for certain."""
-    return f'[equation, see page {page_number}]'
+def missing(page_number: int, what: str = 'equation') -> str:
+    """What stands in the text for an equation, or a table, that could not be read for certain."""
+    return f'[{what}, see page {page_number}]'
 
 
 def without_maths(text: str) -> str:
@@ -41,8 +41,8 @@ def shorten(text: str, limit: int) -> str:
 # For the agents. No braces, because prompts are templates.
 RULE = (
     'Formulas in the excerpts are LaTeX between \\( and \\) or \\[ and \\]. Copy a formula exactly, with those marks, and write '
-    'your own the same way. Never use dollar signs for maths. "[equation, see page N]" stands for an equation that could not be '
-    'read: point the student to that page and never guess what it says.'
+    'your own the same way. Never use dollar signs for maths. "[equation, see page N]" and "[table, see page N]" stand for something that '
+    'could not be read: point the student to that page and never guess what it says.'
 )
 
 # What JSON makes of a backslash that a model forgot to double: \\frac arrives as a form feed and "rac".

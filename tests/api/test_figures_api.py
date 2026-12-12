@@ -86,6 +86,7 @@ def test_answers_carry_figures_only_for_those_who_may_open_them(admin_and_guest)
         ('figure', 'A green leaf', 'some text, a green\nleaf, more', True),
         ('equation', None, 'so [equation, see page 3] holds', True),
         ('equation', None, 'so it holds', False),
+        ('table', 'Table 1-1. Heights', 'so [table, see page 3] says', True),
     ],
 )
 def test_which_figures_belong_to_a_text(kind, caption, text, expected) -> None:

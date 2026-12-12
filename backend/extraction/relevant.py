@@ -28,6 +28,8 @@ def belongs(figure: dict, text: str) -> bool:
     """Whether this text is about the figure: it has its label or caption, or a gap where the equation was."""
     if figure['kind'] == 'equation':
         return missing(figure['page_number']) in text
+    if figure['kind'] == 'table' and missing(figure['page_number'], 'table') in text:
+        return True
     caption = figure['caption'] or ''
     labels = _labels(caption[:40])
     if labels:

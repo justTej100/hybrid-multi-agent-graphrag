@@ -90,7 +90,7 @@ def cut(pdf_path: str, blocks: list[dict], folder: str) -> None:
         document.close()
     for number, block in enumerate(wanted):
         x0, y0, x1, y1 = block['box']
-        edge = 0.008
+        edge = 0.003
         box = (
             max(0, int((x0 - edge) * image.width)),
             max(0, int((y0 - edge) * image.height)),

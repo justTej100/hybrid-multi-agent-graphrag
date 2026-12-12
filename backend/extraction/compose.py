@@ -21,7 +21,8 @@ MOST_EQUATION_TOKENS = 300
 # A picture without a caption must cover this share of the page. Smaller ones are icons.
 SMALLEST_SHARE = 0.03
 
-_LABEL = re.compile(r'^\s*(?:figure|fig\.|table)\s+[\w.\u2013-]*\d', re.I)
+# A caption, and not a sentence that happens to start with "Figure 1-1".
+_LABEL = re.compile(r'^\s*(?:figure|fig\.|table)\s+(?:\w+[.\u2013-])*\d+\s*[.:]\s+\S', re.I)
 
 
 @dataclass
@@ -215,11 +216,15 @@ def compose(page, page_number: int, blocks: list[dict], raw: str, clean: str) ->
         elif block['kind'] in ('figure', 'table'):
             caption = _without(block.get('caption') or '', removed).strip() or _caption_near(lines, box)
             large = (box[2] - box[0]) * (box[3] - box[1]) >= SMALLEST_SHARE
-            if caption or large:
-                keep(block, block['kind'], re.sub(r'\s+', ' ', caption) if caption else None)
-            if block['kind'] == 'table' and inside and (table := _find_table(page, box, printed)):
-                place(box, inside, f'\n{table}\n')
-                result.tables += 1
+            kept = (caption or large) and keep(block, block['kind'], re.sub(r'\s+', ' ', caption) if caption else None)
+            if block['kind'] == 'table' and inside:
+                if table := _find_table(page, box, printed):
+                    place(box, inside, f'\n{table}\n')
+                    result.tables += 1
+                elif kept and caption:
+                    # Cells in a row without their columns read as something else. Without a caption it may
+                    # not even be a table, and then the words stay.
+                    place(box, inside, missing(page_number, 'table'))
 
     out: list[str] = []
     for index, line in enumerate(lines):

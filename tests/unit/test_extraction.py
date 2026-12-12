@@ -101,7 +101,17 @@ def test_figures_and_tables_keep_their_captions() -> None:
         ],
     )
     assert [(p.kind, p.caption) for p in page.pictures] == [('table', 'Table 1-1. Heights'), ('figure', 'Figure 1-1. A leaf')]
-    assert 'some cells' in page.text  # no usable table, so its words stay
+    assert page.text == 'Table 1-1. Heights\n[table, see page 1]'  # no usable table, so the picture stands for it
+
+
+def test_a_mention_of_a_figure_is_not_a_caption() -> None:
+    page = _compose('Figure 1-1).\nand more', [{'kind': 'figure', 'box': _box(1), 'caption': '', **_picture()}])
+    assert [p.caption for p in page.pictures] in ([], [None])
+
+
+def test_the_words_of_something_that_may_not_be_a_table_stay() -> None:
+    page = _compose('Growing\nsome words', [{'kind': 'table', 'box': _box(1), 'caption': '', **_picture()}])
+    assert page.text == 'Growing\nsome words'
 
 
 def test_the_readers_answer_is_simplified() -> None:
