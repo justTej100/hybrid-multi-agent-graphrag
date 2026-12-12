@@ -64,7 +64,7 @@ RETRY_SECONDS = 30
 OUTAGE = 3
 BOOKS_IN_MEMORY = 3
 # How long one batch of pages may be read slowly. With one more page on top it stays inside the lease.
-READ_SECONDS = 8 * 60
+READ_SECONDS = 4 * 60
 
 
 @dataclass

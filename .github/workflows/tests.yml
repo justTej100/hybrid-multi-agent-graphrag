@@ -38,7 +38,7 @@ jobs:
               - *ci
               - backend/**/*.py
               - database/**
-              - backend/requirements.txt
+              - backend/requirements*.txt
               - tests/**
               - .github/workflows/ingest.yml
               - frontend/worker/**
@@ -56,6 +56,8 @@ jobs:
               - backend/retrieval.py
               - backend/reranking.py
               - backend/citations.py
+              - backend/maths.py
+              - backend/extraction/**
               - backend/llm_*.py
               - backend/storage.py
               - backend/config.py
