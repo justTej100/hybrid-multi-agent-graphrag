@@ -34,6 +34,8 @@ These tests import backend modules directly. They do not start the HTTP server. 
 
 `test_free_graph.py` checks the graph builder that uses no model. `test_extractor.py` and `test_furniture.py` check the graph prompt and the removal of headers and page numbers.
 
+`test_maths_text.py` checks that formulas are valid and never cut. `test_extraction.py` checks reading pages with equations, figures and tables: what replaces what, failures of the reader, and reading a book again. The reader itself is a stand-in, and the pages are made up.
+
 `test_public_logs.py` checks that ingestion logs hold no titles, text or secrets. `test_ingest_workflow.py` checks the GitHub workflow file. `test_layout.py` checks that SQL stays in the data layer. `test_worker_routes.py` checks that the Cloudflare Worker forwards every API route and leaves the pages alone.
 
 `test_pipeline.py` runs the LangGraph loop with the fake model. It covers a passing evaluation, a retry, and stopping at the retry limit.

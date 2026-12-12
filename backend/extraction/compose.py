@@ -12,7 +12,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 
-from extraction.latex import _letters, doubt, letters_in, problem, tidy
+from extraction.latex import _letters, doubt, letters_in, problem, tidy, without_stop
 from ingestion.tokens import estimate_tokens
 from maths import missing
 
@@ -96,7 +96,7 @@ def _sentence(parts: list[dict], printed: str, removed: list[str]) -> str | None
             continue
         source = tidy(part['latex'])
         # "k;" is the letter k and the sentence's own semicolon.
-        body = source.rstrip('.,;: ') if not source.endswith('\\,') else source
+        body = without_stop(source)
         if problem(body):
             return None
         read += letters_in(body)
@@ -104,7 +104,7 @@ def _sentence(parts: list[dict], printed: str, removed: list[str]) -> str | None
     unnamed = printed.count('\ufffd') + sum('\ue000' <= char <= '\uf8ff' for char in printed)
     known = _letters(printed)
     wrong = sum((known - read).values()) + max(0, sum((read - known).values()) - unnamed)
-    if not known or wrong > sum(known.values()) // 200:
+    if not known or wrong:
         return None
     text = re.sub(r'[ \t]+', ' ', text)
     # The reader likes to end a formula with a full stop that is not there: "2^{nd}. -degree".
@@ -196,7 +196,7 @@ def compose(page, page_number: int, blocks: list[dict], raw: str, clean: str) ->
         single = _single(block) if block['kind'] == 'text' else None
         if block['kind'] == 'equation' or single:
             words, source = single or ('', block.get('latex', ''))
-            source = tidy(source).rstrip('., ')
+            source = without_stop(tidy(source))
             reason = doubt(source, printed.replace(words, '', 1) if words else printed)
             if not reason and estimate_tokens(source) > MOST_EQUATION_TOKENS:
                 reason = 'too long'

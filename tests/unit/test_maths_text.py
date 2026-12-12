@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from api.routers.graph import excerpt
-from extraction.latex import doubt, problem, tidy
+from extraction.latex import doubt, problem, tidy, without_stop
 from ingestion.chunking import MAX_CHUNK_TOKENS, chunk_pages
 from ingestion.tokens import estimate_tokens
 from maths import RULE, SPAN, mend, shorten, without_maths
@@ -23,14 +23,24 @@ def test_good_latex_passes(source) -> None:
     assert problem(tidy(source)) is None
 
 
-@pytest.mark.parametrize('source', ['', r'\frac{a}{b', r'\left(x', r'\begin{aligned}a', r'\nosuchcommand{x}', 'price $5'])
+@pytest.mark.parametrize('source', ['', r'\frac{a}{b', r'\left(x', r'\begin{aligned}a', r'\nosuchcommand{x}', 'price $5', r'\left\{x\right'])
 def test_broken_latex_is_refused(source) -> None:
     assert problem(tidy(source))
+
+
+def test_only_the_sentences_own_punctuation_is_taken_off() -> None:
+    assert without_stop('x+y.,') == 'x+y'
+    assert without_stop(r'\left\{x\right.') == r'\left\{x\right.'
+    assert without_stop(r'\left\{x\right.;') == r'\left\{x\right.'
 
 
 def test_an_equation_must_have_the_letters_that_are_printed() -> None:
     assert doubt(r'E = m c^{2}', 'E = mc2') is None
     assert doubt(r'F = q v B', 'E = mc2')
+    assert doubt(r'E = M c^{2}', 'E = mc2')  # a capital is another symbol
+    assert doubt(r'\Theta + \theta', 'Θ + θ') is None
+    # One wrong letter in a long line with many right ones.
+    assert doubt(r'\hat{j} = \mathrm{the~prediction~of~the~first~predictor}', 'ŷ = the prediction of the first predictor')
     assert doubt(r'E = m c^{2}', '')  # nothing to compare with
 
 

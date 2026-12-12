@@ -9,7 +9,7 @@ valid LaTeX. Two checks, both without a model:
 - does it hold the same letters and digits as the PDF's own text at that place.
   The PDF's order is scrambled, but its characters are right.
 
-The second cannot see everything: a letter moved from a subscript to a superscript
+The second cannot see everything: a wrong sign, or a letter moved from a subscript to a superscript
 passes. What fails is shown as a picture of the page instead.
 """
 
@@ -23,8 +23,11 @@ ENVIRONMENTS = frozenset(
     'matrix pmatrix bmatrix Bmatrix vmatrix Vmatrix smallmatrix array aligned alignedat gathered cases rcases split'.split()
 )
 MOST_CHARACTERS = 1500
-# The share of letters and digits that must agree with the PDF's own text.
-SAME_CHARACTERS = 0.85
+# What may follow \left, \right and \middle.
+_DELIMITERS = frozenset(
+    r'( ) [ ] | / . < > \{ \} \| \langle \rangle \lvert \rvert \lVert \rVert \vert \Vert \lfloor \rfloor \lceil \rceil '
+    r'\lbrace \rbrace \lbrack \rbrack \backslash \uparrow \downarrow'.split()
+)
 
 _TOKEN = re.compile(r'\\[a-zA-Z]+\*?|\\.|\s+|[^\\\s]', re.DOTALL)
 _TEXT_COMMAND = re.compile(r'\\(?:text|textrm|textbf|textit|textsf|texttt|mbox)\s*\{[^{}]*\}')
@@ -65,6 +68,13 @@ def tidy(source: str) -> str:
     return re.sub('\x00(\\d+)\x00', lambda match: kept[int(match.group(1))], text).strip()
 
 
+def without_stop(source: str) -> str:
+    r"""The formula without the sentence's own punctuation at its end. The full stop of `\right.` is not that."""
+    while source and source[-1] in '.,;: ' and not source.endswith(('\\right.', '\\,', '\\;', '\\:', '\\ ')):
+        source = source[:-1]
+    return source
+
+
 def problem(source: str) -> str | None:
     """Why KaTeX would refuse this, or None. Stricter than KaTeX, never looser."""
     if not source.strip():
@@ -88,7 +98,9 @@ def problem(source: str) -> str | None:
     if tokens[-1] in ('_', '^', '\\'):
         return 'unfinished'
     level = 0
-    for token in tokens:
+    for token, after in zip(tokens, [*tokens[1:], '']):
+        if token in ('\\left', '\\right', '\\middle') and after not in _DELIMITERS:
+            return 'a missing delimiter'
         level += (token == '\\left') - (token == '\\right')
         if level < 0:
             return 'left and right do not match'
@@ -123,7 +135,7 @@ def _letters(text: str) -> Counter[str]:
         char = unicodedata.normalize('NFKC', {'ϵ': 'ε', 'ϕ': 'φ', 'ϑ': 'θ', 'µ': 'μ', 'ς': 'σ'}.get(char, char))
         # Large operators have letters of their own in some fonts and none in others, so they do not count.
         if (char.isalnum() or char == '∞') and char not in '∑∏':
-            found[char.casefold().replace('ς', 'σ')] += 1
+            found[char.replace('ς', 'σ')] += 1
     return found
 
 
@@ -137,7 +149,9 @@ def letters_in(source: str) -> Counter[str]:
             return f' {name} '
         if name == 'infty':
             return ' ∞ '
-        greek = _GREEK.get(name) or _GREEK.get(name.removeprefix('var').lower())
+        greek = _GREEK.get(name)
+        if greek is None and (small := _GREEK.get(name.removeprefix('var').lower())):
+            greek = small.upper()
         return f' {greek} ' if greek else ' '
 
     return _letters(re.sub(r'\\([a-zA-Z]+)', spell, source))
@@ -168,4 +182,5 @@ def doubt(source: str, page_text: str, *, own_line: bool = True) -> str | None:
     share = agreement(source, page_text)
     if share is None:
         return 'nothing to compare it with'
-    return None if share >= SAME_CHARACTERS else 'its letters differ from the page'
+    # In the equations checked by eye, every right one agreed completely.
+    return None if share == 1 else 'its letters differ from the page'
