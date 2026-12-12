@@ -18,12 +18,12 @@ def _chunks(text: str, **options) -> list[str]:
     return [chunk['content'] for chunk in chunk_pages([{'document_id': 'b', 'page_number': 7, 'text': text}], **options)]
 
 
-@pytest.mark.parametrize('source', [r'\frac{a}{b}', r'\begin{aligned}a&=b\\c&=d\end{aligned}', r'\left(x\right)^{2}'])
+@pytest.mark.parametrize('source', [r'\frac{a}{b}', r'\begin{aligned}a&=b\\c&=d\end{aligned}', r'\left(x\right)^{2}', r'\begin{align*}a&=b\end{align*}', r'\big(x\big)'])
 def test_good_latex_passes(source) -> None:
     assert problem(tidy(source)) is None
 
 
-@pytest.mark.parametrize('source', ['', r'\frac{a}{b', r'\left(x', r'\begin{aligned}a', r'\nosuchcommand{x}', 'price $5', r'\left\{x\right'])
+@pytest.mark.parametrize('source', ['', r'\frac{a}{b', r'\left(x', r'\begin{aligned}a', r'\nosuchcommand{x}', 'price $5', r'\left\{x\right', r'P\bigm Q'])
 def test_broken_latex_is_refused(source) -> None:
     assert problem(tidy(source))
 

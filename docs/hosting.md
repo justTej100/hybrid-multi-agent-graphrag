@@ -143,7 +143,7 @@ An interrupted run loses at most the pages it was working on. Every page is a ro
 
 **Exercises.** Press *Exercises* on a book to see how many were matched to a solution, what was unclear and why. You can correct or remove a pair there. For a book you added before this existed, first mark its solution pages with *Choose pages*.
 
-**Equations, figures and tables.** Pages that have them take longer, so a book full of maths can need a few hours. A run stops after five hours, and the next one carries on. For a book you added before this existed, send `POST /documents/{id}/extract` as the admin. It can be studied meanwhile, its graph is kept, and only pages whose text changed are embedded again.
+**Equations, figures and tables.** Pages that have them take longer, so a book with 300 of them may need between half an hour and two hours (an estimate from a laptop, not measured on GitHub). A run stops after five hours, and the next one carries on. For a book you added before this existed, send `POST /documents/{id}/extract` as the admin. It can be studied meanwhile, its graph is kept, and only pages whose text changed are embedded again.
 
 ### Models and keys
 
@@ -208,7 +208,9 @@ Rough estimates, not measurements, for six books of about 500 pages and three ch
 
 The PDFs go to the 1 GB storage bucket, which will fill first: at 50 MB each that is 20 books.
 
-@@SIZE@@
+The pictures of figures and tables go to the same 1 GB. At about 13 KB for each page that has any (measured on 24 pages of one book), a book with 300 such pages needs about 4 MB.
+
+Reading those pages used up to 1.2 GB of memory, and 3 GB with what was swapped out, on a laptop. GitHub's runner for public repositories has 16 GB and 4 cores. On a computer with 8 GB, close other programs first. Render never runs this.
 
 ## Why this split
 

@@ -406,7 +406,18 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 - **Page by page in the existing queue**, so a run that is stopped loses one page. Reading a book again uses the same queue and keeps its concept graph.
 - **Figures follow the rules of the PDF.** They are in a private bucket, and only people who may open the book get them. The public concept page lists none to anyone else.
 
-@@TEST@@
+**What a small test showed.** On pages of one maths-heavy book, checked by eye against the print:
+
+| | Result |
+|---|---|
+| Displayed equations | 37 on 20 pages: 33 right, 4 with a wrong letter or bracket. The checks refused exactly those 4 |
+| Formulas accepted, inline ones included | 162, all valid for KaTeX. Two inline ones had a stray dot over a letter, which the checks cannot see |
+| Tables | 2 of 3 became Markdown tables. The third, full of formulas, is kept as a picture |
+| Finding pages | Every page with a numbered equation, figure or table caption was found, in two books |
+| Time | About 6 seconds a page on an idle laptop without a graphics card, 312 of 564 pages. Three to four times slower when the laptop was busy |
+| Pictures | About 13 KB for each page that is read |
+
+The rules were adjusted on some of these pages, and one book is not all books. Nothing has been measured on GitHub yet.
 
 **Why not others.** Docling with its formula model gave good LaTeX too, but took 203 seconds for a page that MinerU did in 37, and more than 8 minutes for the first page. Hosted OCR would mean sending the books out.
 

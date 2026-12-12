@@ -29,6 +29,7 @@ _DELIMITERS = frozenset(
     r'\lbrace \rbrace \lbrack \rbrack \backslash \uparrow \downarrow'.split()
 )
 
+_BIG = re.compile(r'\\(?:big|Big|bigg|Bigg)[lrm]?')
 _TOKEN = re.compile(r'\\[a-zA-Z]+\*?|\\.|\s+|[^\\\s]', re.DOTALL)
 _TEXT_COMMAND = re.compile(r'\\(?:text|textrm|textbf|textit|textsf|texttt|mbox)\s*\{[^{}]*\}')
 _GREEK = {
@@ -52,6 +53,8 @@ def tidy(source: str) -> str:
         kept.append(re.sub(r'\s*\{', '{', match.group(), count=1))
         return f'\x00{len(kept) - 1}\x00'
 
+    # align and align* stand alone, and KaTeX takes them only there. aligned looks the same and fits everywhere.
+    source = re.sub(r'\\(begin|end)\s*\{align\*?\}', r'\\\1{aligned}', source)
     source = _TEXT_COMMAND.sub(keep, source)
     out: list[str] = []
     for token in _TOKEN.findall(source):
@@ -99,7 +102,7 @@ def problem(source: str) -> str | None:
         return 'unfinished'
     level = 0
     for token, after in zip(tokens, [*tokens[1:], '']):
-        if token in ('\\left', '\\right', '\\middle') and after not in _DELIMITERS:
+        if (token in ('\\left', '\\right', '\\middle') or _BIG.fullmatch(token)) and after not in _DELIMITERS:
             return 'a missing delimiter'
         level += (token == '\\left') - (token == '\\right')
         if level < 0:
