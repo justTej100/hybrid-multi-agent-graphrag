@@ -115,6 +115,7 @@ erDiagram
         int page_number PK
         text outcome
         text content
+        int missed
     }
     figures {
         uuid id PK
@@ -315,17 +316,18 @@ Indexes: `chunk_embeddings_document_idx` on the book, and `chunk_embeddings_embe
 
 ### `page_readings`
 
-What the page reader made of a page with equations, figures or tables ([why it exists](../design-decisions.md#32-read-equations-figures-and-tables-with-a-local-tool-and-check-what-it-says) and [how it works](../../backend/extraction/README.md)). Pages without any have no row. Code: [`figures.py`](../../backend/data/figures.py).
+A page with equations, figures or tables, and what the page reader made of it ([why it exists](../design-decisions.md#32-read-equations-figures-and-tables-with-a-local-tool-and-check-what-it-says) and [how it works](../../backend/extraction/README.md)). Pages without any have no row. Code: [`figures.py`](../../backend/data/figures.py).
 
 | Column | Type | Meaning |
 |---|---|---|
 | `document_id` | UUID, foreign key to `documents` | |
 | `page_number` | integer, required | |
-| `outcome` | text, required | `read`, or `plain` when reading failed and the page kept its ordinary text |
+| `outcome` | text, required | `read`, or `plain` while the page has its ordinary text |
 | `content` | text, default empty | The page's text with LaTeX and tables. Empty for `plain` |
 | `created_at` | timestamp, default now | Updated when the page is read again |
+| `missed` | integer | Empty when the page is settled. A number means it is still to be read, and counts the runs that had no working reader for it |
 
-Primary key: `document_id` and `page_number` together. The text is kept here as well as in `chunks`, because chunks overlap and could not be put back together cleanly. A later run uses it instead of reading the page a second time. A `plain` page is not tried again either, unless the admin asks for the whole book to be read again.
+Primary key: `document_id` and `page_number` together. The text is kept here as well as in `chunks`, because chunks overlap and could not be put back together cleanly. A later run uses it instead of reading the page a second time. The worker adds the rows when it opens a book, with `missed` at 0, so the admin can see how many pages wait. [Ingestion](ingestion.md#when-the-reader-is-missing-or-fails) says when a page is tried again.
 
 ### `figures`
 
@@ -485,7 +487,7 @@ Solid lines are cascades that Postgres carries out. The dotted line is code. A c
 | Delete a manual | The solutions taken from it. Exercises that used them are unlocked, and the book is matched again | The book and its exercises |
 | Turn a book into a manual, or back (`set_manual_for`) | Its own exercises, and the solutions other books took from it. The route then sets its pages again, so a new manual also loses its chunks, vectors and concepts | The PDF. The books involved are matched again |
 | Skip a page or mark it as solutions (`set_skipped`) | Its chunks, vectors, mentions and links, and concepts nobody else mentions. The route then drops its reading and figures too (`forget_left_out`) | Its queue row, now `skipped`. The exercises are matched again |
-| Read a book again (`read_again`) | Its `page_readings` at once. Old chunks, vectors and figures are replaced page by page, so the book can be studied meanwhile | The graph |
+| Read a book again (`read_again`) | Nothing at once. Old text, chunks, vectors and figures are replaced page by page, so the book can be studied meanwhile | The graph, and whatever a page had if reading it fails |
 | Include a page again | Nothing | It is queued with fresh tries |
 | Delete a study session | Its messages, by cascade | The app has no button or route for this |
 
@@ -580,7 +582,7 @@ Waiting, Held and Resting are all stored as `pending`.
 
 `claim_pages` picks and marks pages in one SQL statement:
 
-1. Find pages that need this stage, have tries left, are not held or resting, and whose book is not in `error`. Oldest book first.
+1. Find pages that need this stage, have tries left, are not held or resting, and whose book is not in `error`. Books nobody can study yet come first, then the oldest.
 2. `FOR UPDATE SKIP LOCKED` locks those rows and steps over any that another worker has locked. Two workers never get the same page, and neither waits for the other.
 3. Write a new `lease_token`, set `lease_until`, and add one to the tries.
 
@@ -615,7 +617,7 @@ Opening the PDF is counted apart, in `documents.ingest_tries`. Three failures, o
 | A solution manual with at least one solution page | `ready`. It has nothing to embed |
 | All skipped | `error`: "Every page is skipped, so there is nothing to study." |
 
-`read_again`, behind the admin route `POST /documents/{id}/extract` (there is no button for it), queues every studied page for embedding once more, so that equations, figures and tables are read again. The book stays `ready` and the graph stage is left alone. If a page's text comes out the same, `keep_if_same` finishes it without paying for new vectors.
+`read_again`, behind the admin's *Read again* button, queues every studied page for embedding once more, or only those the reader did not manage, so that equations, figures and tables are read again. The book stays `ready` and the graph stage is left alone. If a page's text comes out the same, `keep_if_same` finishes it without paying for new vectors.
 
 `requeue` is behind the admin's two buttons. *Resume* ends the waiting between tries and queues `not_built` pages. *Retry* does that too, and gives failed pages and failed books fresh tries.
 
@@ -704,7 +706,7 @@ With `DATABASE_URL` empty, nothing touches Postgres. The same functions use the 
 |---|---|
 | `documents`, `chunks`, `chat_usage`, `flashcard_subscriptions`, `pending_uploads`, `ingestion_pages`, `embedding_usage` | One dictionary, list or set each |
 | `exercises`, `exercise_solutions`, `exercise_runs` | Two dictionaries, with each solution inside its exercise. `for_students` still leaves it out |
-| `page_readings`, `figures` | One dictionary and one list |
+| `page_readings`, `figures` | Two dictionaries and one list |
 | `study_sessions`, `study_messages` | One dictionary, with messages inside each session |
 | `chunk_embeddings` | Not kept. `keyword_search` scores chunks by how many of the question's words they contain |
 | Graph tables | Off, unless a test or the offline benchmark demo installs `MemoryGraph` from [`graph_memory.py`](../../backend/data/graph_memory.py) |

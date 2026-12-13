@@ -90,7 +90,7 @@ The graph step of a page can only start when its embed step is `done`. A blank p
 
 ### Claims and leases
 
-`claim_pages` takes waiting pages, oldest book first. The SQL uses `FOR UPDATE SKIP LOCKED`: lock these rows, and skip rows that someone else has locked. So two workers never get the same page.
+`claim_pages` takes waiting pages. Books nobody can study yet come first, then the oldest. The SQL uses `FOR UPDATE SKIP LOCKED`: lock these rows, and skip rows that someone else has locked. So two workers never get the same page.
 
 A claim writes three things to the row:
 
@@ -241,17 +241,25 @@ The agents are told what these marks mean ([rules for maths](search-and-agents.m
 
 ### When the reader is missing or fails
 
-The page keeps its plain text and is embedded as usual. A reader problem never fails a page or a book.
+The page keeps the text it has and is embedded as usual. That is its plain text, or what an earlier run read. A reader problem never fails a page or a book.
 
 | Situation | What happens |
 |---|---|
 | `EXTRACT_PYTHON` names no Python, on your computer | The step is left out. Nothing is counted |
-| The same on GitHub | The pages that needed it are counted as plain, because the reader should have been there |
-| No start within 180 seconds, or a page takes over 150 | The process is stopped. The page is counted as plain. The next page starts a new one |
+| The same on GitHub | The pages are counted as missed, because the reader should have been there |
+| The reader does not start within 180 seconds, or cannot start | Missed |
+| A page takes over 150 seconds | The process is stopped. The page is counted as plain. The next page starts a new one |
 | The reader reports an error, or a picture cannot be stored | The page is counted as plain |
-| 3 failures in a row | The reader is not used again in this run |
+| 3 failures in a row | The reader is not used again in this run, and the remaining pages are missed. If it had not managed a single page before, those 3 are missed too |
 
-The admin sees the counts in `GET /documents`, under `extraction`: `pages_read`, `pages_plain`, `figures` and `bytes`. The site does not show them yet. A page counted as plain is not tried again by itself. `POST /documents/{document_id}/extract` [reads the book again](backend.md#figures).
+**Plain or missed?** *Plain* means the reader failed on that page, so trying again would probably fail again. It is left alone until the admin asks. *Missed* means there was no working reader, which says nothing about the page, so a later run reads it:
+
+1. Every run starts by queueing the missed pages of finished books again. Their books can be studied meanwhile, and new books go first.
+2. For 3 runs (`MAX_MISSED`), missed pages are also a reason for the hourly check on GitHub to start a run. After that they wait for a run that starts for another reason and has a reader, or for the admin. So a reader that stays broken cannot start runs for ever.
+
+If the reader fails again, the page's text comes out the same and costs nothing to embed.
+
+The Admin page shows the counts, which come from `extraction` in `GET /documents`: `pages_read`, `pages_waiting`, `pages_missed` and `pages_plain`, plus `figures` and `bytes`. Pages that never needed the reader are in none of them. *Read again* [reads the book, or only the failed pages, once more](backend.md#figures).
 
 **Why a separate process?** MinerU is large and may crash or hang on a strange page. In its own process, with its own Python environment, it cannot take the worker down. It also gets none of the app's keys. The page stays on that machine.
 
@@ -378,9 +386,9 @@ Pausing one service does not stop the other. If Cloudflare's allowance is used u
 
 `start_ingestion` in [`runner.py`](../../backend/ingestion/runner.py) handles both. For GitHub, `dispatch_workflow` asks for a run now. If that fails, nothing is lost: the answer is `waiting`, and the hourly run finds the book.
 
-[`ingest.yml`](../../.github/workflows/ingest.yml) first installs only the database driver and runs `python -m ingestion pending`, which looks for waiting pages, exercises to match and concepts without a vector. If that prints `no`, the job ends. Only one run is active at a time.
+[`ingest.yml`](../../.github/workflows/ingest.yml) first installs only the database driver and runs `python -m ingestion pending`, which looks for waiting pages, pages an earlier run [could not read](#when-the-reader-is-missing-or-fails), exercises to match and concepts without a vector. If that prints `no`, the job ends. Only one run is active at a time.
 
-If there is work, it also sets up the [slow reader](#reading-equations-figures-and-tables): about 840 MB of models and a Python environment, kept in GitHub's cache between runs. The install step gets no secrets, because it runs a lot of other people's code. If it fails or takes over 20 minutes, the run goes on and those pages keep their plain text. This part has not run on GitHub yet.
+If there is work, it also sets up the [slow reader](#reading-equations-figures-and-tables): about 840 MB of models and a Python environment, kept in GitHub's cache between runs. The install step gets no secrets, because it runs a lot of other people's code. If it fails or takes over 20 minutes, the run goes on, those pages keep their plain text for now, and a later run reads them. This part has not run on GitHub yet.
 
 You can also run it by hand, from `backend/`:
 
@@ -405,4 +413,4 @@ After a change of model, old chunks are invisible to search until they are embed
 
 It works from the text in Postgres, so it needs no PDF. It can stop at any time, because the next run asks again what is missing. After 3 failures in a row it stops by itself.
 
-It does **not** cut chunks again. If old chunks may be too long for the new model, it says how many. Upload those books again to fix them, or have them [read again](backend.md#figures), which cuts new chunks too. If the new model has a different vector size, change [`schema.sql`](../../database/schema.sql) too.
+It does **not** cut chunks again. If old chunks may be too long for the new model, it says how many. *Read again* on the Admin page [cuts new chunks](backend.md#figures) for such a book. If the new model has a different vector size, change [`schema.sql`](../../database/schema.sql) too.

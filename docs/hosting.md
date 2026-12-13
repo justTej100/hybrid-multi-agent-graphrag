@@ -119,7 +119,7 @@ Optional repository **variables** on the same page: `INGEST_CONCURRENCY` (pages 
 
 The workflow's logs are public. They contain counts and kinds of error only, never titles or book text.
 
-**The page reader.** The first run with a book also installs MinerU and downloads about 840 MB of models from Hugging Face. GitHub keeps both in its cache for later runs, and drops them after a week without use. If that step fails, the book is still processed, with plain text for its equations.
+**The page reader.** The first run with a book also installs MinerU and downloads about 840 MB of models from Hugging Face. GitHub keeps both in its cache for later runs, and drops them after a week without use. If that step fails, the book is still processed, with plain text for its equations. The next hourly runs try those pages again, up to three times. After that they are read when a run with a working reader comes along, or when you press *Read again*.
 
 ### 6. Keep-alive
 
@@ -143,7 +143,7 @@ An interrupted run loses at most the pages it was working on. Every page is a ro
 
 **Exercises.** Press *Exercises* on a book to see how many were matched to a solution, what was unclear and why. You can correct or remove a pair there. For a book you added before this existed, first mark its solution pages with *Choose pages*.
 
-**Equations, figures and tables.** Pages that have them take longer, so a book with 300 of them may need between half an hour and two hours (an estimate from a laptop, not measured on GitHub). A run stops after five hours, and the next one carries on. For a book you added before this existed, send `POST /documents/{id}/extract` as the admin. It can be studied meanwhile, its graph is kept, and only pages whose text changed are embedded again.
+**Equations, figures and tables.** Pages that have them take longer, so a book with 300 of them may need between half an hour and two hours (an estimate from a laptop, not measured on GitHub). A run stops after five hours, and the next one carries on. For a book you added before this existed, press *Read again* on the Admin page. It can be studied meanwhile, its graph is kept, and only pages whose text changed are embedded again.
 
 ### Models and keys
 
@@ -237,7 +237,7 @@ Done in code, but not yet tried on the real services:
 - [ ] The workflow's public log shows no title or book text
 - [ ] After the first book, compare *Workers AI* usage in the Cloudflare dashboard with the `embedding_usage` table. The table should be the higher one
 - [ ] Search gives sensible pages. To check it properly, [compare embedding models](../backend/evaluation/README.md#comparing-embedding-models)
-- [ ] After the first book with equations, `extraction` in `GET /documents` shows few `pages_plain`, and a figure opens beside an answer
+- [ ] After the first book with equations, the Admin page shows most of its pages with equations, figures and tables as read, and a figure opens beside an answer
 - [ ] The storage buckets are private
 - [ ] The keep-alive is on, and Render stays awake
 - [ ] A reminder is set for the GitHub token's expiry date

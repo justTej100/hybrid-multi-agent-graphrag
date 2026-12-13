@@ -18,11 +18,11 @@ Each agent gets its own list of models from `llm_policy.py`. Without settings th
 
 `QueryAgent.py` resolves which ready documents the question may use, runs vector search, and, when the graph is on, asks the knowledge graph for related concepts. Scope is the whole library or one document id. Sources keep the document id, title, page number, and text the UI and the citation checker need.
 
-`ResponseAgent.py` writes the student-facing result. Chat and summary are prose with `[pN]` citations. Quiz is a set of questions, each with choices and the text of the correct one. Flashcards are items with a front, a back, and citation markers. Those shapes are what the Quiz and Flashcards screens render.
+`ResponseAgent.py` writes the student-facing result. Chat and summary are prose with `[pN]` citations. Quiz is a set of questions, each with choices and the text of the correct one. Flashcards are items with a front and a back. Both kinds carry citation markers, and an empty list means the books do not cover the topic. Those shapes are what the Quiz and Flashcards screens render.
 
 `TutorAgent.py` is the Socratic tutor. It plans the next move, writes the reply, and checks that a reply does not give the answer away. The response and eval steps call it in tutor mode.
 
-`EvalAgent.py` checks the draft. The result includes whether it passed, a score, how many claims were checked, which claims were grounded, which were not, an explanation, and citation errors. Citation checks use `citations.py` against the sources from the query step.
+`EvalAgent.py` checks the draft. The result includes whether it passed, a score, how many claims were checked, which claims were grounded, which were not, an explanation, and citation errors. Citation checks use `citations.py` against the sources from the query step. Questions and cards are checked one by one, and those still wrong after the last retry are dropped.
 
 `LangGraphPipeline.py` wires the four nodes and the retry edge. `build_pipeline` accepts an injected model and retriever so tests can run the same graph without Gemini or Postgres.
 

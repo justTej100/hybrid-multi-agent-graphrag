@@ -4,7 +4,7 @@ How the website works, from the first script that runs to the Cloudflare Worker 
 
 Related pages: [backend](backend.md), [search and agents](search-and-agents.md), [ingestion](ingestion.md), [database](database.md), [tests and CI](tests-and-ci.md).
 
-**On this page:** [The big picture](#the-big-picture) · [Startup](#startup) · [Routes](#routes) · [Who sees what](#who-sees-what) · [State](#state) · [API calls](#api-calls) · [Home](#home) · [Graph](#graph) · [Tutor](#tutor) · [Citations and the PDF viewer](#citations-and-the-pdf-viewer) · [Maths, tables and figures](#maths-tables-and-figures) · [Admin](#admin) · [Uploading a book](#uploading-a-book) · [The page chooser](#the-page-chooser) · [Styling](#styling) · [The Cloudflare Worker](#the-cloudflare-worker) · [Development and builds](#development-and-builds) · [Tests](#tests) · [The UI demo](#the-ui-demo) · [Known gaps](#known-gaps)
+**On this page:** [The big picture](#the-big-picture) · [Startup](#startup) · [Routes](#routes) · [Who sees what](#who-sees-what) · [State](#state) · [API calls](#api-calls) · [Home](#home) · [Graph](#graph) · [Tutor](#tutor) · [Citations and the PDF viewer](#citations-and-the-pdf-viewer) · [Maths, tables and figures](#maths-tables-and-figures) · [Admin](#admin) · [Uploading a book](#uploading-a-book) · [The page chooser](#the-page-chooser) · [Styling](#styling) · [The Cloudflare Worker](#the-cloudflare-worker) · [Development and builds](#development-and-builds) · [Tests](#tests) · [The UI demo](#the-ui-demo)
 
 ## The big picture
 
@@ -317,6 +317,8 @@ You cannot send a message until the exercise has loaded. `TutorPage` gives `Lear
 
 [`QuizTab`](../../frontend/src/components/tutor/QuizTab.tsx) sends a topic and gets multiple-choice questions. Marking happens in the browser, because each question arrives with its `correct_choice`. That is the text of the right choice, not its position, so [`isCorrectChoice`](../../frontend/src/components/tutor/quizAnswer.ts) compares the texts and ignores spaces around them, as the backend does. The first pick locks the question, outlines the right choice in green and a wrong pick in red. Scores are not saved. Someone could read the answers in the browser's tools, which is fine for self-study.
 
+When there are no questions, the tab shows the reply's own words: the books don't cover the topic, or nothing reliable could be made. Flashcards do the same, without the email buttons. The rule is in [`deck.ts`](../../frontend/src/components/tutor/deck.ts). A deck that did not pass its last check comes with a note to compare it with the pages. [What the backend checks](search-and-agents.md#quizzes-and-flashcards).
+
 ### Flashcards
 
 [`FlashcardsTab`](../../frontend/src/components/tutor/FlashcardsTab.tsx) makes cards that flip when clicked. The page chips are separate buttons below the flip area, so the keyboard reaches both.
@@ -425,7 +427,7 @@ A figure is a picture cut from a book page: a figure, a table or an equation. Th
 
 The Admin page stacks three parts: `BookManager` with `manage` on, [`ModelsPanel`](../../frontend/src/components/admin/ModelsPanel.tsx) and [`DatabasePanel`](../../frontend/src/components/admin/DatabasePanel.tsx).
 
-**Managing books.** `manage` adds uploading, deleting one or many, sharing a PDF, choosing pages again, checking exercises and opening flashcard signup. Two things must both be true for these to show: the page passed `manage`, and the user is the admin. Most buttons go through one helper, `act()`: it disables that book's buttons, does the action, reloads the list and shows any error.
+**Managing books.** `manage` adds uploading, deleting one or many, sharing a PDF, choosing pages again, reading a book again, checking exercises and opening flashcard signup. Two things must both be true for these to show: the page passed `manage`, and the user is the admin. Most buttons go through one helper, `act()`: it disables that book's buttons, does the action, reloads the list and shows any error.
 
 **Deleting** always goes through [`ConfirmDeleteModal`](../../frontend/src/components/ConfirmDeleteModal.tsx), which names up to 10 books and counts the rest. *Select all* and *Delete* act only on books the search shows. A ticked book that the search hides is left alone. The rule is in [`bookSelection.ts`](../../frontend/src/components/admin/bookSelection.ts).
 
@@ -441,6 +443,9 @@ The Admin page stacks three parts: `BookManager` with `manage` on, [`ModelsPanel
 | Some pages failed | A list that opens, up to 12 pages with reasons | Retry failed pages |
 | The whole book failed | The error | Retry |
 | Pages without a graph because no model was set up | How many | Build graph |
+| The book has equations, figures or tables | How many of those pages were read, wait, were missed because the reader was not working, or were kept as plain text because it failed on them | |
+
+**Read again** is offered for finished books with nothing waiting, but not for solution manuals. [`ReadAgainModal`](../../frontend/src/components/admin/ReadAgainModal.tsx) first says what will happen, and offers only the unread pages if there are any. While it starts, its buttons are off. If the server refuses, its reason is shown there. The wording and the rules are in [`readAgain.ts`](../../frontend/src/components/admin/readAgain.ts).
 
 What these stages mean is in [ingestion](ingestion.md).
 
@@ -667,6 +672,8 @@ A new API address needs a line here as well as in the Worker's two lists.
 | [`tests/books.test.mjs`](../../frontend/tests/books.test.mjs) | 1 | Which books can be studied |
 | [`tests/resumeSession.test.mjs`](../../frontend/tests/resumeSession.test.mjs) | 2 | Which saved session is opened again |
 | [`tests/quizAnswer.test.mjs`](../../frontend/tests/quizAnswer.test.mjs) | 2 | Marking a quiz, also with the demo's questions |
+| [`tests/deck.test.mjs`](../../frontend/tests/deck.test.mjs) | 3 | What an empty or unusable deck says |
+| [`tests/readAgain.test.mjs`](../../frontend/tests/readAgain.test.mjs) | 3 | Which books can be read again, the page counts in words, and refusals |
 | [`tests/bookSelection.test.mjs`](../../frontend/tests/bookSelection.test.mjs) | 2 | Searching books, and leaving hidden ones alone |
 | [`tests/devProxy.test.mjs`](../../frontend/tests/devProxy.test.mjs) | 2 | Which addresses the dev proxy forwards |
 | [`tests/exerciseText.test.mjs`](../../frontend/tests/exerciseText.test.mjs) | 2 | Joining the lines of an exercise |
@@ -699,11 +706,3 @@ flowchart LR
 The fake backend copies the main access rules. A visitor gets 401 and a guest gets 403 on admin actions. Everyone sees the titles of all books, and only the admin sees solution manuals. A guest can open only shared PDFs, and `DemoPdfViewer` asks first and shows the refusal, like the real viewer. The page chooser always shows the same 64-page book, but the suggestions come from the real rules. Uploads, deletes and processing progress are pretend and last until a reload.
 
 When you add an API call, add it to `mockApi.ts`. Until then the demo shows *The demo has no sample data for...*. Then run `npm run build:demo`, because the demo file is committed and does not rebuild itself.
-
-## Known gaps
-
-These come from reading the code. Accessibility gaps in the design are listed in [UI design](../ui-design.md#accessibility).
-
-| Gap | Effect |
-|---|---|
-| The Admin page does not show how equations, figures and tables were read, and has no button to read a book again | The admin has to look at `extraction` in `GET /documents` and call [`POST /documents/{document_id}/extract`](backend.md#figures) directly |

@@ -177,6 +177,8 @@ Some tests check the shape of the project instead of one feature. They turn "ple
 | A solution never leaves the server before someone asks for it, and the tutor never sends it | `test_exercises_api.py` |
 | Figures are seen only by people who may open the book | `test_figures_api.py` |
 | The page reader's process gets none of the app's keys | `test_extraction.py` |
+| Quizzes and flashcards hold only items with a page that was really found | `test_honest_decks.py` |
+| Pages a broken reader left are read later, without endless runs or lost text | `test_unread_pages.py`, `test_figures_postgres.py` |
 | Text in an answer can never become HTML | `tests/richText.test.mjs` |
 
 ## Frontend tests
@@ -187,6 +189,8 @@ Some tests check the shape of the project instead of one feature. They turn "ple
 - [`tests/pagePicker.test.mjs`](../../frontend/tests/pagePicker.test.mjs) builds made-up books and checks which pages are suggested for skipping or as solutions, plus reading and writing ranges like `1-12, 498-512`. It also checks that a thousand pages take well under a second.
 - [`tests/richText.test.mjs`](../../frontend/tests/richText.test.mjs) turns text into HTML with the real components and KaTeX, the package that draws maths. It checks formulas, tables and figures, that dollar signs and code are left alone, and that HTML in the text stays text.
 - [`tests/quizAnswer.test.mjs`](../../frontend/tests/quizAnswer.test.mjs) checks that the right choice is found by its text, as the backend sends it.
+- [`tests/deck.test.mjs`](../../frontend/tests/deck.test.mjs) checks what is shown when there are no questions or cards.
+- [`tests/readAgain.test.mjs`](../../frontend/tests/readAgain.test.mjs) checks which books can be read again and how the page counts are worded.
 - [`tests/api.test.mjs`](../../frontend/tests/api.test.mjs) checks that errors always have a message, that only a 401 means signed out, and that sign-in remembers the page, also the open concept on the graph.
 - [`tests/books.test.mjs`](../../frontend/tests/books.test.mjs) checks that solution manuals and unfinished books are not offered for study.
 - [`tests/resumeSession.test.mjs`](../../frontend/tests/resumeSession.test.mjs) checks that studying a book continues that book's own latest session.
@@ -264,7 +268,7 @@ flowchart TD
 2. **Check out the code and set up Python 3.12.**
 3. **Look for queued pages.** `python -m ingestion pending` prints `yes` or `no`. It counts waiting pages, books not opened yet, books whose exercises need matching, and concepts without a vector. Only psycopg is installed at this point, so an hourly run with nothing to do ends quickly. The two reembed tasks skip this check.
 4. **Install** everything in `requirements.txt`, only if there is work.
-5. **Prepare the page reader**, for `ingest` only. MinerU reads equations, figures and tables. It gets a Python environment of its own from `requirements-extract.txt`, and about 840 MB of models. GitHub's cache keeps both for later runs. If this step fails or takes more than 20 minutes, the run goes on and those pages keep their plain text.
+5. **Prepare the page reader**, for `ingest` only. MinerU reads equations, figures and tables. It gets a Python environment of its own from `requirements-extract.txt`, and about 840 MB of models. GitHub's cache keeps both for later runs. If this step fails or takes more than 20 minutes, the run goes on, those pages keep their plain text for now, and a later run reads them.
 6. **Run** the chosen command with the keys and settings it needs.
 
 **The page reader has not run on GitHub yet.** It was tried on a laptop only, so how long the install and each page take there is unknown ([what was measured](../design-decisions.md#32-read-equations-figures-and-tables-with-a-local-tool-and-check-what-it-says)).

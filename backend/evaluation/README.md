@@ -56,7 +56,7 @@ python -m evaluation run FILE [--modes vector,graph,hybrid] [--ks 1,3,5,10] [--p
 python -m evaluation answers ../eval/questions.json --modes vector,hybrid
 ```
 
-Asks the whole app every question in every mode, and reports how often it says the books do not cover it: for `unanswerable` questions, where it should, and for the others, where it should not. Write the unanswerable ones by hand, close to your books' subject. "Who won the match?" is too easy.
+Asks the whole app every question in every mode, and reports how often it says the books do not cover it: for `unanswerable` questions, where it should, and for the others, where it should not. Write the unanswerable ones by hand, close to your books' subject. "Who won the match?" is too easy. With `--study quiz` or `--study flashcards` it asks for those instead of an answer, and counts how often there is no deck because the books do not cover the topic.
 
 This does call language models, at least two calls per question and mode, with the admin's models. It stops after three failures in a row. It has not been run on real books or models yet.
 

@@ -105,6 +105,7 @@ A visitor gets a centred landing column with the sign-in card and the book title
 - **Practice** shows the exercises printed in a book, one chapter at a time, as cards. *Show solution* fetches the printed solution; until then the browser does not have it. The page numbers of both open the PDF for anyone who may open it. *Work on it with the tutor* opens Learn with the exercise above the thread (`?exercise=`), where the tutor checks an attempt and gives hints.
 - **Figures** from the cited pages sit under the answer, three at first, each with its caption and an *Open page* button. When the cited pages have none, figures from the answer's other sources are shown.
 - **Quiz** writes multiple-choice questions. Picking a choice locks the question and outlines the right answer in green and a wrong pick in red.
+- **No questions or cards** is said in words, never shown as an empty deck: the books don't cover the topic, or no reliable ones could be made.
 - **Flashcards** shows cards that flip on click, with citation chips and *Email me*. The admin also gets *Send to subscribers*.
 - **Books** lists every book with *Study* (opens Learn scoped to that book) and *Preview* (the PDF, for shared books; every book for the admin), and the flashcard signup for books the admin has opened it on.
 - **Old addresses** `/study`, `/quiz`, `/flashcards` and `/library` redirect to the matching tab and keep `?q=` and `?document=`.
@@ -128,7 +129,7 @@ The page a flashcard email links to: one book's PDF, opened at that page. A visi
 │ └────────────────────────────────────────────────────┘       │
 │ [search] Refresh  Select all  Clear  Delete (n)              │
 │ ☐ Regression Notes  READY · PDF private                      │
-│        Study  Preview  Share PDF  Choose pages  Delete …      │
+│        Study  Preview  Share PDF  Choose pages  Read again … │
 │ ☐ Ecology Handbook  PROCESSING                               │
 │        Making it searchable: 212 of 474 pages  ▬▬▬▬────      │
 │ Flashcard signup: how many subscribed to each book           │
@@ -140,6 +141,8 @@ The page a flashcard email links to: one book's PDF, opened at that page. A visi
 ```
 
 Everything only the admin uses lives here: uploading and deleting books, sharing a PDF with guests, opening flashcard signup for a book, and the database view with sample chunks and Supabase links. Anyone else who opens `/admin` is sent to Home, and the API refuses these actions for anyone but the admin either way.
+
+**Reading again.** Below a finished book, a line says how many pages with equations, figures or tables were read, and how many were not and why. *Read again* opens a dialog that says what will happen before anything starts.
 
 **Choosing pages.** Picking a PDF opens a grid with every page. Nothing is uploaded until *Upload and process N pages* is pressed.
 

@@ -68,7 +68,7 @@ The queue is a Postgres table. If the worker stops or a daily limit runs out, fi
 
 A PDF stores an equation as loose characters, so the ordinary text of a fraction or a sum is nonsense. Pages that seem to have equations, figures or tables are therefore also read by MinerU, an open-source tool that runs on the same machine as the worker. Equations become LaTeX (a way to write maths as text), tables become Markdown, and pictures are cut out and stored privately. Only people who may open the book's PDF can see them.
 
-A formula is used only if it is valid and has the same letters as the PDF. If not, the text says `[equation, see page N]` and keeps a picture. If the tool is missing or fails, the page keeps its ordinary text and the book still finishes.
+A formula is used only if it is valid and has the same letters as the PDF. If not, the text says `[equation, see page N]` and keeps a picture. If the tool fails on a page, the page keeps its ordinary text and the book still finishes. If the tool was missing or broken altogether, a later run reads those pages. The Admin page shows how many pages were read, and *Read again* starts over.
 
 How well this works is only partly known:
 
@@ -353,10 +353,12 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `tests/api.test.mjs` | Tests error messages, the signed-in check and the sign-in link |
 | `tests/bookSelection.test.mjs` | Tests that a bulk action never touches a book the search hides |
 | `tests/books.test.mjs` | Tests which books can be studied |
+| `tests/deck.test.mjs` | Tests what an empty deck says |
 | `tests/devProxy.test.mjs` | Tests which addresses the dev server sends to the API |
 | `tests/exerciseText.test.mjs` | Tests joining the broken lines of a PDF |
 | `tests/pagePicker.test.mjs` | Tests the page suggestions and page ranges |
 | `tests/quizAnswer.test.mjs` | Tests quiz marking |
+| `tests/readAgain.test.mjs` | Tests which books can be read again and how the counts are worded |
 | `tests/resumeSession.test.mjs` | Tests which saved session is continued |
 | `tests/richText.test.mjs` | Tests maths, tables and figures, and that text never becomes HTML |
 
@@ -397,6 +399,8 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `ProtectedRoute.tsx` | Sends visitors who aren't signed in back to Home |
 | `SignInCard.tsx` | Shows the Google sign-in button and any sign-in error |
 | `admin/BookManager.tsx` | Lists, uploads, shares and deletes books, and handles flashcard email signups |
+| `admin/ReadAgainModal.tsx` | Says what reading a book again does, and starts it |
+| `admin/readAgain.ts` | Decides which books can be read again and puts the page counts into words |
 | `admin/bookSelection.ts` | Decides which books a search shows and a bulk action applies to |
 | `admin/DatabasePanel.tsx` | Shows database counts and stored text |
 | `admin/ExerciseReport.tsx` | Shows which exercises were matched, and lets the admin correct a pair |
@@ -404,6 +408,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `admin/ModelsPanel.tsx` | Shows which model each agent uses |
 | `admin/UploadPanel.tsx` | Walks through picking a PDF, choosing pages and confirming |
 | `tutor/ExerciseCard.tsx` | Shows one exercise, and its solution once asked for |
+| `tutor/deck.ts` | Decides what to show when there are no questions or cards |
 | `tutor/FlashcardsTab.tsx` | Makes flashcards and emails them to you or, for the admin, to subscribers |
 | `tutor/LearnTab.tsx` | Is the chat with the tutor, also about one exercise |
 | `tutor/PracticeTab.tsx` | Lists the books' own exercises, a chapter at a time |
@@ -503,6 +508,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `test_graph_failures.py` | What a search does when the graph fails |
 | `test_graph_retrieval.py` | Finding pages through the graph |
 | `test_guest_limit_race.py` | Guest limits when questions arrive together or the database is away |
+| `test_honest_decks.py` | That quizzes and flashcards stay inside the books |
 | `test_hub_concepts.py` | Which links the search follows from a concept with hundreds of them |
 | `test_ingest_workflow.py` | That the public GitHub job keeps its security rules |
 | `test_ip_limit.py` | The limit per visitor |
@@ -527,6 +533,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `test_subscriptions.py` | Flashcard signups |
 | `test_tutor.py` | That the tutor asks first and doesn't leak answers |
 | `test_tutor_retry_steps.py` | That a retried tutor reply stays on the same step |
+| `test_unread_pages.py` | Pages that are read later because the reader was missing |
 | `test_vector_index_settings.py` | The vector index settings for each pgvector version |
 | `test_worker.py` | Processing a book page by page |
 | `test_worker_routes.py` | That the Cloudflare Worker forwards every API address |

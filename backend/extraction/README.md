@@ -21,7 +21,9 @@ What ends up in the text:
 | Other table with a caption | `[table, see page N]` | Yes |
 | Figure | Its caption | Yes |
 
-If the tool is missing, breaks, or takes longer than 150 seconds, the page keeps its plain text and carries on. After three failures in a row the tool is not used again in that run. The admin's book list counts the plain pages (`extraction` in `GET /documents`).
+If the tool breaks on a page or takes longer than 150 seconds, the page keeps the text it has and carries on. After three failures in a row the tool is not used again in that run.
+
+A page the tool failed on is left alone until the admin presses *Read again*. If there was no working tool at all, the page is *missed* and later runs read it. The hourly run starts for missed pages at most three times ([the rule](../../docs/architecture/ingestion.md#when-the-reader-is-missing-or-fails)). The Admin page shows both counts (`extraction` in `GET /documents`).
 
 ## Files
 

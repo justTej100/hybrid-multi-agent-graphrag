@@ -362,6 +362,8 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 
 **Decision.** Answers then start with one fixed sentence, "Your books don't cover this." The tutor has a move for it. The checker accepts such an answer at once, because it claims nothing. `meta.not_covered` reports it.
 
+Quizzes and flashcards follow the same rule. An empty list means "not covered", and a topic that is covered in part gets fewer items. Every item needs the tag of a page that was really found. Items that still fail after the last try are dropped, because a wrong card is learned by heart. When none are left the app says that no reliable ones could be made, which does not claim that the books lack the topic.
+
 `python -m evaluation answers` asks the whole app both kinds of question and shows, for each retrieval mode, how often it declines when it should and how often it declines when it should not. Both numbers matter: an app that always declines would be perfect on the first. Questions also carry the number of facts they need, so every result is split into single-hop and multi-hop.
 
 **Cost.** A fixed sentence is easy to count but can be missed when a model rewords it, which counts as not declining. The checker cannot tell a wrong "not covered" from a right one, so weak search now shows up as a refusal rather than a poor answer.
@@ -402,7 +404,7 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 
 - **The PDF's own text stays the base.** The tool lost a line of code and moved a block in a small test, so only equations, sentences with formulas, and tables are replaced.
 - **Nothing doubtful is shown as certain.** A formula must be valid for KaTeX, have matching brackets, and have the letters the PDF has in that place. Otherwise the text says `[equation, see page N]` and the picture is kept. A table that cannot be read is treated the same way.
-- **A separate process** with its own environment and none of the app's keys. When it is missing, crashes or hangs, the page keeps its plain text and finishes.
+- **A separate process** with its own environment and none of the app's keys. When it is missing, crashes or hangs, the page keeps its plain text and finishes. A page the reader failed on is left alone. A page that had no working reader at all is tried again by later runs, at most 3 of them started for that reason alone.
 - **Page by page in the existing queue**, so a run that is stopped loses one page. Reading a book again uses the same queue and keeps its concept graph.
 - **Figures follow the rules of the PDF.** They are in a private bucket, and only people who may open the book get them. The public concept page lists none to anyone else.
 

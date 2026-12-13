@@ -63,15 +63,16 @@ The state is a dictionary called `PipelineState`:
 
 **3. Response** ([`ResponseAgent.py`](../../backend/agents/ResponseAgent.py)). Writes the draft. Each excerpt starts with a tag: `[p12]`, or `[b2 p12]` when several books are involved, since every book has a page 12. The model must copy these tags.
 
-If the excerpts do not hold the answer, it must start with "Your books don't cover this." ([decision 29](../design-decisions.md#29-say-when-the-books-do-not-cover-a-question-and-measure-it)). This rule covers chat, summary and tutor, but not quizzes and flashcards.
+If the excerpts do not hold the answer, it must start with "Your books don't cover this." ([decision 29](../design-decisions.md#29-say-when-the-books-do-not-cover-a-question-and-measure-it)). For a quiz or flashcards it returns an empty list instead, and the code turns that into the same sentence.
 
 **4. Eval** ([`EvalAgent.py`](../../backend/agents/EvalAgent.py)). Checks the draft, cheap checks first:
 
 | Check | Modes | Uses a model? |
 |---|---|---|
-| "Not covered" passes at once, since it claims nothing | chat, summary, tutor (not on an exercise) | No |
+| "Not covered" passes at once, since it claims nothing | all (but not the tutor on an exercise) | No |
 | More than bare tags: at least 18 words | chat, summary | No |
-| Every cited page was really found, in the book it names | chat, summary, tutor | No |
+| Every cited page was really found, in the book it names | all | No |
+| Every question or card has at least one page tag | quiz, flashcards | No |
 | The quiz questions are well formed | quiz | No |
 | The reply does not give the answer away | tutor | Yes |
 | Every claim is supported by the excerpts (*groundedness*) | all | Yes |
@@ -84,7 +85,7 @@ Checks with plain code are free and always give the same result, so they come fi
 
 When a check fails, Eval stores the reason in `eval_feedback`. The pipeline goes back to the Refiner, which may search differently. The writer also sees the reason.
 
-`MAX_RETRIES` is 2, so there are at most 3 drafts. After the third failure the last draft is **still returned**, with `eval.passed` set to `false`. The reader can then see that it did not pass. The tutor has [one exception](#leak-checks). `retry_count` counts failed drafts, so it is 3 in that case.
+`MAX_RETRIES` is 2, so there are at most 3 drafts. After the third failure the last draft is **still returned**, with `eval.passed` set to `false`. The reader can then see that it did not pass. The tutor has [one exception](#leak-checks), and [quizzes and flashcards](#quizzes-and-flashcards) lose the items that are still bad. `retry_count` counts failed drafts, so it is 3 in that case.
 
 This is different from a model being down. That is handled inside one call by [backup models](backend.md#when-a-model-fails).
 
@@ -121,12 +122,24 @@ Both need data and not prose, so the model must fill in a fixed form.
 
 | | Quiz | Flashcards |
 |---|---|---|
-| Asked for | 3 questions | 4 cards |
-| Each has | Question, choices, and the text of the right choice | Front, back, page tags |
-| Checked by code | 3 to 5 choices, no repeats, and the right one is among them | Nothing |
+| Asked for | Up to 3 questions | Up to 4 cards |
+| Each has | Question, choices, the text of the right choice, page tags | Front, back, page tags |
+| Checked by code | 3 to 5 choices, no repeats, the right one is among them, and the page tags | The page tags |
 | Checked by a model | Groundedness | Groundedness |
 
 The site marks the quiz itself, since the right choice is part of the data.
+
+**Staying inside the books.** The model gets the topic and is told to write fewer items when the books cover only part of it. `brief` then says what happened, and `structured` holds the items:
+
+| Result | `brief` | `meta.not_covered` |
+|---|---|---|
+| Items | The items as JSON | `false` |
+| The model returned an empty list, or the search found no page | "Your books don't cover this." | `true` |
+| There were items, but none passed the checks | "No reliable flashcards could be made from your books. Try a narrower topic." (or *questions*) | `false` |
+
+A page tag must name a page that was found, in the right book. One bad item means another try, like any failed check. After the third draft the bad items are dropped and the rest is kept. The groundedness check sees the items with numbers and may name the unsupported ones, which are then dropped as well. If it fails the draft without naming any, all are kept with `eval.passed` set to `false`, and the site says that not everything could be confirmed.
+
+None of this adds a model call to a normal request.
 
 ## Maths and figures
 
@@ -348,4 +361,4 @@ The report uses the cutoffs 1, 3, 5 and 10. It splits results into single-hop an
 Two things to know when reading results:
 
 - `run` scores the search only. It does not refine or split the question, and it does not test `auto`.
-- `answers` runs the whole app, so it uses model calls. It counts how often the app declines when it should, and when it should not. An app that always declines would be perfect on the first alone.
+- `answers` runs the whole app, so it uses model calls. `--study quiz` or `--study flashcards` asks for those instead of an answer. It counts how often the app declines when it should, and when it should not. An app that always declines would be perfect on the first alone.

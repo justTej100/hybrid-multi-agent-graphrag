@@ -443,7 +443,7 @@ The first job lists the changed files with `dorny/paths-filter` and writes a tab
 | GET | `/exercises/{id}/solution` | Yes | The printed solution, when asked for |
 | PUT | `/exercises/{id}/solution` | Admin | Correct, keep, remove or undo one pair |
 | POST | `/documents/{id}/ingestion/{retry\|resume}` | Admin | Retry failed pages, or carry on with waiting ones |
-| POST | `/documents/{id}/extract` | Admin | Read a book again for equations, figures and tables, without uploading it |
+| POST | `/documents/{id}/extract` | Admin | Read a book again for equations, figures and tables, without uploading it. `?only_failed=true` for the unread pages only |
 | GET | `/documents/{id}/figures/{figure_id}` | Yes | A figure, for whoever may open the PDF |
 | GET | `/documents/{id}/status` | Yes | Ingestion status |
 | GET | `/documents/{id}/file` | Yes | PDF bytes (viewer) |
@@ -571,7 +571,7 @@ Argus implements neither HippoRAG2 nor LinearRAG. The optional [graph without a 
 | Upload refused | PDFs may be at most 50 MB (Supabase's free limit) and need selectable text; scans are not supported |
 | Chat 429 / 503 | Gemini quota or outage; retry, change `GEMINI_MODEL`, or [add a backup model](docs/hosting.md#models-and-keys). The admin's error names the agent and model. "Searching the books is not possible" means the Cloudflare keys are missing or the day's allowance is used up |
 | DB connection error | URL-encode password in `DATABASE_URL`; wake paused Supabase project; copy a **fresh** URI from Dashboard → Database (error `tenant/user … not found` = wrong/old project ref). App falls back to in-memory if Postgres is unreachable. |
-| Equations look scrambled in one book | It was processed before equations were read, or the page reader failed. `GET /documents` shows `pages_plain` for the admin; `POST /documents/{id}/extract` reads the book again |
+| Equations look scrambled in one book | It was processed before equations were read, or the page reader failed. The Admin page shows how many pages were read. Press *Read again* there |
 | Blank UI | Run `make frontend` before `make app`; need `frontend/dist` |
 | Old books have no answers | They still have vectors from the previous embedding model. Run `python -m ingestion reembed` from `backend/`, or the *Ingest books* workflow with the task *reembed* |
 

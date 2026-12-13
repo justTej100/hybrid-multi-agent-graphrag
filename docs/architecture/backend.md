@@ -348,7 +348,7 @@ flowchart TD
 
 While a book is processed, pictures of its figures, tables and doubtful equations are cut out ([how](ingestion.md#reading-equations-figures-and-tables)).
 
-**Who may see one.** `may_open` in [`relevant.py`](../../backend/extraction/relevant.py) decides: the admin always, and other signed-in people if the book is shared and is not a solution manual. It is used in three places:
+**Who may see one.** `may_open` in [`relevant.py`](../../backend/extraction/relevant.py) decides: the admin always, and other signed-in people if the book is shared and is not a solution manual. The PDF route is less strict in one point: a shared manual opens there for anyone who has its address. `may_open` is used in three places:
 
 | Place | What it does |
 |---|---|
@@ -364,7 +364,9 @@ If looking up the figures of an answer fails, the answer is sent without them.
 
 **Where the files are.** In a private bucket of their own, `argus-figures` (`SUPABASE_FIGURES_BUCKET`), because the PDF bucket accepts only PDFs. Local mode uses `backend/uploaded_pdfs/figures/`. The picture is sent with `no-cache`, so the browser must ask the server each time. When a book stops being shared, its pictures stop too.
 
-**Reading a book again.** `POST /documents/{document_id}/extract` queues every studied page once more. It is for books from before this feature, or after the reader failed. The book can be studied meanwhile, since old text stays until a page's new text is saved. A page whose text comes out the same is not embedded again. The concept graph is left alone. A manual, or a book that is not `ready`, gives a 409. The site has no button for this route.
+**Reading a book again.** `POST /documents/{document_id}/extract` queues every studied page once more. It is for books from before this feature, or after the reader failed. The book can be studied meanwhile, since old text stays until a page's new text is saved. A page whose text comes out the same is not embedded again. If reading fails this time, the page keeps what an earlier run read. The concept graph is left alone. With `?only_failed=true`, only the pages the reader did not manage are queued.
+
+A book that does not exist gives a 404. A manual, a book that is not `ready`, or one with pages still waiting gives a 409. On the site this is *Read again* on the [Admin page](frontend.md#admin).
 
 ## PDF storage
 
