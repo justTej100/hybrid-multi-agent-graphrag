@@ -147,6 +147,10 @@ def test_only_the_admin_reads_a_book_again(admin_and_guest) -> None:
     assert admin.post(f'/documents/{uuid.uuid4()}/extract').status_code == 404
     reply = admin.post(f'/documents/{book}/extract')
     assert reply.status_code == 200 and reply.json()['pages'] == 2
+    assert admin.post(f'/documents/{book}/extract?only_failed=true').json()['pages'] == 0
+    memory.pages[book][1]['embed_status'] = 'pending'
+    again = admin.post(f'/documents/{book}/extract')
+    assert again.status_code == 409 and 'still waiting' in again.json()['detail']
     memory.documents[book]['status'] = 'processing'
     assert admin.post(f'/documents/{book}/extract').status_code == 409
 
@@ -154,5 +158,5 @@ def test_only_the_admin_reads_a_book_again(admin_and_guest) -> None:
 def test_the_admin_sees_how_much_was_read(admin_and_guest) -> None:
     admin, guest = admin_and_guest
     _figure(_book(admin))
-    assert admin.get('/documents').json()[0]['extraction'] == {'pages_read': 1, 'pages_plain': 0, 'figures': 1, 'bytes': 4}
+    assert admin.get('/documents').json()[0]['extraction'] == {'pages_read': 1, 'pages_waiting': 0, 'pages_missed': 0, 'pages_plain': 0, 'figures': 1, 'bytes': 4}
     assert 'extraction' not in guest.get('/documents').json()[0]

@@ -267,7 +267,9 @@ async def test_equations_and_figures_reach_the_chunks(book, tmp_path) -> None:
     [figure] = memory.figures
     assert (figure['kind'], figure['page_number'], figure['bytes']) == ('figure', 3, 4)
     assert images.load_image(figure['storage_path']) == b'webp' and _files(tmp_path) == 1
-    assert (await figures.reading_counts())[BOOK] == {'pages_read': 2, 'pages_plain': 0, 'figures': 1, 'bytes': 4}
+    assert (await figures.reading_counts())[BOOK] == {
+        'pages_read': 2, 'pages_waiting': 0, 'pages_missed': 0, 'pages_plain': 0, 'figures': 1, 'bytes': 4,
+    }  # fmt: skip
 
 
 async def test_a_page_that_fails_keeps_its_plain_text_and_completes(book) -> None:
@@ -291,7 +293,7 @@ async def test_a_reader_missing_on_github_is_counted(book, monkeypatch) -> None:
     monkeypatch.setenv('INGEST_RUNNER', 'github')
     await _run(None)
     assert 'E = mc2' in _text(2)
-    assert (await figures.reading_counts())[BOOK]['pages_plain'] == 2
+    assert (await figures.reading_counts())[BOOK]['pages_missed'] == 2
 
 
 async def test_a_broken_reader_is_not_asked_for_ever(book) -> None:
@@ -313,9 +315,10 @@ async def test_a_page_deleted_while_it_was_read_leaves_no_files(book, tmp_path) 
     await reader.open(BOOK, _pdf(*TEXTS), [{'page_number': n, 'text': t} for n, t in enumerate(TEXTS, 1)])
     [claim] = [claim for claim in await pages.claim_pages('embed', 9, 60) if claim.page_number == 3]
     await pages.set_skipped(BOOK, [3], [])
+    await figures.forget_left_out(BOOK)
     await reader.read(claim, '')
     reader.close()
-    assert memory.figures == [] and memory.readings == {} and _files(tmp_path) == 0
+    assert memory.figures == [] and memory.readings == {(BOOK, 2): None} and _files(tmp_path) == 0
 
 
 async def test_reading_again_replaces_changed_pages_only(book, tmp_path) -> None:

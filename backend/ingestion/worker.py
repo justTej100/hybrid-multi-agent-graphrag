@@ -187,6 +187,7 @@ class Worker:
             await set_note(None)
             await settle()
             await self._clear_stale_uploads()
+            await self._reader.pick_up()
             for document_id in await books_to_open():
                 if not self._out_of_time():
                     await self._book(document_id)

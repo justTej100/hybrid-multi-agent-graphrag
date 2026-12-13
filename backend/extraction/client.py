@@ -34,6 +34,10 @@ def tool_python() -> str | None:
     return path if path and Path(path).is_file() else None
 
 
+class ReaderMissing(ReaderFailed):
+    """There is no working reader here, whatever the page."""
+
+
 class Tool:
     def __init__(self, python: str, page_seconds: float = PAGE_SECONDS, start_seconds: float = START_SECONDS, script: Path = TOOL):
         self._command = [python, '-I', str(script)]
@@ -47,13 +51,17 @@ class Tool:
             MINERU_TELEMETRY_DISABLED='1', HF_HUB_OFFLINE='1', HF_HUB_DISABLE_TELEMETRY='1', MINERU_DEVICE_MODE='cpu', PYTHONUTF8='1'
         )
         self._answers = queue.Queue()
-        self._process = subprocess.Popen(
-            self._command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, text=True, encoding='utf-8'
-        )
-        threading.Thread(target=self._listen, args=(self._process, self._answers), daemon=True).start()
-        if not self._answer(self._start_seconds).get('ready'):
+        try:
+            self._process = subprocess.Popen(
+                self._command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, text=True, encoding='utf-8'
+            )
+            threading.Thread(target=self._listen, args=(self._process, self._answers), daemon=True).start()
+            ready = self._answer(self._start_seconds).get('ready')
+        except (OSError, ReaderFailed):
+            ready = False
+        if not ready:
             self.close()
-            raise ReaderFailed('the reader did not start')
+            raise ReaderMissing('the reader did not start')
 
     @staticmethod
     def _listen(process: subprocess.Popen, answers: queue.Queue) -> None:

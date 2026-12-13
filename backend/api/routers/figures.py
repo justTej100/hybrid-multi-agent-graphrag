@@ -12,6 +12,7 @@ from fastapi.responses import Response
 from api.routers.auth import get_session_email, is_admin_email, require_admin, require_session
 from data.documents import get_document
 from data.figures import get_figure, read_again
+from data.pages import progress
 from extraction.images import load_image
 from extraction.relevant import may_open
 from ingestion.runner import start_ingestion
@@ -43,8 +44,9 @@ async def figure_image(document_id: UUID, figure_id: UUID, request: Request) -> 
 
 
 @router.post('/{document_id}/extract', dependencies=[Depends(require_admin)])
-async def extract_again(document_id: UUID) -> dict:
-    """Read a book's pages again for equations, figures and tables, without uploading it."""
+async def extract_again(document_id: UUID, only_failed: bool = False) -> dict:
+    """Read a book's pages again for equations, figures and tables, without uploading it.
+    `only_failed`: just the pages the reader did not manage."""
     document = await get_document(str(document_id))
     if not document:
         raise HTTPException(status_code=404, detail='Document not found.')
@@ -52,4 +54,6 @@ async def extract_again(document_id: UUID) -> dict:
         raise HTTPException(status_code=409, detail='A solution manual is not read for equations and figures.')
     if document['status'] != 'ready':
         raise HTTPException(status_code=409, detail='This book is still being processed. Try again when it is ready.')
-    return {'id': document['id'], 'pages': await read_again(document['id']), 'worker': await start_ingestion()}
+    if (await progress()).get(document['id'], {}).get('embed_left'):
+        raise HTTPException(status_code=409, detail='Pages of this book are still waiting to be processed. Try again when they are done.')
+    return {'id': document['id'], 'pages': await read_again(document['id'], only_failed), 'worker': await start_ingestion()}

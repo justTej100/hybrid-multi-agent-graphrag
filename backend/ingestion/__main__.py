@@ -39,12 +39,13 @@ async def _run(minutes: float) -> int:
 
 
 async def _pending() -> int:
+    from data.figures import has_unread
     from data.graph import concepts_missing
     from data.pages import has_work, settle
     from ingestion.embeddings import EMBED_MODEL
 
     await settle()
-    print('yes' if await has_work() or await concepts_missing(EMBED_MODEL) else 'no')
+    print('yes' if await has_work() or await has_unread() or await concepts_missing(EMBED_MODEL) else 'no')
     return 0
 
 

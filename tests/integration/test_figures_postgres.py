@@ -59,7 +59,9 @@ def test_only_the_holder_of_a_page_saves_its_reading(database) -> None:
         found = await figures.get_figure(book, second['id'])
         assert found['storage_path'] == second['storage_path']
         assert await figures.get_figure(str(uuid.uuid4()), second['id']) is None
-        assert (await figures.reading_counts())[book] == {'pages_read': 0, 'pages_plain': 1, 'figures': 1, 'bytes': 7}
+        assert (await figures.reading_counts())[book] == {
+            'pages_read': 0, 'pages_waiting': 0, 'pages_missed': 0, 'pages_plain': 1, 'figures': 1, 'bytes': 7,
+        }  # fmt: skip
 
     _run(scenario())
 
@@ -73,7 +75,8 @@ def test_reading_again_queues_the_pages_and_leaves_the_graph_alone(database) -> 
         _rows("UPDATE ingestion_pages SET graph_status = 'done', graph_builder = 'ai'")
         assert await figures.read_again(book) == 2
         assert (await get_document(book))['status'] == 'ready'
-        assert await figures.readings(book) == {}
+        assert await figures.readings(book) == {1: 'some text', 2: 'some text'}  # until there is something new
+        assert (await figures.reading_counts())[book]['pages_waiting'] == 2
         assert _rows('SELECT DISTINCT embed_status, embed_tries, graph_status, graph_builder FROM ingestion_pages') == [
             {'embed_status': 'pending', 'embed_tries': 0, 'graph_status': 'done', 'graph_builder': 'ai'}
         ]
@@ -133,6 +136,49 @@ def test_skipping_and_deleting_remove_readings_and_figures(database) -> None:
     _run(scenario())
 
 
+def test_pages_left_unread_come_back_and_only_the_failed_ones_when_asked(database) -> None:
+    from data import figures
+    from data.pages import save_embedded, set_skipped, settle
+
+    async def scenario() -> None:
+        book = await _book(4)
+        await set_skipped(book, [4])
+        # Page 1 needs no reader, page 4 is left out.
+        assert await figures.sync_unread(book, [2, 3, 4]) == set()
+        assert (await figures.reading_counts())[book]['pages_waiting'] == 2
+        claims = await _claims()
+        await figures.not_read(claims[2], missed=True)
+        await figures.not_read(claims[3], missed=False)
+        await save_embedded([_embedded(claim) for claim in claims.values()], MODEL)
+        await figures.not_read(claims[3], missed=True)  # no longer held, so nothing happens
+        await settle()
+        counts = (await figures.reading_counts())[book]
+        assert (counts['pages_waiting'], counts['pages_missed'], counts['pages_plain']) == (0, 1, 1)
+
+        assert await figures.has_unread() and await figures.requeue_unread(False) == 1
+        assert not await figures.has_unread()  # it is in the queue now
+        for missed in (2, 3):
+            [claim] = (await _claims()).values()
+            assert claim.page_number == 2
+            await figures.not_read(claim, missed=True)
+            await save_embedded([_embedded(claim)], MODEL)
+            assert await figures.requeue_unread(False) == (1 if missed < figures.MAX_MISSED else 0)
+        assert not await figures.has_unread() and await figures.requeue_unread(True) == 1
+        claim = (await _claims())[2]
+        await figures.save_reading(claim, 'read at last', [])
+        await save_embedded([_embedded(claim)], MODEL)
+        assert await figures.requeue_unread(True) == 0
+
+        assert await figures.read_again(book, only_failed=True) == 1
+        claim = (await _claims())[3]
+        await figures.not_read(claim, missed=False)
+        await figures.was_the_reader([claim])
+        assert (await figures.reading_counts())[book]['pages_missed'] == 1
+        assert await figures.sync_unread(book, [2]) == {2, 3}
+
+    _run(scenario())
+
+
 def test_the_route_serves_a_figure_from_postgres(database) -> None:
     from data.figures import save_reading
     from extraction.images import save_images
@@ -151,4 +197,6 @@ def test_the_route_serves_a_figure_from_postgres(database) -> None:
     assert database.get(url + str(uuid.uuid4())).status_code == 404
     assert database.get(url + 'not-an-id').status_code in (404, 422)
     listed = database.get('/documents').json()[0]
-    assert listed['extraction'] == {'pages_read': 1, 'pages_plain': 0, 'figures': 1, 'bytes': 7}
+    assert listed['extraction'] == {
+        'pages_read': 1, 'pages_waiting': 0, 'pages_missed': 0, 'pages_plain': 0, 'figures': 1, 'bytes': 7,
+    }  # fmt: skip

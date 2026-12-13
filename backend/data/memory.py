@@ -17,6 +17,7 @@ exercises: dict[str, dict[str, Any]] = {}  # exercise id -> row, with its soluti
 exercise_runs: dict[str, dict[str, Any]] = {}  # document id -> row
 
 readings: dict[tuple[str, int], str | None] = {}  # (document id, page number) -> text, None where the plain text was kept
+unread: dict[tuple[str, int], int] = {}  # pages of `readings` still to be read -> runs without a working reader
 figures: list[dict[str, Any]] = []
 
 
@@ -25,7 +26,8 @@ def reset() -> None:
     from data.connection import forget_pool_failure
 
     for table in (
-        documents, chunks, sessions, subscriptions, usage, uploads, pages, neurons, exercises, exercise_runs, readings, figures
+        documents, chunks, sessions, subscriptions, usage, uploads, pages, neurons, exercises, exercise_runs, readings, unread,
+        figures,
     ):  # fmt: skip
         table.clear()
     forget_pool_failure()

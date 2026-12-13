@@ -76,7 +76,7 @@ class _Postgres:
                   AND d.status <> 'error'
                   AND (p.lease_until IS NULL OR p.lease_until <= NOW())
                   AND NOT (p.document_id = ANY(%(skip)s::uuid[]))
-                ORDER BY d.uploaded_at, p.document_id, p.page_number
+                ORDER BY d.status = 'ready', d.uploaded_at, p.document_id, p.page_number
                 LIMIT %(limit)s
                 FOR UPDATE OF p SKIP LOCKED
             )
@@ -427,8 +427,8 @@ class _Memory:
 
     @staticmethod
     def _books(stage: str, skip: list[str]):
-        """Every page still waiting for this stage, oldest book first."""
-        for book in sorted(memory.documents.values(), key=lambda book: book['uploaded_at']):
+        """Every page still waiting for this stage: books nobody can study yet first, then the oldest."""
+        for book in sorted(memory.documents.values(), key=lambda book: (book['status'] == 'ready', book['uploaded_at'])):
             if book['status'] == 'error' or book['id'] in skip:
                 continue
             for number, row in sorted(memory.pages.get(book['id'], {}).items()):
@@ -679,7 +679,7 @@ async def _run(method: str, *args) -> Any:
 
 
 async def claim_pages(stage: str, limit: int, seconds: float, skip: set[str] | None = None) -> list[Claim]:
-    """Take up to `limit` waiting pages for `seconds`, oldest book first. Counts as a try until released."""
+    """Take up to `limit` waiting pages for `seconds`: books nobody can study yet first, then the oldest. Counts as a try until released."""
     return await _run('claim', stage, limit, seconds, sorted(skip or ()))
 
 

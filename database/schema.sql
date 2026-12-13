@@ -304,6 +304,11 @@ CREATE TABLE IF NOT EXISTS page_readings (
     PRIMARY KEY (document_id, page_number)
 );
 
+-- Null once the page is settled: it was read, or the reader failed on this very page.
+-- Otherwise the page is still to be read, and this counts the runs that had no working
+-- reader for it. Until then it keeps the text it has.
+ALTER TABLE page_readings ADD COLUMN IF NOT EXISTS missed INTEGER;
+
 -- Pictures cut out of the pages. The files are in private storage, at storage_path.
 CREATE TABLE IF NOT EXISTS figures (
     id UUID PRIMARY KEY,
