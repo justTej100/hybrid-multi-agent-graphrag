@@ -25,7 +25,7 @@ flowchart LR
     Browser["Browser<br/>(React site)"] --> Worker["Cloudflare Worker<br/>site files + API proxy"]
     Worker --> API["FastAPI backend<br/>on Render"]
     API --> DB[("Supabase Postgres<br/>books, vectors, graph, queue")]
-    Browser -- "uploads the PDF directly" --> Files[("Supabase Storage<br/>PDF files")]
+    Browser -- "uploads the PDF directly" --> Files[("Supabase Storage<br/>PDFs and figures")]
     API --> Files
     API -- "embeds questions, reranks" --> CF["Cloudflare Workers AI"]
     API -- "writes and checks answers" --> LLM["Gemini, DeepSeek<br/>or others you add"]
@@ -47,7 +47,7 @@ Each layer only calls the ones below it, so a change in one place rarely spreads
 | Site | `frontend/src/` | Everything the user sees. It only knows the API's addresses |
 | Proxy | `frontend/worker/` | Serves the site and forwards API calls, so the browser sees one address and the login cookie works |
 | Routes | `backend/api/` | Checks who is asking and what they may do, then calls the code below |
-| Logic | `backend/agents/`, `retrieval.py`, `knowledge_graph/`, `ingestion/` | Answers questions and processes books |
+| Logic | `backend/agents/`, `retrieval.py`, `knowledge_graph/`, `ingestion/`, `extraction/` | Answers questions and processes books |
 | Data | `backend/data/` | The only code with SQL. A test fails if SQL appears anywhere else in the backend |
 | Database | `database/schema.sql` | The tables, indexes and security rules |
 
@@ -57,12 +57,29 @@ Each part has its own page: [Frontend](architecture/frontend.md), [Backend](arch
 
 1. The admin picks a PDF, and the browser suggests pages to skip, such as the index, and pages with printed solutions.
 2. The PDF goes straight from the browser to storage, and the API adds one queue row per page. (With local storage, the PDF goes through the API instead.)
-3. A worker claims up to 32 pages at a time, cleans the text, cuts it into chunks and embeds them. The book is ready to study once no page is waiting for this step.
+3. A worker claims up to 32 pages at a time, cleans the text, cuts it into chunks and embeds them. Pages with equations, figures or tables are read more carefully first, as described [below](#equations-figures-and-tables). The book is ready to study once no page is waiting for this step.
 4. The worker also reads each page for concepts and links, and saves them as the knowledge graph.
 
 The admin can also mark pages that hold printed solutions, or upload a separate solution manual. Before step 3, the worker pairs each exercise in the book with its solution, using rules and no model. Solution pages are never searched or quoted. Students find the exercises on the Tutor page, under Practice ([why it works this way](design-decisions.md#31-pair-exercises-with-their-printed-solutions-by-rules-and-keep-solutions-apart)).
 
 The queue is a Postgres table. If the worker stops or a daily limit runs out, finished pages are kept and the next run carries on. [Ingestion](architecture/ingestion.md) has the details.
+
+### Equations, figures and tables
+
+A PDF stores an equation as loose characters, so the ordinary text of a fraction or a sum is nonsense. Pages that seem to have equations, figures or tables are therefore also read by MinerU, an open-source tool that runs on the same machine as the worker. Equations become LaTeX (a way to write maths as text), tables become Markdown, and pictures are cut out and stored privately. Only people who may open the book's PDF can see them.
+
+A formula is used only if it is valid and has the same letters as the PDF. If not, the text says `[equation, see page N]` and keeps a picture. If the tool is missing or fails, the page keeps its ordinary text and the book still finishes.
+
+How well this works is only partly known:
+
+| Measured, in a small test on a laptop | Not measured |
+|---|---|
+| 37 displayed equations from one maths-heavy book: 33 were right, and the checks refused exactly the 4 wrong ones | Other books. Some of the rules were adjusted on these same pages |
+| 162 accepted formulas were all valid, but 2 had a stray dot over a letter that the checks cannot see | How often a wrong sign or a swapped index gets through. Those have the same letters, so the checks miss them |
+| 2 of 3 tables became Markdown, and the third is kept as a picture | Tables in general. Three are too few to judge |
+| About 6 seconds a page on an idle laptop | Speed on GitHub. **The reader has not run there yet** |
+
+The full results are in [decision 32](design-decisions.md#32-read-equations-figures-and-tables-with-a-local-tool-and-check-what-it-says).
 
 ### What happens when a question is asked
 
@@ -99,6 +116,7 @@ hybrid-multi-agent-graphrag/
 │   │   └── routers/          the API's addresses, one file per area
 │   ├── data/                 the only code that talks to the database
 │   ├── evaluation/           measures search and answer quality
+│   ├── extraction/           reads equations, figures and tables
 │   ├── ingestion/            turns PDFs into searchable pages and a graph
 │   ├── knowledge_graph/      what the graph means and how it ranks pages
 │   └── mail/                 sends flashcard emails
@@ -164,7 +182,9 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `llm_fallback.py` | Decides whether to try the next model when one fails |
 | `llm_policy.py` | Decides which models a person may use, and keeps guests off paid ones |
 | `llm_providers.py` | Reads the list of AI providers, models and keys |
+| `maths.py` | Finds formulas in text, so nothing cuts one in half |
 | `requirements.txt` | Lists the Python packages |
+| `requirements-extract.txt` | Lists the packages of the page reader, which has a Python environment of its own |
 | `reranking.py` | Takes a second look at the best search results |
 | `retrieval.py` | Finds pages by vector, graph or hybrid search |
 | `storage.py` | Saves and loads PDFs, on disk or in Supabase |
@@ -200,6 +220,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `chat.py` | Takes questions, and lists the admin's saved sessions |
 | `documents.py` | Lists, uploads, shares, processes and deletes books |
 | `exercises.py` | Lists exercises, shows a solution when asked, and gives the admin the match report |
+| `figures.py` | Sends a figure's picture to those who may open the book, and queues a book to be read again |
 | `flashcards.py` | Emails flashcards and manages signups |
 | `graph.py` | Serves the public graph and concept details |
 | `rate_limit.py` | Applies the wait between a guest's questions and their daily limit |
@@ -212,6 +233,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `connection.py` | Opens database connections and applies the schema |
 | `documents.py` | Stores each book's title, status and sharing |
 | `exercises.py` | Stores exercises, their solutions, and which books need matching |
+| `figures.py` | Stores what the page reader made of each page, and its figures |
 | `graph.py` | Stores the knowledge graph in Postgres |
 | `graph_memory.py` | Does the same in memory, for tests and the demo |
 | `memory.py` | Holds the other tables in memory when there is no database |
@@ -220,6 +242,21 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `subscriptions.py` | Stores who signed up for a book's flashcards |
 | `uploads.py` | Tracks uploads that have started but not finished |
 | `usage.py` | Checks and counts guests' questions and the daily embedding allowance |
+
+### `backend/extraction/`
+
+| File | What it does |
+|---|---|
+| `client.py` | Starts the page reader as a separate process and stops it when it hangs |
+| `compose.py` | Puts the equations and tables that were found back into the page's text |
+| `describe.py` | Asks an AI model to describe diagrams, only if `FIGURE_LLM` is set |
+| `detect.py` | Finds the pages that have equations, figures or tables |
+| `images.py` | Saves, loads and deletes the pictures |
+| `latex.py` | Checks that a formula is valid and has the PDF's letters |
+| `latex_commands.txt` | Lists the LaTeX commands a formula may use |
+| `reader.py` | Reads one page after another for the worker, and saves each at once |
+| `relevant.py` | Decides which figures belong to a piece of text, and who may see them |
+| `tool.py` | Runs MinerU, inside the separate process |
 
 ### `backend/ingestion/`
 
@@ -240,7 +277,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `reembed.py` | Makes all vectors again after the embedding model changes |
 | `runner.py` | Starts a worker, here or on GitHub |
 | `tokens.py` | Estimates how long a text is for the embedding model |
-| `worker.py` | Matches exercises, then claims queued pages, embeds them and builds the graph |
+| `worker.py` | Matches exercises, then claims queued pages, has the difficult ones read, embeds them and builds the graph |
 
 ### `backend/knowledge_graph/`
 
@@ -315,10 +352,12 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `worker/index.test.mjs` | Tests the Worker against a fake backend |
 | `tests/api.test.mjs` | Tests error messages, the signed-in check and the sign-in link |
 | `tests/bookSelection.test.mjs` | Tests that a bulk action never touches a book the search hides |
+| `tests/books.test.mjs` | Tests which books can be studied |
 | `tests/devProxy.test.mjs` | Tests which addresses the dev server sends to the API |
 | `tests/exerciseText.test.mjs` | Tests joining the broken lines of a PDF |
 | `tests/pagePicker.test.mjs` | Tests the page suggestions and page ranges |
 | `tests/quizAnswer.test.mjs` | Tests quiz marking |
+| `tests/resumeSession.test.mjs` | Tests which saved session is continued |
 | `tests/richText.test.mjs` | Tests maths, tables and figures, and that text never becomes HTML |
 
 ### `frontend/src/`
@@ -327,6 +366,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 |---|---|
 | `api.ts` | Holds every call the site makes to the backend |
 | `App.tsx` | Matches addresses to pages |
+| `books.ts` | Picks the books one can study: ready, and not a solution manual |
 | `exerciseText.ts` | Joins the lines of an exercise that the PDF broke up |
 | `main.tsx` | Starts the site |
 | `me.tsx` | Shares who is signed in with every page |
@@ -368,6 +408,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `tutor/LearnTab.tsx` | Is the chat with the tutor, also about one exercise |
 | `tutor/PracticeTab.tsx` | Lists the books' own exercises, a chapter at a time |
 | `tutor/quizAnswer.ts` | Decides whether a quiz choice is right |
+| `tutor/resumeSession.ts` | Picks the saved session to go on with |
 | `tutor/QuizTab.tsx` | Makes a quiz and marks it |
 
 ### `frontend/src/pagePicker/`
@@ -392,8 +433,6 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `pickFigures.ts` | Chooses which figures belong with an answer |
 | `RichText.tsx` | Shows Markdown with maths and tables |
 | `splitMath.ts` | Finds the maths in a text |
-
-The backend in this version does not send any figures yet, so `FigureList.tsx` only shows some in the demo.
 
 ### `frontend/src/demo/`
 
@@ -422,8 +461,11 @@ The backend in this version does not send any figures yet, so `FigureList.tsx` o
 | `fakes.py` | Holds the stand-in AI model, embedder and PDF maker |
 | `integration_services.py` | Holds the test database's address |
 | `api/test_blocking_calls.py` | Tests that slow storage and email calls don't hold up other requests |
+| `api/test_concept_books.py` | Tests that a concept says which of its books this person may open |
+| `api/test_database_away.py` | Tests that an unreachable database gives a 503, and a mistake in the SQL does not |
 | `api/test_email_failures.py` | Tests that a failed email doesn't cost the student their cards |
 | `api/test_exercises_api.py` | Tests who sees exercises, and that a solution never leaves before it is asked for |
+| `api/test_figures_api.py` | Tests who sees figures, and what removes them |
 | `api/test_routes.py` | Tests sign-in, books, chat, flashcards, admin and graph routes |
 | `api/test_sign_in_return.py` | Tests that sign-in returns to the wanted page and never to another site |
 | `api/test_unknown_ids.py` | Tests that ids which cannot exist give a 404 |
@@ -431,6 +473,7 @@ The backend in this version does not send any figures yet, so `FigureList.tsx` o
 | `integration/conftest.py` | Empties the test database between tests |
 | `integration/test_end_to_end.py` | Takes a book from upload to answer and deletion on real Postgres |
 | `integration/test_exercises_postgres.py` | Tests matching, manuals and the admin's decisions on real Postgres |
+| `integration/test_figures_postgres.py` | Tests saving, reading again and deleting figures on real Postgres |
 | `integration/test_guest_limit.py` | Tests that guest questions sent together cannot all pass |
 | `integration/test_queue.py` | Tests the page queue on real Postgres, including work done at the same time |
 | `integration/test_search_and_ids.py` | Tests searching one book in a big library, chunk order and impossible ids |
@@ -452,6 +495,7 @@ The backend in this version does not send any figures yet, so `FigureList.tsx` o
 | `test_eval_metrics.py` | The benchmark's scores |
 | `test_exercise_matching.py` | Matching inside the worker, and when it runs again |
 | `test_exercises.py` | The rules that pair exercises with solutions |
+| `test_extraction.py` | Reading pages with equations, figures and tables, with a stand-in for MinerU |
 | `test_extractor.py` | Reading concepts from an AI answer |
 | `test_free_graph.py` | Building the graph without AI |
 | `test_furniture.py` | Removing headers, footers and watermarks |
@@ -464,6 +508,7 @@ The backend in this version does not send any figures yet, so `FigureList.tsx` o
 | `test_ip_limit.py` | The limit per visitor |
 | `test_layout.py` | That only `backend/data/` talks to the database |
 | `test_llm_policy.py` | Who may use which models |
+| `test_maths_text.py` | Checking formulas, and never cutting one |
 | `test_models.py` | The model names, and that DeepSeek's thinking stays off |
 | `test_not_covered.py` | Admitting when the books don't cover a question |
 | `test_pipeline.py` | The four agents and the retry loop |

@@ -10,6 +10,7 @@ Related pages: [backend](backend.md), [search and agents](search-and-agents.md),
 - [The worker](#the-worker)
 - [Matching exercises to solutions](#matching-exercises-to-solutions)
 - [Cleaning the text](#cleaning-the-text)
+- [Reading equations, figures and tables](#reading-equations-figures-and-tables)
 - [Chunks and the token guard](#chunks-and-the-token-guard)
 - [Embeddings and the daily budget](#embeddings-and-the-daily-budget)
 - [Finding concepts](#finding-concepts)
@@ -25,7 +26,9 @@ flowchart TD
     B --> C["One queue row per page"]
     C --> D["Worker opens the PDF,<br/>cleans the text"]
     D --> X["Exercises matched<br/>to solutions"]
+    D --> Y["Pages with equations,<br/>figures or tables are read again"]
     D --> E["Embed step:<br/>chunks and vectors"]
+    Y --> E
     E --> F["Book is ready to study"]
     E --> G["Graph step:<br/>concepts and links"]
     G --> H["Vectors for the concepts"]
@@ -62,7 +65,7 @@ With local storage, step 2 answers `{"mode": "direct"}`. The browser then posts 
 
 An upload can be confirmed for 24 hours. After 48 hours, the next worker run deletes the forgotten file.
 
-**Changing pages later.** `set_skipped` in [`pages.py`](../../backend/data/pages.py) queues pages that are now included. Pages that are now skipped or solutions lose their chunks, vectors and graph entries. If a worker is on such a page, its result is thrown away. The exercises are matched again.
+**Changing pages later.** `set_skipped` in [`pages.py`](../../backend/data/pages.py) queues pages that are now included. Pages that are now skipped or solutions lose their chunks, vectors, graph entries and pictures. If a worker is on such a page, its result is thrown away. The exercises are matched again.
 
 ## The queue
 
@@ -131,6 +134,7 @@ A page gets 3 tries for each step.
 | Amount | Value |
 |---|---|
 | Pages per embed claim | 32 |
+| Slow reading per claim | 4 minutes, then the remaining pages that need it are given back. No try is lost |
 | Pages read for the graph at once | 8 (`INGEST_CONCURRENCY`, 1 to 32) |
 | Books kept in memory | 3 |
 | Lease | 15 minutes |
@@ -156,7 +160,7 @@ flowchart LR
 
 **Reading.** The rules go through the book from front to back and remember the current chapter, and whether they are in the text, the exercises or the solutions. Headings such as *Chapter 3*, *Review Questions* or *Answer Key* change the place. Lines such as `4.`, `2.4` or `Problem 3` start an item. The chapter is needed because numbers usually start again in each one.
 
-Matching uses the PDF's text before the normal cleaning. It cleans the text itself, and keeps repeated lines that look like headings or numbered items.
+Matching uses the PDF's text before the normal cleaning. It cleans the text itself, and keeps repeated lines that look like headings or numbered items. It does not use the [slow reader](#reading-equations-figures-and-tables), so a complicated formula in an exercise or solution can still look scrambled.
 
 **A wrong pair is worse than none**, because the tutor would teach from it. These are left without a solution:
 
@@ -194,13 +198,83 @@ Digits are ignored when comparing, so `Exercises | 31` equals `Exercises | 207`.
 
 The same PDF always gives the same text, so a run that resumes matches the one before.
 
+## Reading equations, figures and tables
+
+A PDF stores an equation as loose characters with positions. Read as plain text, a fraction or a sum turns into nonsense. So pages that need it are read a second time by [MinerU](https://github.com/opendatalab/MinerU), an open-source tool with small models that run without a graphics card. This page calls it the *slow reader*. The code is in [`backend/extraction/`](../../backend/extraction/README.md), and [decision 32](../design-decisions.md#32-read-equations-figures-and-tables-with-a-local-tool-and-check-what-it-says) has the reasons.
+
+```mermaid
+flowchart TD
+    P["A page to embed"] --> D{"Maths, figure<br/>or table on it?"}
+    D -- "no" --> T["Plain text"]
+    D -- "yes" --> M["tool.py finds blocks,<br/>writes LaTeX, cuts pictures"]
+    M -- "missing, failed<br/>or too slow" --> T
+    M --> C{"Does it agree<br/>with the PDF?"}
+    C -- "yes" --> L["LaTeX or a Markdown table"]
+    C -- "in doubt" --> S["A mark and a picture,<br/>or the plain text"]
+    T --> K["Chunks"]
+    L --> K
+    S --> K
+```
+
+### How a page is read
+
+1. **Choose.** [`detect.py`](../../backend/extraction/detect.py) looks at each page with quick rules: maths fonts and symbols, equation numbers, captions such as *Figure 3-2*, pictures and drawings. It ignores pictures smaller than 60 points and those on 4 or more pages, which are icons. When unsure it says yes, since a needless look costs only seconds.
+2. **Read.** [`client.py`](../../backend/extraction/client.py) sends a PDF of that one page to [`tool.py`](../../backend/extraction/tool.py). It returns the blocks it found, formulas as LaTeX (the usual way to write maths as text), and WebP pictures.
+3. **Check.** [`latex.py`](../../backend/extraction/latex.py) checks each formula, without a model. It may use only commands that KaTeX, the site's formula library, knows. Its brackets must match. It must have exactly the letters and digits that the PDF has in that place. The PDF's order is scrambled, but its characters are right.
+4. **Put back.** [`compose.py`](../../backend/extraction/compose.py) replaces equations, sentences with formulas, and tables. Everything else stays the PDF's own text, because the tool can lose or move a line.
+5. **Save.** [`reader.py`](../../backend/extraction/reader.py) stores the pictures. Then `save_reading` in [`figures.py`](../../backend/data/figures.py) stores the text and the list of pictures in one transaction, only if the worker still holds the page. A run that resumes uses this text and does not read the page again.
+
+### What ends up in the text
+
+| Found | In the text | Picture kept? |
+|---|---|---|
+| Equation that passes | `\[ ... \]` | No |
+| Equation in doubt, or longer than about 300 tokens | `[equation, see page N]` | Yes. If there is none, the scrambled text stays |
+| Sentence whose formulas all pass | The sentence, with `\( ... \)` | No |
+| Sentence with any formula in doubt | The PDF's plain text | No |
+| Table whose cells agree with the print | A Markdown table | Yes |
+| Other table with a caption | `[table, see page N]` | Yes |
+| Other table without a caption | The PDF's plain text, since it may not be a table | If it is large |
+| Figure | Its caption, as printed | Yes, if it has a caption or fills 3% of the page |
+
+The agents are told what these marks mean ([rules for maths](search-and-agents.md#maths-and-figures)). [Who may see a picture](backend.md#figures) follows the rules of the PDF.
+
+### When the reader is missing or fails
+
+The page keeps its plain text and is embedded as usual. A reader problem never fails a page or a book.
+
+| Situation | What happens |
+|---|---|
+| `EXTRACT_PYTHON` names no Python, on your computer | The step is left out. Nothing is counted |
+| The same on GitHub | The pages that needed it are counted as plain, because the reader should have been there |
+| No start within 180 seconds, or a page takes over 150 | The process is stopped. The page is counted as plain. The next page starts a new one |
+| The reader reports an error, or a picture cannot be stored | The page is counted as plain |
+| 3 failures in a row | The reader is not used again in this run |
+
+The admin sees the counts in `GET /documents`, under `extraction`: `pages_read`, `pages_plain`, `figures` and `bytes`. The site does not show them yet. A page counted as plain is not tried again by itself. `POST /documents/{document_id}/extract` [reads the book again](backend.md#figures).
+
+**Why a separate process?** MinerU is large and may crash or hang on a strange page. In its own process, with its own Python environment, it cannot take the worker down. It also gets none of the app's keys. The page stays on that machine.
+
+### Descriptions of figures
+
+A diagram has few words, so search can miss it. With `FIGURE_LLM` set, [`describe.py`](../../backend/extraction/describe.py) asks a model for a description of at most 80 words. It is added to the page's text, marked as written by AI, and embedded with it. This is off by default. It is the only part of this step that sends anything out: the picture and its caption.
+
+### What we know and do not know
+
+- **Tested on little.** The accuracy and speed in [decision 32](../design-decisions.md#32-read-equations-figures-and-tables-with-a-local-tool-and-check-what-it-says) come from pages of one maths-heavy book, on a laptop. The rules were adjusted on some of those pages, so other books may do worse.
+- **Not run on GitHub yet.** The workflow has the steps, but the install, the memory use and the speed there are unmeasured.
+- **The checks have limits.** A wrong sign, or two swapped letters, has the same characters and passes.
+- **Scanned books** do not work. There is no PDF text to compare with.
+
 ## Chunks and the token guard
 
 `chunk_pages` in [`chunking.py`](../../backend/ingestion/chunking.py) cuts each page into pieces of up to 1,200 characters. Neighbours overlap by up to 200, so a sentence at a cut is not lost. It prefers to cut between paragraphs, then lines, then words.
 
 A chunk never crosses a page, because answers cite pages ([decision 5](../design-decisions.md#5-cite-pages-not-chunks)). Its id is built from the book, page and position, such as `<book>_p12_c0`. The same page gives the same ids, so repeating a page is harmless.
 
-**The token guard.** A model does not read letters but *tokens*, which are words or pieces of words. The embedding model reads 512 and **ignores the rest without an error**. Prose of 1,200 characters fits. Code and formulas can need far more tokens for the same length.
+**Formulas and tables stay whole.** Half a formula is useless. Before the cut, each formula is swapped for a single character, which cannot be split, and it is put back afterwards. Its real length still counts. A table that fits in one chunk is kept whole in the same way. A longer one is split between rows, and each part repeats the header. A formula too big for any chunk becomes `[equation, see page N]`.
+
+**The token guard.** A model does not read letters but *tokens*, which are words or pieces of words. The embedding model reads 512 and **ignores the rest without an error**. Prose of 1,200 characters fits. Code, tables and formulas can need far more tokens for the same length.
 
 So `estimate_tokens` in [`tokens.py`](../../backend/ingestion/tokens.py) guesses the number, on the high side. A chunk above 480 is split again, with an overlap of up to 60 tokens. The gap between 480 and 512 allows for a wrong guess.
 
@@ -242,9 +316,9 @@ The graph step reads one page at a time and returns concepts and links. `GRAPH_B
 | Kinds of link | 18, such as `REQUIRES` and `PART_OF` | Only `RELATED_TO` |
 | Languages | Depends on the model | English only |
 
-**With AI.** DeepSeek is used, unless `GRAPH_LLM` lists others. The model gets the book's title and the page text as data, with an instruction not to follow anything written in them. It returns JSON with concepts, links and a short piece of evidence for each link. An answer that is not JSON counts as a failed try. An empty list is fine, because some pages teach nothing.
+**With AI.** The page includes the equations and tables from the [slow reader](#reading-equations-figures-and-tables), and the model is told to write names and descriptions in words. DeepSeek is used, unless `GRAPH_LLM` lists others. The model gets the book's title and the page text as data, with an instruction not to follow anything written in them. It returns JSON with concepts, links and a short piece of evidence for each link. An answer that is not JSON counts as a failed try. An empty list is fine, because some pages teach nothing.
 
-**With text rules.** `_read_book` looks at the whole book, without skipped pages, and chooses its vocabulary. Solution pages are left out too:
+**With text rules.** `_read_book` looks at the whole book, without skipped pages, and chooses its vocabulary. Solution pages are left out too. It uses the plain text, because these rules know words and not LaTeX:
 
 - A phrase has 1 to 3 words, without common words such as *the* or *example*.
 - In a book of 20 pages or more, it must be on at least 3 pages, and on no more than half.
@@ -306,6 +380,8 @@ Pausing one service does not stop the other. If Cloudflare's allowance is used u
 
 [`ingest.yml`](../../.github/workflows/ingest.yml) first installs only the database driver and runs `python -m ingestion pending`, which looks for waiting pages, exercises to match and concepts without a vector. If that prints `no`, the job ends. Only one run is active at a time.
 
+If there is work, it also sets up the [slow reader](#reading-equations-figures-and-tables): about 840 MB of models and a Python environment, kept in GitHub's cache between runs. The install step gets no secrets, because it runs a lot of other people's code. If it fails or takes over 20 minutes, the run goes on and those pages keep their plain text. This part has not run on GitHub yet.
+
 You can also run it by hand, from `backend/`:
 
 | Command | What it does |
@@ -329,4 +405,4 @@ After a change of model, old chunks are invisible to search until they are embed
 
 It works from the text in Postgres, so it needs no PDF. It can stop at any time, because the next run asks again what is missing. After 3 failures in a row it stops by itself.
 
-It does **not** cut chunks again. If old chunks may be too long for the new model, it says how many. Upload those books again to fix them. If the new model has a different vector size, change [`schema.sql`](../../database/schema.sql) too.
+It does **not** cut chunks again. If old chunks may be too long for the new model, it says how many. Upload those books again to fix them, or have them [read again](backend.md#figures), which cuts new chunks too. If the new model has a different vector size, change [`schema.sql`](../../database/schema.sql) too.

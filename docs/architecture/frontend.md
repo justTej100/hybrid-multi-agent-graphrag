@@ -72,11 +72,12 @@ The query string (the part after `?`) carries choices worth linking to:
 |---|---|---|
 | `tab` | Tutor | `learn`, `practice`, `quiz`, `flashcards` or `books`. Anything else means `learn` |
 | `q` | Learn tab | A question to ask straight away |
+| `concept` | Graph | The open concept |
 | `document` | Learn tab | Study this one book |
 | `exercise` | Learn tab | Work on this printed exercise |
 | `page` | `/pdf/...` | The page to open at. Page 1 if it is missing |
 | `error` | Home's sign-in card | Why sign-in failed |
-| `next` | Home's sign-in links | After a failed sign-in, the page to return to once it works |
+| `next` | Sign-in links on Home | After a failed sign-in, the page to return to once it works |
 
 [`PdfPage`](../../frontend/src/pages/PdfPage.tsx) shows one book's PDF and a link to study it with the tutor. Page links in flashcard emails lead here.
 
@@ -121,7 +122,7 @@ Other places state lives:
 
 | Where | What | Why |
 |---|---|---|
-| The address | The tutor tab, a first question, a chosen book | Can be bookmarked, and Back works |
+| The address | The tutor tab, a first question, a chosen book, the open concept | Can be bookmarked and shared, and survives signing in |
 | The server | The admin's study sessions, books, signups | Must survive a reload |
 | `useRef` values | Session id, drag start, "already asked" marks | Changing them should not redraw the page |
 
@@ -129,7 +130,7 @@ Signing in and out use ordinary links, `/auth/google` and `/logout`, not API cal
 
 ### Returning after sign-in
 
-Someone who opens a protected page signed out should end up there after signing in, for example from a link in a flashcard email.
+Signing in should bring you back to where you were. That is easy on a public page such as Graph. It is harder for a protected page, for example from a link in a flashcard email, because a visitor is sent to Home first:
 
 ```mermaid
 flowchart LR
@@ -141,7 +142,14 @@ flowchart LR
     E --> S
 ```
 
-`ProtectedRoute` keeps the address in React Router's state, which travels with a page change but does not show in the address bar. [`signIn.ts`](../../frontend/src/signIn.ts) adds it to the sign-in link. The backend's `safe_next` accepts only known pages of this site, so a crafted link cannot send you elsewhere after you sign in. Without a saved page, you land on Home.
+`ProtectedRoute` keeps the address in React Router's state, which travels with a page change but does not show in the address bar. `signInUrl()` in [`signIn.ts`](../../frontend/src/signIn.ts) then builds every sign-in link:
+
+| You are on | The link returns you to |
+|---|---|
+| Any page except Home | That page with its query, such as `/graph?concept=...` |
+| Home | The page saved by `ProtectedRoute`, or the one in `?next=` after a failed sign-in. Without either, Home |
+
+The backend's `safe_next` accepts only known pages of this site, so a crafted link cannot send you elsewhere after you sign in.
 
 ## API calls
 
@@ -181,7 +189,7 @@ To avoid showing old data, effects that load something set a `cancelled` flag wh
 
 ## Home
 
-[`HomePage`](../../frontend/src/pages/HomePage.tsx) loads two things: the books, of which it counts the ready ones, and the graph, of which it uses only the total number of concepts. If either call fails, it shows zero books or leaves the concept count out, because a landing page should still open when the API is down.
+[`HomePage`](../../frontend/src/pages/HomePage.tsx) loads two things: the books and the graph. From the books it keeps those you can study, using `studyBooks()` in [`books.ts`](../../frontend/src/books.ts): ready, and not a solution manual. Only the admin's list has manuals at all. The Learn tab uses the same function for its list. From the graph, Home uses only the total number of concepts. If either call fails, it shows zero books or leaves the concept count out, because a landing page should still open when the API is down.
 
 - **Signed in:** a question box. Sending it opens `/tutor?q=...`, and the Learn tab asks it.
 - **Visitor:** [`SignInCard`](../../frontend/src/components/SignInCard.tsx) and the list of ready books. The card turns a known `?error=` code into a sentence and ignores unknown codes, so nobody can put their own text on the page with a link.
@@ -190,7 +198,7 @@ To avoid showing old data, effects that load something set a `cancelled` flag wh
 
 [`GraphPage`](../../frontend/src/pages/GraphPage.tsx) handles data, search and the concept panel. [`GraphCanvas`](../../frontend/src/components/GraphCanvas.tsx) handles drawing, zooming and dragging.
 
-`/graph/data` returns up to 150 of the most-mentioned concepts and up to 600 links between them. Choosing a concept then calls `/graph/concepts/<key>` for its description, excerpts and links. Loading details only on demand keeps the first load small. Excerpts are short on purpose: see [design decision 9](../design-decisions.md#9-a-public-graph-with-short-excerpts-pdfs-stay-gated).
+`/graph/data` returns up to 150 of the most-mentioned concepts and up to 600 links between them. Choosing a concept puts it in the address, as `/graph?concept=<key>`, and calls `/graph/concepts/<key>` for its description, excerpts and links. So a reload, a shared link and signing in all keep it open. The address is replaced, so Back leaves the graph instead of stepping through every concept you clicked. Loading details only on demand keeps the first load small. Excerpts are short on purpose: see [design decision 9](../design-decisions.md#9-a-public-graph-with-short-excerpts-pdfs-stay-gated).
 
 ### Layout
 
@@ -240,7 +248,7 @@ The view can be 125 to 3000 units wide, which is 8 times closer to 3 times furth
 
 Typing in *Find a concept* outlines every matching node and lists the first 8 matches. The search runs in the browser over the loaded nodes, so it cannot find a concept outside those 150.
 
-The panel shows the description, the books, the excerpts and the connected concepts, which are buttons that move to that concept. Formulas in the text are drawn, and any figures the server sends appear below the excerpts. *Open page* appears only when the server says `can_open_pdf`. Signed-in people get *Study this concept*, which opens `/tutor?q=Teach me <name>`.
+The panel shows the description, the books, the excerpts and the connected concepts, which are buttons that move to that concept. Formulas in the text are drawn, and any figures the server sends appear below the excerpts. *Open page* appears only when the server says `can_open_pdf`: for an excerpt its own value, and for a figure the value of the book it is from. Signed-in people get *Study this concept*, which opens `/tutor?q=Teach me <name>`.
 
 ## Tutor
 
@@ -281,7 +289,7 @@ sequenceDiagram
 - **Enter** sends and **Shift+Enter** starts a new line.
 - The controls choose the scope, the Socratic mode, how to search (`auto`, `vector`, `graph` or `hybrid`) and, if offered, the model.
 - A question in `?q=` starts a new session.
-- With no `?q=` and no `?exercise=`, the admin's most recent saved session is loaded, including its last cited page. Guests' chats are not reloaded.
+- With no `?q=` and no `?exercise=`, the admin's most recent saved session is loaded, including its last cited page. With `?document=`, it is the most recent one about that book, or a new session if there is none. [`resumeSession.ts`](../../frontend/src/components/tutor/resumeSession.ts) chooses. Guests' chats are not reloaded.
 - If the backend found a problem with the citations, `AnswerBlock` shows it in a yellow box under the answer.
 
 ### Practice
@@ -360,7 +368,7 @@ The page to open always comes from the tag, even when the source was a fallback.
 
 The pages scroll inside their own box. Its maximum height in the CSS matters: without one the box would grow to fit the whole book and there would be nothing to scroll.
 
-A new citation in the same book scrolls without downloading again. The viewer reports the visible page through `onPageChange`, and Learn, Quiz and Flashcards store it. That is why clicking the same citation again, after scrolling away, jumps back: the stored page really changes.
+A new citation in the same book scrolls without downloading again. The viewer reports the visible page through `onPageChange`, and Learn, Practice, Quiz, Flashcards and the concept panel store it. That is why clicking the same citation again, after scrolling away, jumps back: the stored page really changes.
 
 `pdf.js`, the library under `react-pdf`, reads PDFs in a **web worker**, a background script that keeps the page responsive. [`pdfWorker.ts`](../../frontend/src/pdfWorker.ts) says where that script is. Its version must match the one `react-pdf` uses, which is why [`package.json`](../../frontend/package.json) pins `pdfjs-dist` to exactly 4.8.69. This is not related to the Cloudflare Worker.
 
@@ -405,12 +413,13 @@ The swap is needed because Markdown would read the backslashes and underscores i
 
 ### Figures
 
-A figure is a picture cut from a book page: a figure, a table or an equation. The site shows them if a source or a concept has a `figures` list. **The backend in this version does not send any yet**, so for now they appear only in the demo.
+A figure is a picture cut from a book page: a figure, a table or an equation. The backend adds a `figures` list to a source or a concept if there are any and this person may open the book ([who may see a figure](backend.md#figures)). They appear under answers in Learn and in the concept panel.
 
 - `pickFigures()` prefers figures on the pages the answer cites. If those have none, it uses the figures of all its sources. Each appears once.
 - `FigureList` shows three, then a *Show N more* button. Images load only when they come near the screen.
 - The caption is also the text for screen readers. If an image fails to load, a sentence says so.
-- Images are expected at `/documents/<id>/figures/<figure id>`.
+- Images come from `/documents/<id>/figures/<figure id>`, which checks the person again.
+- *Open page* shows the page the figure is from. In the concept panel, `canOpen` decides per book. Under an answer every figure has the button, because the server sent only those you may open.
 
 ## Admin
 
@@ -654,7 +663,9 @@ A new API address needs a line here as well as in the Worker's two lists.
 | [`worker/index.test.mjs`](../../frontend/worker/index.test.mjs) | 5 | Which addresses are forwarded, methods and bodies, redirects with cookies, and that a browser cannot fake its address |
 | [`tests/pagePicker.test.mjs`](../../frontend/tests/pagePicker.test.mjs) | 15 | The skip and solution rules on invented books, 1000 pages in under a second, and reading ranges |
 | [`tests/richText.test.mjs`](../../frontend/tests/richText.test.mjs) | 14 | Formulas, tables and figures, and that text can never become HTML |
-| [`tests/api.test.mjs`](../../frontend/tests/api.test.mjs) | 3 | Errors always have a message, only a 401 means signed out, and the sign-in link |
+| [`tests/api.test.mjs`](../../frontend/tests/api.test.mjs) | 4 | Errors always have a message, only a 401 means signed out, and the sign-in link from Home and from the graph |
+| [`tests/books.test.mjs`](../../frontend/tests/books.test.mjs) | 1 | Which books can be studied |
+| [`tests/resumeSession.test.mjs`](../../frontend/tests/resumeSession.test.mjs) | 2 | Which saved session is opened again |
 | [`tests/quizAnswer.test.mjs`](../../frontend/tests/quizAnswer.test.mjs) | 2 | Marking a quiz, also with the demo's questions |
 | [`tests/bookSelection.test.mjs`](../../frontend/tests/bookSelection.test.mjs) | 2 | Searching books, and leaving hidden ones alone |
 | [`tests/devProxy.test.mjs`](../../frontend/tests/devProxy.test.mjs) | 2 | Which addresses the dev proxy forwards |
@@ -680,12 +691,12 @@ flowchart LR
 | Problem | Answer |
 |---|---|
 | There is no backend | [`mockApi.ts`](../../frontend/src/demo/mockApi.ts) replaces `window.fetch` and answers from [`sampleData.ts`](../../frontend/src/demo/sampleData.ts), after a short wait so loading states show |
-| There is no sign-in | [`demo/main.tsx`](../../frontend/src/demo/main.tsx) catches clicks on `/auth/google` and `/logout` and switches role. The role is kept in `localStorage`, the browser's small store for a site |
+| There is no sign-in | [`demo/main.tsx`](../../frontend/src/demo/main.tsx) catches clicks on `/auth/google` and `/logout` and switches role. Signing in returns to the page in `?next=`, like the real one. The role is kept in `localStorage`, the browser's small store for a site |
 | A file on disk has no server to answer `/tutor` | `HashRouter` puts the page after a `#`, as in `index.html#/tutor` |
 | Browsers will not load module scripts from disk | [`vite.demo.config.ts`](../../frontend/vite.demo.config.ts) puts the script and styles inside the HTML |
 | The books are invented, so there are no PDFs | The build swaps `PdfViewer` and `pdfSource` for [`DemoPdfViewer.tsx`](../../frontend/src/demo/DemoPdfViewer.tsx) and [`demoPdfSource.ts`](../../frontend/src/demo/demoPdfSource.ts), and `figureUrl` for [`demoFigureUrl.ts`](../../frontend/src/demo/demoFigureUrl.ts), which draws small sample figures |
 
-The fake backend copies the main access rules: a visitor gets 401 and a guest gets 403 on admin actions. It differs in two places. Its visitors see only shared books on Home, while the real API lists every title. Its guests can open any PDF from the graph, while the real API allows only shared ones. The page chooser always shows the same 64-page book, but the suggestions come from the real rules. Uploads, deletes and processing progress are pretend and last until a reload.
+The fake backend copies the main access rules. A visitor gets 401 and a guest gets 403 on admin actions. Everyone sees the titles of all books, and only the admin sees solution manuals. A guest can open only shared PDFs, and `DemoPdfViewer` asks first and shows the refusal, like the real viewer. The page chooser always shows the same 64-page book, but the suggestions come from the real rules. Uploads, deletes and processing progress are pretend and last until a reload.
 
 When you add an API call, add it to `mockApi.ts`. Until then the demo shows *The demo has no sample data for...*. Then run `npm run build:demo`, because the demo file is committed and does not rebuild itself.
 
@@ -695,7 +706,4 @@ These come from reading the code. Accessibility gaps in the design are listed in
 
 | Gap | Effect |
 |---|---|
-| Sign-in links on Graph do not pass on the page | You land on Home. Only being sent away from a protected page is remembered |
-| *Study* on a book loads the admin's latest session | It can be about another book, and the next question joins that session |
-| Practice and the concept panel do not store the visible page | After scrolling away, clicking the same page button again does not jump back |
-| One openable excerpt turns on *Open page* for all of a concept's figures | A guest may get a button for a book that is not shared. The viewer then shows the reason |
+| The Admin page does not show how equations, figures and tables were read, and has no button to read a book again | The admin has to look at `extraction` in `GET /documents` and call [`POST /documents/{document_id}/extract`](backend.md#figures) directly |

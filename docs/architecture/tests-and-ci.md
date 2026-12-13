@@ -81,6 +81,7 @@ The misbehaving modes test the retry loop. With `leaky_tutor_replies=1`, the fir
 
 - `test_embeddings.py` and `test_reranking.py` give the Cloudflare client a fake transport, the part that would send the request.
 - `test_providers.py` starts a small web server on `127.0.0.1` that plays the AI providers and can answer with errors.
+- `test_extraction.py` uses a stand-in for MinerU, the tool that reads equations, figures and tables. The pages are made up too.
 - `test_uploads.py` uses `FakeBucket` in place of Supabase Storage.
 
 ## Fixtures
@@ -117,6 +118,7 @@ The `integration_client` fixture in [`tests/integration/conftest.py`](../../test
 |---|---|
 | [`test_end_to_end.py`](../../tests/integration/test_end_to_end.py) | Upload to answer to deletion, signups and guest counts in the database, graph and hybrid search, the public graph, and row-level security |
 | [`test_exercises_postgres.py`](../../tests/integration/test_exercises_postgres.py) | Pages marked as solutions, matching, manuals, the admin's decisions, and practising through the API |
+| [`test_figures_postgres.py`](../../tests/integration/test_figures_postgres.py) | Saving page readings and figures, reading a book again without touching its graph, and what skipping and deleting remove |
 | [`test_guest_limit.py`](../../tests/integration/test_guest_limit.py) | The guest limit, checked and counted in one statement |
 | [`test_search_and_ids.py`](../../tests/integration/test_search_and_ids.py) | Searching one book through the vector index, the order of chunks, and ids that cannot exist |
 | [`test_queue.py`](../../tests/integration/test_queue.py) | Claims, leases, tries, changing pages, re-embedding, concept vectors and the shared daily allowance |
@@ -151,6 +153,8 @@ Some tests check the shape of the project instead of one feature. They turn "ple
 | CI runs the integration tests when any single backend file changes | `test_production_settings.py` | Compares the files directly in `backend/` with the `integration` list in `tests.yml` |
 | The dev server sends the same addresses to the API as the Worker | `tests/devProxy.test.mjs` | Tries sample addresses against the proxy settings in `vite.config.ts` |
 | Slow storage and email calls do not block the server | `test_blocking_calls.py` | Replaces each call with one that notes whether it ran on the event loop, the single thread that serves all requests |
+| An unreachable database gives a 503 on every kind of route, and a mistake in the SQL does not | `test_database_away.py` | Points the app at an address where nobody answers and calls 13 requests, then raises other errors |
+| A chunk never cuts a formula in half | `test_maths_text.py` | Moves a formula to different places in a text and cuts it into chunks |
 | Vectors fit their column | `test_embeddings.py` | Compares the model's size with `schema.sql` |
 
 ### Security
@@ -171,6 +175,8 @@ Some tests check the shape of the project instead of one feature. They turn "ple
 | Sign-in returns only to a page of this site | `test_sign_in_return.py` |
 | Guests' limits hold when questions arrive together, and a database that is away gives a 503 instead of fresh limits | `test_guest_limit_race.py`, `test_guest_limit.py` |
 | A solution never leaves the server before someone asks for it, and the tutor never sends it | `test_exercises_api.py` |
+| Figures are seen only by people who may open the book | `test_figures_api.py` |
+| The page reader's process gets none of the app's keys | `test_extraction.py` |
 | Text in an answer can never become HTML | `tests/richText.test.mjs` |
 
 ## Frontend tests
@@ -181,7 +187,9 @@ Some tests check the shape of the project instead of one feature. They turn "ple
 - [`tests/pagePicker.test.mjs`](../../frontend/tests/pagePicker.test.mjs) builds made-up books and checks which pages are suggested for skipping or as solutions, plus reading and writing ranges like `1-12, 498-512`. It also checks that a thousand pages take well under a second.
 - [`tests/richText.test.mjs`](../../frontend/tests/richText.test.mjs) turns text into HTML with the real components and KaTeX, the package that draws maths. It checks formulas, tables and figures, that dollar signs and code are left alone, and that HTML in the text stays text.
 - [`tests/quizAnswer.test.mjs`](../../frontend/tests/quizAnswer.test.mjs) checks that the right choice is found by its text, as the backend sends it.
-- [`tests/api.test.mjs`](../../frontend/tests/api.test.mjs) checks that errors always have a message, that only a 401 means signed out, and that sign-in remembers the page.
+- [`tests/api.test.mjs`](../../frontend/tests/api.test.mjs) checks that errors always have a message, that only a 401 means signed out, and that sign-in remembers the page, also the open concept on the graph.
+- [`tests/books.test.mjs`](../../frontend/tests/books.test.mjs) checks that solution manuals and unfinished books are not offered for study.
+- [`tests/resumeSession.test.mjs`](../../frontend/tests/resumeSession.test.mjs) checks that studying a book continues that book's own latest session.
 - [`tests/bookSelection.test.mjs`](../../frontend/tests/bookSelection.test.mjs) checks that a bulk action leaves out ticked books that the search hides.
 - [`tests/exerciseText.test.mjs`](../../frontend/tests/exerciseText.test.mjs) checks how the broken lines of a PDF are joined.
 - [`tests/devProxy.test.mjs`](../../frontend/tests/devProxy.test.mjs) checks which addresses the dev server passes to the API.
@@ -209,7 +217,7 @@ The three jobs in the middle run at the same time, each on its own new machine.
 
 | List | Main paths |
 |---|---|
-| `python` | Backend Python files, `requirements.txt`, `database/`, `tests/`, `pytest.ini`, `ingest.yml`, and the Worker with its settings, because a Python test reads them |
+| `python` | Backend Python files, both `requirements` files, `database/`, `tests/`, `pytest.ini`, `ingest.yml`, and the Worker with its settings, because a Python test reads them |
 | `integration` | `database/`, the backend folders the Postgres tests use, every single file in `backend/`, and the integration tests with their setup |
 | `frontend` | Everything in `frontend/` |
 
@@ -247,14 +255,19 @@ flowchart TD
     Q -- "no" --> E["Stop"]
     Q -- "yes" --> I["Install everything"]
     T -- "reembed" --> I
-    I --> R["Run the task"]
+    I -- "ingest" --> M["Restore or install<br/>the page reader"]
+    M --> R["Run the task"]
+    I -- "reembed" --> R
 ```
 
 1. **Check the secrets.** The database address, two Cloudflare values and two Supabase values. Without them the run ends as a success with a notice, so a copy of the repo does not fail every hour.
 2. **Check out the code and set up Python 3.12.**
 3. **Look for queued pages.** `python -m ingestion pending` prints `yes` or `no`. It counts waiting pages, books not opened yet, books whose exercises need matching, and concepts without a vector. Only psycopg is installed at this point, so an hourly run with nothing to do ends quickly. The two reembed tasks skip this check.
 4. **Install** everything in `requirements.txt`, only if there is work.
-5. **Run** the chosen command with the keys and settings it needs.
+5. **Prepare the page reader**, for `ingest` only. MinerU reads equations, figures and tables. It gets a Python environment of its own from `requirements-extract.txt`, and about 840 MB of models. GitHub's cache keeps both for later runs. If this step fails or takes more than 20 minutes, the run goes on and those pages keep their plain text.
+6. **Run** the chosen command with the keys and settings it needs.
+
+**The page reader has not run on GitHub yet.** It was tried on a laptop only, so how long the install and each page take there is unknown ([what was measured](../design-decisions.md#32-read-equations-figures-and-tables-with-a-local-tool-and-check-what-it-says)).
 
 **Time.** The command stops starting new work after 300 minutes. The job is cut off at 330, below GitHub's own limit of 360. The gap leaves time to install and to finish pages in progress. Anything left stays in the queue for the next run.
 
@@ -270,7 +283,7 @@ flowchart TD
 | No `${{ }}` inside shell scripts | Pasted text could run as a command. Values arrive as environment variables instead |
 | It cannot outlast GitHub's limit | GitHub would cut it off without a clean stop |
 
-Two more habits are in the file but not in that test: the checkout does not keep its login (`persist-credentials: false`), and each step receives only the secrets it uses.
+Two more habits are in the file but not in that test: the checkout does not keep its login (`persist-credentials: false`), and each step receives only the secrets it uses. The step that installs the page reader gets none, because it installs a lot of other people's code.
 
 The logs are public too, so [`logs.py`](../../backend/ingestion/logs.py) prints only messages from the ingestion code and the model fallback, without error details. [Ingestion](ingestion.md) explains what the job does with a book.
 
@@ -278,6 +291,7 @@ The logs are public too, so [`logs.py`](../../backend/ingestion/logs.py) prints 
 
 - **The React screens.** They are type-checked, and the rules behind some of them are tested, but no test clicks through them. The compiler checks the shapes the frontend *declares*, not what the API really sends, so a mismatch between the two goes unnoticed. The [UI demo](../ui/README.md) runs on its own sample data, so it can hide one too.
 - **Real services.** Google sign-in, Gemini, DeepSeek, Cloudflare, Supabase Storage and Gmail are always replaced. A change on their side will not fail a test.
+- **The real page reader.** No test runs MinerU. How good its equations and tables are was checked by eye on pages of one book ([results](../design-decisions.md#32-read-equations-figures-and-tables-with-a-local-tool-and-check-what-it-says)), and a new version of it could do worse without a test failing.
 - **Deployment.** No test runs against the live site.
 
 ## Adding a test

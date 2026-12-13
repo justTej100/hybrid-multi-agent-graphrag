@@ -1,6 +1,6 @@
 # Database
 
-Argus keeps almost everything in one Postgres database: books, their text, the vectors used for search, the knowledge graph, exercises and their solutions, the work queue and the daily limits. Only the PDF files live somewhere else (see [Backend](backend.md)).
+Argus keeps almost everything in one Postgres database: books, their text, the vectors used for search, the knowledge graph, exercises and their solutions, what was read from difficult pages, the work queue and the daily limits. Only the files, PDFs and pictures of figures, live somewhere else (see [Backend](backend.md)).
 
 This page explains every table in [`database/schema.sql`](../../database/schema.sql) and the code in [`backend/data/`](../../backend/data/) that uses them. The [docs README](../README.md) has the overview.
 
@@ -52,6 +52,8 @@ erDiagram
     documents ||--o{ exercises : "asks"
     exercises ||--o| exercise_solutions : "has one solution"
     documents ||--o{ exercise_solutions : "prints"
+    documents ||--o{ page_readings : "was read as"
+    documents ||--o{ figures : "shows"
     documents ||--o{ kg_mentions : "mentions concepts"
     documents |o--o{ kg_edges : "states links"
     chunks ||--o| chunk_embeddings : "has one vector"
@@ -107,6 +109,19 @@ erDiagram
         uuid document_id FK
         int page_number
         text content
+    }
+    page_readings {
+        uuid document_id PK, FK
+        int page_number PK
+        text outcome
+        text content
+    }
+    figures {
+        uuid id PK
+        uuid document_id FK
+        int page_number
+        text kind
+        text storage_path
     }
     kg_entities {
         text key PK
@@ -298,6 +313,40 @@ One vector per chunk.
 
 Indexes: `chunk_embeddings_document_idx` on the book, and `chunk_embeddings_embedding_idx`, the vector index described [below](#how-vectors-are-stored-and-searched).
 
+### `page_readings`
+
+What the page reader made of a page with equations, figures or tables ([why it exists](../design-decisions.md#32-read-equations-figures-and-tables-with-a-local-tool-and-check-what-it-says) and [how it works](../../backend/extraction/README.md)). Pages without any have no row. Code: [`figures.py`](../../backend/data/figures.py).
+
+| Column | Type | Meaning |
+|---|---|---|
+| `document_id` | UUID, foreign key to `documents` | |
+| `page_number` | integer, required | |
+| `outcome` | text, required | `read`, or `plain` when reading failed and the page kept its ordinary text |
+| `content` | text, default empty | The page's text with LaTeX and tables. Empty for `plain` |
+| `created_at` | timestamp, default now | Updated when the page is read again |
+
+Primary key: `document_id` and `page_number` together. The text is kept here as well as in `chunks`, because chunks overlap and could not be put back together cleanly. A later run uses it instead of reading the page a second time. A `plain` page is not tried again either, unless the admin asks for the whole book to be read again.
+
+### `figures`
+
+One row per picture cut out of a page. The picture itself is a file in private storage.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | UUID, primary key | New every time the page is read |
+| `document_id` | UUID, foreign key to `documents` | |
+| `page_number` | integer, required | |
+| `position` | integer, required | The order on the page |
+| `kind` | text, required | `figure`, `table` or `equation`. An equation has a picture only when its LaTeX was in doubt |
+| `caption` | text | As printed, if there is one |
+| `storage_path` | text, required | `<book id>/<figure id>.webp`. It is not sent to the browser |
+| `width`, `height` | integers | In pixels |
+| `bytes` | integer, default 0 | The size of the file, so the admin can see how much space a book takes |
+
+Index: `figures_page_idx` on the book and page.
+
+`save_reading` saves a page's row and its figures in one transaction, and only for the worker that holds the page's lease.
+
 ### `kg_entities`
 
 One row per concept, shared by all books. See [How the knowledge graph is stored](#how-the-knowledge-graph-is-stored). Code: [`graph.py`](../../backend/data/graph.py).
@@ -414,6 +463,8 @@ flowchart TD
     D --> V["chunk_embeddings"]
     C --> V
     D --> F["flashcard_subscriptions"]
+    D --> PR["page_readings"]
+    D --> FG["figures"]
     D --> X["exercises"]
     D --> XR["exercise_runs"]
     D --> XS["exercise_solutions<br/>printed in this PDF"]
@@ -429,11 +480,12 @@ Solid lines are cascades that Postgres carries out. The dotted line is code. A c
 
 | Action | What goes | What stays |
 |---|---|---|
-| Delete a book | Everything in the diagram. The route deletes the PDF first | Concepts and links from other books, saved chats (including their quoted excerpts), both counters |
+| Delete a book | Everything in the diagram. The route deletes the PDF first, and the picture files at the end | Concepts and links from other books, saved chats (including their quoted excerpts), both counters |
 | Delete a book that has a manual | The book, as above | The manual. It stays marked as one, so students still cannot see or search it |
 | Delete a manual | The solutions taken from it. Exercises that used them are unlocked, and the book is matched again | The book and its exercises |
 | Turn a book into a manual, or back (`set_manual_for`) | Its own exercises, and the solutions other books took from it. The route then sets its pages again, so a new manual also loses its chunks, vectors and concepts | The PDF. The books involved are matched again |
-| Skip a page or mark it as solutions (`set_skipped`) | Its chunks, vectors, mentions and links, and concepts nobody else mentions | Its queue row, now `skipped`. The exercises are matched again |
+| Skip a page or mark it as solutions (`set_skipped`) | Its chunks, vectors, mentions and links, and concepts nobody else mentions. The route then drops its reading and figures too (`forget_left_out`) | Its queue row, now `skipped`. The exercises are matched again |
+| Read a book again (`read_again`) | Its `page_readings` at once. Old chunks, vectors and figures are replaced page by page, so the book can be studied meanwhile | The graph |
 | Include a page again | Nothing | It is queued with fresh tries |
 | Delete a study session | Its messages, by cascade | The app has no button or route for this |
 
@@ -563,6 +615,8 @@ Opening the PDF is counted apart, in `documents.ingest_tries`. Three failures, o
 | A solution manual with at least one solution page | `ready`. It has nothing to embed |
 | All skipped | `error`: "Every page is skipped, so there is nothing to study." |
 
+`read_again`, behind the admin route `POST /documents/{id}/extract` (there is no button for it), queues every studied page for embedding once more, so that equations, figures and tables are read again. The book stays `ready` and the graph stage is left alone. If a page's text comes out the same, `keep_if_same` finishes it without paying for new vectors.
+
 `requeue` is behind the admin's two buttons. *Resume* ends the waiting between tries and queues `not_built` pages. *Retry* does that too, and gives failed pages and failed books fresh tries.
 
 [Ingestion](ingestion.md) follows the worker from start to finish.
@@ -631,9 +685,14 @@ There are two connection pools. A pool keeps a few connections open and lends th
 
 The limits are low because Supabase's free session pooler allows about 15 connections. Use its session pooler address, not the transaction one ([setup](../hosting.md#2-supabase)). `connect()` lends a connection for one `with` block, which is one transaction: it commits at the end, or undoes everything if there is an error.
 
-If the second pool cannot be opened within 10 seconds, `get_pool` raises `DatabaseUnavailable`, and the API answers 503, "The database did not answer. Try again in a minute." For the next 5 seconds (`POOL_RETRY_SECONDS`) calls fail at once instead of queueing. After that, a call tries again. It never switches to memory, because guest limits would start from zero and signups would be lost.
+**When the database is away.** Both pools raise the same error, `DatabaseUnavailable`, and the API answers 503, "The database did not answer. Try again in a minute." It never switches to memory, because guest limits would start from zero and signups would be lost.
 
-The main pool waits up to 30 seconds for a connection and then raises its own error. That is not a `DatabaseUnavailable`, so the friendly 503 does not cover it.
+| Pool | Where the error is raised | How long a request waits first |
+|---|---|---|
+| Main | `connect()` | Up to 30 seconds for a connection |
+| Second | `get_pool()` when opening the pool, `borrow()` when using it | Up to 10 seconds to open it. For the next 5 seconds (`POOL_RETRY_SECONDS`) calls fail at once instead of queueing, and after that a call tries again |
+
+A connection that breaks halfway counts as away too, and so does a Postgres that is starting, stopping or full. Mistakes in the SQL, deadlocks and slow statements keep their own errors, so a bug is not mistaken for an outage.
 
 **Ids from addresses.** Postgres raises an error when text that is not a UUID is compared with a UUID column. `as_uuid` turns such an id into `None` first, so the answer is a normal 404.
 
@@ -645,6 +704,7 @@ With `DATABASE_URL` empty, nothing touches Postgres. The same functions use the 
 |---|---|
 | `documents`, `chunks`, `chat_usage`, `flashcard_subscriptions`, `pending_uploads`, `ingestion_pages`, `embedding_usage` | One dictionary, list or set each |
 | `exercises`, `exercise_solutions`, `exercise_runs` | Two dictionaries, with each solution inside its exercise. `for_students` still leaves it out |
+| `page_readings`, `figures` | One dictionary and one list |
 | `study_sessions`, `study_messages` | One dictionary, with messages inside each session |
 | `chunk_embeddings` | Not kept. `keyword_search` scores chunks by how many of the question's words they contain |
 | Graph tables | Off, unless a test or the offline benchmark demo installs `MemoryGraph` from [`graph_memory.py`](../../backend/data/graph_memory.py) |

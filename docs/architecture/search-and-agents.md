@@ -9,6 +9,7 @@ Related pages: [backend](backend.md), [ingestion](ingestion.md), [database](data
 - [Retries](#retries)
 - [Splitting a question](#splitting-a-question)
 - [Quizzes and flashcards](#quizzes-and-flashcards)
+- [Maths and figures](#maths-and-figures)
 - [The tutor](#the-tutor)
 - [Working on an exercise](#working-on-an-exercise)
 - [Three ways to search](#three-ways-to-search)
@@ -127,6 +128,22 @@ Both need data and not prose, so the model must fill in a fixed form.
 
 The site marks the quiz itself, since the right choice is part of the data.
 
+## Maths and figures
+
+The books' formulas are stored as LaTeX, a text notation for maths, between `\(` and `\)` or `\[` and `\]`. [Ingestion](ingestion.md#reading-equations-figures-and-tables) puts them there. A language model can damage them on the way to the student, so [`maths.py`](../../backend/maths.py) has the rules:
+
+| What | Why |
+|---|---|
+| `RULE` is in the prompt of every writer: answers, summaries, quizzes, flashcards and the tutor | Copy formulas exactly, with their marks, and never use dollar signs, since `$5` is a price |
+| The same rule covers `[equation, see page N]` and `[table, see page N]` | These could not be read. The writer must point to the page and not guess |
+| Eval is told that the same formula written another way is supported | Otherwise it would refuse good answers. A formula given for an unread equation is not supported |
+| `mend` repairs formulas in quizzes and flashcards | They arrive as JSON, where a backslash the model forgot to double is lost: `\frac` becomes an invisible character and `rac` |
+| `shorten` cuts excerpts when a [step is filled in](#splitting-a-question) | It stops before a formula and never inside one |
+
+The first three are instructions to a model, and only the last two are certain.
+
+**Figures.** No agent sees or chooses a picture. After the answer is written, `_sources` in `service.py` adds up to 3 figures to each source, only from books this person may open ([the rules](backend.md#figures)). The site then [prefers the pages the answer cites](frontend.md#figures).
+
 ## The tutor
 
 A Socratic tutor asks instead of telling. Models drift towards giving the answer, so deciding and writing are two separate calls in [`TutorAgent.py`](../../backend/agents/TutorAgent.py). See [decision 8](../design-decisions.md#8-socratic-by-default-plan-the-move-then-write-it-then-check-for-leaks).
@@ -209,6 +226,8 @@ If the graph gives an error, it depends on the mode:
 | `hybrid` | The vector ranking is used alone |
 | `graph` | A 503, because the graph was asked for by name |
 | The benchmark | The error is recorded, so a broken graph cannot pass as `hybrid` |
+
+If the whole database is away, no search can work, and every mode gives the [same 503](backend.md#how-a-request-travels) as other routes.
 
 A search inside one book that is not ready finds nothing. It never widens to the whole library.
 

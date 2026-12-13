@@ -11,6 +11,7 @@ Related pages: [ingestion](ingestion.md), [search and agents](search-and-agents.
 - [Limits](#limits)
 - [Exercises and solutions](#exercises-and-solutions)
 - [Choosing a model](#choosing-a-model)
+- [Figures](#figures)
 - [PDF storage](#pdf-storage)
 - [Email](#email)
 - [Settings](#settings)
@@ -85,11 +86,20 @@ Failures become an HTTP status with a message that is safe to show:
 | 422 | The body does not match the schema |
 | 429 | A guest limit, or the answer model is out of quota |
 | 502 | The model's key or the request was refused, or something unexpected broke |
-| 503 | The model is down, none is set up, book search is paused, `graph` mode has no answer from the graph, or the guest counts cannot be reached |
+| 503 | The model is down, none is set up, book search is paused, `graph` mode has no answer from the graph, or the database cannot be reached |
 
 The admin also gets a detail that names the agent and model. Text from the AI provider is never passed on, because it can quote a key or the book.
 
-**When the database is away.** Guest counts and flashcard signups use their own connection pool. If it cannot connect, `get_pool` raises `DatabaseUnavailable`, and the app answers 503. It never switches to memory, because limits would start again from zero and signups would be lost. For 5 seconds after a failure, calls fail at once. Then it tries again. Other database errors are not turned into this 503.
+**When the database is away.** The answer is a 503 with *The database did not answer. Try again in a minute.* This covers every route that needs the database. A *connection pool* is a set of open connections that requests borrow. There are two, and both raise `DatabaseUnavailable`, which one handler in `main.py` turns into the 503:
+
+| Pool | Used for | When it cannot connect |
+|---|---|---|
+| Main, borrowed with `connect()` | Almost everything | A request waits up to 30 seconds for a connection, then fails |
+| Second, from `get_pool()` | Guest counts and flashcard signups | An attempt to open it gets 10 seconds. For the next 5 seconds calls fail at once. Then it tries again |
+
+A connection that breaks halfway, or a database that is starting, stopping or full, counts as away too. A mistake in the SQL, a deadlock or a statement that runs too long does not. Those keep their own error, because trying again in a minute may not help.
+
+The app never switches to memory instead. Limits would start again from zero, and signups would be lost. The log gets only the kind of error, because its text can hold the database's address.
 
 **Ids that cannot exist.** Postgres gives an error for an id that is not a UUID (a long random id). `as_uuid` catches those for books and sessions, so they count as not found.
 
@@ -119,7 +129,7 @@ The admin also gets a detail that names the agent and model. Text from the AI pr
 
 | Route | Who | What it does |
 |---|---|---|
-| `GET /documents` | Anyone | Lists books. Solution manuals, the storage path, pause note, tries, progress and match results are for the admin only |
+| `GET /documents` | Anyone | Lists books. Solution manuals, the storage path, pause note, tries, progress, match results and page reading counts are for the admin only |
 | `POST /documents/uploads` | Admin | Upload step 1: says where to send the PDF |
 | `POST /documents/uploads/{upload_id}/complete` | Admin | Upload step 2: checks the file arrived and queues its pages |
 | `POST /documents` | Admin | Upload through the API, for local storage |
@@ -135,6 +145,15 @@ The admin also gets a detail that names the agent and model. Text from the AI pr
 | `POST /documents/bulk-delete` | Admin | The same for several books |
 
 The [ingestion page](ingestion.md#from-choosing-pages-to-the-queue) explains the upload steps.
+
+### Figures: [`figures.py`](../../backend/api/routers/figures.py)
+
+| Route | Who | What it does |
+|---|---|---|
+| `GET /documents/{document_id}/figures/{figure_id}` | Signed in | One picture from a book. Guests get a 403 unless the book is shared |
+| `POST /documents/{document_id}/extract` | Admin | Reads a book again for equations, figures and tables, without a new upload |
+
+[Figures](#figures) has the rules for both.
 
 ### Exercises: [`exercises.py`](../../backend/api/routers/exercises.py)
 
@@ -161,10 +180,10 @@ The [ingestion page](ingestion.md#from-choosing-pages-to-the-queue) explains the
 | Route | Who | What it does |
 |---|---|---|
 | `GET /graph/data` | Anyone | Up to 150 most-mentioned concepts, up to 600 links between them, and totals |
-| `GET /graph/concepts/{key}` | Anyone, [limited per visitor](#per-visitor-limit) | One concept, its links and short excerpts |
+| `GET /graph/concepts/{key}` | Anyone, [limited per visitor](#per-visitor-limit) | One concept, its links, short excerpts, and figures for those who may open them |
 | `GET /graph` | Anyone | The site for a browser, or the graph as JSON for older clients |
 
-A concept shows at most 6 excerpts of about 320 characters, taken from each book in turn. The books may not be ours to republish. See [decision 9](../design-decisions.md#9-a-public-graph-with-short-excerpts-pdfs-stay-gated).
+A concept shows at most 6 excerpts of about 320 characters, taken from each book in turn. An excerpt never starts or ends inside a formula. `can_open_pdf` says for each book and excerpt whether this person may open the PDF. The books may not be ours to republish. See [decision 9](../design-decisions.md#9-a-public-graph-with-short-excerpts-pdfs-stay-gated).
 
 ### Admin: [`admin.py`](../../backend/api/routers/admin.py)
 
@@ -263,7 +282,7 @@ An exercise is available if all of these are true. Otherwise the answer is a 404
 - It is not *held*, which means it looked too long and waits for the admin.
 - Its book is `ready`.
 
-**Keeping solutions apart.** They have a table of their own, and the query behind `GET /exercises` returns none of their text. One route gives a solution to a student, and only when they ask. That answer is marked `no-store`, so the browser does not keep a copy. It also says whether this person may open the PDF at that page.
+**Keeping solutions apart.** They have a table of their own, and the query behind `GET /exercises` returns none of their text. One route gives a solution to a student, and only when they ask. That answer is marked `no-store`, so the browser does not keep a copy. It also says whether this person may open the PDF at that page. If the solution comes from a manual they cannot open, the manual's title is left out as well.
 
 **Working with the tutor.** `POST /chat` with an `exercise_id` needs `mode: "tutor"`. The search is limited to that book, and it counts as a normal question. The solution goes to the tutor's planner and checkers, never into the response ([how](search-and-agents.md#working-on-an-exercise)).
 
@@ -321,6 +340,32 @@ flowchart TD
 
 [Decision 25](../design-decisions.md#25-a-model-per-agent-with-backups-that-cannot-cost-guests-money) has the reasons.
 
+### Describing figures
+
+`FIGURE_LLM` is a list like the others, but it has no default. Empty means off. When set, the worker sends each figure and its caption to that model, which writes a short description ([how it is used](ingestion.md#descriptions-of-figures)). This costs money like any other call. The model must accept images, and the app does not check that.
+
+## Figures
+
+While a book is processed, pictures of its figures, tables and doubtful equations are cut out ([how](ingestion.md#reading-equations-figures-and-tables)).
+
+**Who may see one.** `may_open` in [`relevant.py`](../../backend/extraction/relevant.py) decides: the admin always, and other signed-in people if the book is shared and is not a solution manual. It is used in three places:
+
+| Place | What it does |
+|---|---|
+| `POST /chat` | Adds `figures` only to sources this person may open |
+| `GET /graph/concepts/{key}` | The same. This route is public, and a visitor gets no figures |
+| The picture route | Checks again, so knowing the address of a picture is not enough |
+
+A guest can still study a book that is not shared. Its text may then say `[equation, see page 12]` with no picture to go with it.
+
+**Which ones fit.** A page can have several figures, so `belongs` compares each with the text. The text must have the figure's label, such as *Figure 3-2*, or its caption. For an unread equation or table it must have the mark that stands in its place. A figure without a caption goes with any text of its page. Each piece of text gets at most 3. A concept gets at most 3 in all, only figures and tables with its name in the caption.
+
+If looking up the figures of an answer fails, the answer is sent without them.
+
+**Where the files are.** In a private bucket of their own, `argus-figures` (`SUPABASE_FIGURES_BUCKET`), because the PDF bucket accepts only PDFs. Local mode uses `backend/uploaded_pdfs/figures/`. The picture is sent with `no-cache`, so the browser must ask the server each time. When a book stops being shared, its pictures stop too.
+
+**Reading a book again.** `POST /documents/{document_id}/extract` queues every studied page once more. It is for books from before this feature, or after the reader failed. The book can be studied meanwhile, since old text stays until a page's new text is saved. A page whose text comes out the same is not embedded again. The concept graph is left alone. A manual, or a book that is not `ready`, gives a 409. The site has no button for this route.
+
 ## PDF storage
 
 [`storage.py`](../../backend/storage.py) hides where PDFs live. `STORAGE_BACKEND` chooses. Without it, production uses `supabase` and everything else uses `local`.
@@ -334,7 +379,7 @@ flowchart TD
 
 **Why the browser uploads directly.** A large file would otherwise pass through the small API server. `create_upload_url` makes a *signed address*: a link that allows one upload to one place, for 2 hours. The server picks the place, never the browser. The bucket only accepts PDFs and is created on first use.
 
-**Why downloads go through the API.** That is where the sharing rule is checked.
+**Why downloads go through the API.** That is where the sharing rule is checked. [Figures](#figures) work the same way.
 
 **A surprise in local mode.** If `SUPABASE_URL` and a service key are also set, `upload_pdf` still tries Supabase first. It uses the disk only if that fails. Leave those values empty to keep files on your computer.
 
