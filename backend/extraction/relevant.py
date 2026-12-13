@@ -12,7 +12,8 @@ MOST = 3  # per piece of text
 
 
 def may_open(document: dict | None, *, admin: bool, signed_in: bool = True) -> bool:
-    """The rule of the PDF itself: the owner always, other signed-in people only for shared books."""
+    """The owner always, other signed-in people only for shared books. Stricter than the PDF route in one point:
+    a shared solution manual opens there for anyone who has its address, but nothing of it is shown elsewhere."""
     return bool(document and (admin or (signed_in and document.get('shared') and not document.get('manual_for'))))
 
 
