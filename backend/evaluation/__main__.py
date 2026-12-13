@@ -58,6 +58,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     answers = sub.add_parser('answers', help='how often the app says the books do not cover a question')
     answers.add_argument('--modes', type=_csv_modes, default=list(MODES))
+    answers.add_argument('--study', choices=['chat', 'quiz', 'flashcards'], default='chat', help='what to ask for')
     answers.add_argument('--provider', default=None, help='answer with this provider (default: the models set for the admin)')
 
     for command in (run, embedders, answers):
@@ -112,7 +113,7 @@ async def _embedders(args: argparse.Namespace, questions: list[Question], out_di
 
 async def _answers(args: argparse.Namespace, questions: list[Question], out_dir: Path) -> int:
     async def ask(question: Question, mode: str) -> bool:
-        return await ask_app(question, mode, args.provider)
+        return await ask_app(question, mode, args.provider, args.study)
 
     _print(f'Asking {len(questions)} questions in {len(args.modes)} mode(s). Each takes at least 2 model calls.')
     markdown = render(await run_answers(questions, args.modes, ask, _print), args.modes)

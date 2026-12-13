@@ -28,7 +28,7 @@ class Answer:
 Ask = Callable[[Question, str], Awaitable[bool]]
 
 
-async def ask_app(question: Question, mode: str, provider: str | None = None) -> bool:
+async def ask_app(question: Question, mode: str, provider: str | None = None, study: str = 'chat') -> bool:
     """Ask as the admin would, with the models set up for the admin. True when the app says it is not covered."""
     from agents.service import run_study
 
@@ -36,7 +36,7 @@ async def ask_app(question: Question, mode: str, provider: str | None = None) ->
         query=question.question,
         history=None,
         scope={'type': 'library'},
-        mode='chat',
+        mode=study,
         retrieval_mode=mode,
         provider=provider,
         is_admin=True,
