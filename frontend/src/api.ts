@@ -193,6 +193,11 @@ export function continueIngestion(id: string, action: 'retry' | 'resume'): Promi
   return request(`/documents/${id}/ingestion/${action}`, { method: 'POST' });
 }
 
+/** Read equations, figures and tables again, in the whole book or only on the pages where that failed. */
+export function readAgain(id: string, onlyFailed = false): Promise<{ pages: number; worker: Worker }> {
+  return request(`/documents/${id}/extract${onlyFailed ? '?only_failed=true' : ''}`, { method: 'POST' });
+}
+
 export function deleteDocument(id: string): Promise<void> {
   return request(`/documents/${id}`, { method: 'DELETE' });
 }

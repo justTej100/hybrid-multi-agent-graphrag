@@ -12,6 +12,8 @@ export type Document = {
   ingest_note?: string | null;
   /** Page-by-page progress. Admin only, and null for books added before pages were tracked. */
   ingestion?: Ingestion | null;
+  /** What was read of its equations, figures and tables. Admin only, and null when no page needed it. */
+  extraction?: Extraction | null;
   /** The book this PDF is the solution manual of. Admin only. */
   manual_for?: string | null;
   /** How matching its exercises went. Admin only, and null when it was never done. */
@@ -64,6 +66,18 @@ export type MatchReport = {
 };
 
 export type SolutionDecision = { action: 'keep' | 'remove' | 'undo' } | { action: 'set'; text: string; page_number: number };
+
+/** The pages with equations, figures or tables, each counted once. */
+export type Extraction = {
+  pages_read: number;
+  pages_waiting: number;
+  /** Still to be read, because the reader was not working in an earlier run. */
+  pages_missed: number;
+  /** The reader failed on the page itself. */
+  pages_plain: number;
+  figures: number;
+  bytes: number;
+};
 
 /** Counts leave out skipped pages and pages with solutions. */
 export type Ingestion = {

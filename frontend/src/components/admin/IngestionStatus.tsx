@@ -1,4 +1,5 @@
 import type { Document } from '../../types';
+import { readingLines } from './readAgain';
 
 function Bar({ done, total, label }: { done: number; total: number; label: string }) {
   return (
@@ -17,7 +18,7 @@ type Props = {
   onContinue: (action: 'retry' | 'resume') => void;
 };
 
-/** How far a book has got, what failed, and the buttons to carry on. Shows nothing once a book is simply done. */
+/** How far a book has got, what failed, and the buttons to carry on. Shows little once a book is simply done. */
 export default function IngestionStatus({ doc, busy, onContinue }: Props) {
   const state = doc.ingestion;
   if (!state) return doc.error_message ? <p className="ingest-problem">{doc.error_message}</p> : null;
@@ -27,7 +28,7 @@ export default function IngestionStatus({ doc, busy, onContinue }: Props) {
   return (
     <div className="ingest">
       {state.embed_left > 0 && doc.status !== 'error' && (
-        <Bar done={state.embedded} total={state.pages} label={`Making it searchable: ${state.embedded} of ${state.pages} pages`} />
+        <Bar done={state.embedded} total={state.pages} label={`${doc.status === 'ready' ? 'Searchable, updating pages' : 'Making it searchable'}: ${state.embedded} of ${state.pages} pages`} />
       )}
       {state.embed_left === 0 && state.graph_left > 0 && (
         <Bar
@@ -36,6 +37,7 @@ export default function IngestionStatus({ doc, busy, onContinue }: Props) {
           label={`Searchable, building graph: ${state.graph_built} of ${state.pages} pages`}
         />
       )}
+      {readingLines(doc.extraction).map((line) => <p key={line}>{line}</p>)}
       {doc.error_message && <p className="ingest-problem">{doc.error_message}</p>}
       {doc.ingest_note && <p>{doc.ingest_note}</p>}
       {working && !doc.ingest_note && !state.active && doc.status !== 'error' && <p>Waiting for a worker to start.</p>}

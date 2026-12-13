@@ -20,8 +20,10 @@ import PagePicker from '../../pagePicker/PagePicker';
 import PdfViewer from '../PdfViewer';
 import ExerciseReport from './ExerciseReport';
 import IngestionStatus from './IngestionStatus';
+import ReadAgainModal from './ReadAgainModal';
 import UploadPanel from './UploadPanel';
 import { booksToActOn, matchingBooks } from './bookSelection';
+import { canReadAgain } from './readAgain';
 import { useMe } from '../../me';
 import type { Document, FlashcardOffer, PageChoice } from '../../types';
 
@@ -59,6 +61,7 @@ export default function BookManager({ manage = false }: Props) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [error, setError] = useState('');
   const [choosing, setChoosing] = useState<{ doc: Document; file: Blob; choice: PageChoice } | null>(null);
+  const [readingAgain, setReadingAgain] = useState<Document | null>(null);
   const [reportId, setReportId] = useState<string | null>(null);
   const [previewDocId, setPreviewDocId] = useState<string | null>(null);
   const [previewPage, setPreviewPage] = useState(1);
@@ -216,6 +219,16 @@ export default function BookManager({ manage = false }: Props) {
         onConfirm={confirmDelete}
       />
 
+      {readingAgain && (
+        <ReadAgainModal
+          doc={readingAgain}
+          onClose={() => {
+            setReadingAgain(null);
+            void refresh(true);
+          }}
+        />
+      )}
+
       {/* On the Tutor page the tab already says Books, so only the Admin page gets a heading. */}
       {managing && <h2 className="section-title">Manage books</h2>}
       <p className="page-sub">
@@ -352,6 +365,11 @@ export default function BookManager({ manage = false }: Props) {
               {managing && doc.ingestion && (
                 <button type="button" className="btn btn-ghost" disabled={busyDoc === doc.id} onClick={() => openPages(doc)}>
                   Choose pages
+                </button>
+              )}
+              {managing && canReadAgain(doc) && (
+                <button type="button" className="btn btn-ghost" disabled={busyDoc === doc.id} onClick={() => setReadingAgain(doc)}>
+                  Read again
                 </button>
               )}
               {managing && doc.ingestion && !doc.manual_for && (

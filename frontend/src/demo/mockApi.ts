@@ -244,6 +244,16 @@ async function route(method: string, path: string, params: URLSearchParams, init
     const choice = choices.get(book.id) ?? { skipped: [1, 2, 3, 4, 5], solutions: [58, 59] };
     return json({ page_count: DEMO_PDF_PAGES, skipped_pages: choice.skipped, solution_pages: choice.solutions });
   }
+  if ((match = path.match(/^\/documents\/([^/]+)\/extract$/))) {
+    const book = books.find((item) => item.id === match![1]);
+    if (!book?.ingestion) return json({ detail: 'Document not found.' }, 404);
+    const read = book.extraction;
+    const again = params.get('only_failed') === 'true' && read ? read.pages_plain : book.ingestion.pages;
+    const left = book.ingestion.pages - again;
+    book.ingestion = { ...book.ingestion, embedded: left, embed_left: again, graph_built: left, active: true };
+    if (read) book.extraction = { ...read, pages_read: read.pages_read + read.pages_plain, pages_plain: 0 };
+    return json({ id: book.id, pages: again, worker: 'running' });
+  }
   if ((match = path.match(/^\/documents\/([^/]+)\/ingestion\/(retry|resume)$/))) {
     const state = books.find((item) => item.id === match![1])?.ingestion;
     if (state && match[2] === 'retry') {

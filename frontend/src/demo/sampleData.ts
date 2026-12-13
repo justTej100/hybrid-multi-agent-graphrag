@@ -35,6 +35,7 @@ export const BOOKS: Document[] = [
     shared: true,
     flashcards_open: true,
     ingestion: ingestion(374, { skipped: 38 }),
+    extraction: { pages_read: 212, pages_waiting: 0, pages_missed: 0, pages_plain: 3, figures: 188, bytes: 9_400_000 },
   },
   {
     id: 'book-plants',
