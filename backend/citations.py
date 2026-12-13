@@ -13,6 +13,11 @@ from __future__ import annotations
 
 # How every answer starts when the books have nothing on the question. The checker and the benchmark look for it.
 NOT_COVERED = "Your books don't cover this."
+# What a quiz or a deck says when the books may cover the topic, but nothing passed the checks.
+NOT_RELIABLE = {
+    'quiz': 'No reliable questions could be made from your books. Try a narrower topic.',
+    'flashcards': 'No reliable flashcards could be made from your books. Try a narrower topic.',
+}
 
 import re
 from urllib.parse import quote

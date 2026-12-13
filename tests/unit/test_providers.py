@@ -319,7 +319,7 @@ def test_the_admin_sees_models_and_never_keys(services, monkeypatch, admin_and_g
     assert agents['eval']['guests'] == ['spare: spare-model']
 
 
-def test_only_the_admin_is_told_which_models_answered(services, monkeypatch, admin_and_guest) -> None:
+def test_only_the_admin_is_told_which_models_answered(services, monkeypatch, admin_and_guest, demo_library) -> None:
     """The whole pipeline, with a model per agent and no stand-in for the chat model."""
     from agents.service import set_llm
 

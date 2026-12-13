@@ -7,22 +7,26 @@ Checks ResponseAgent's draft:
      in the book it names.
   3. Groundedness check (LLM, structured output).
 
-Quiz and flashcard drafts skip the free-text citation checks. Quiz drafts are checked
-for well-formed questions (the right answer must be one of the choices).
+Quizzes and flashcards are checked item by item: each needs the tag of a page that was
+retrieved, and a question needs its right answer among its choices. A bad item means
+another try. After the last one the bad items are dropped, and when none are left the
+result says so.
 Tutor drafts get a leak check: a reply that gives away the answer is rewritten, and if
 it still does once retries run out, it is replaced by the plan's safe question.
 """
 
+import json
 from typing import Callable
 
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
 from agents.TutorAgent import REVEALING_MOVES, later_steps, make_exercise_checker, make_leak_checker
-from citations import assign_book_labels, extract_citation_refs, is_citation_only, says_not_covered
+from citations import NOT_RELIABLE, assign_book_labels, extract_citation_refs, is_citation_only, says_not_covered
 
 MAX_RETRIES = 2
 _PROSE_MODES = {'chat', 'summary', 'answer'}
+_ITEMS = {'quiz': ('questions', 'Question'), 'flashcards': ('items', 'Card')}  # where they are, and what one is called
 
 
 class EvalResult(BaseModel):
@@ -32,6 +36,9 @@ class EvalResult(BaseModel):
     claims_grounded: int = Field(description='How many of those claims the context supports')
     ungrounded_claims: list[str] = Field(description='Claims that are not supported by the context')
     explanation: str = Field(description='One sentence explaining the verdict')
+    unsupported_items: list[int] = Field(
+        default_factory=list, description='Only for a numbered draft: the numbers of the items with an unsupported claim'
+    )
 
 
 def _verify_citations(answer_text: str, chunks: list[dict]) -> list[str]:
@@ -59,18 +66,32 @@ def _verify_citations(answer_text: str, chunks: list[dict]) -> list[str]:
     return errors
 
 
-def _quiz_problems(structured: dict | None) -> list[str]:
+def _quiz_problems(name: str, item: dict) -> list[str]:
     """Problems that would make a multiple-choice question unfair or unanswerable."""
     problems: list[str] = []
-    for number, item in enumerate((structured or {}).get('questions') or [], start=1):
-        choices = [str(choice).strip() for choice in item.get('choices') or []]
-        if not 3 <= len(choices) <= 5:
-            problems.append(f'Question {number} needs 3 to 5 choices.')
-        if len({choice.lower() for choice in choices}) != len(choices):
-            problems.append(f'Question {number} repeats a choice.')
-        if str(item.get('correct_choice') or '').strip() not in choices:
-            problems.append(f'Question {number} has a correct_choice that is not one of its choices.')
+    choices = [str(choice).strip() for choice in item.get('choices') or []]
+    if not 3 <= len(choices) <= 5:
+        problems.append(f'{name} needs 3 to 5 choices.')
+    if len({choice.lower() for choice in choices}) != len(choices):
+        problems.append(f'{name} repeats a choice.')
+    if str(item.get('correct_choice') or '').strip() not in choices:
+        problems.append(f'{name} has a correct_choice that is not one of its choices.')
     return problems
+
+
+def _tag_problems(name: str, item: dict, chunks: list[dict]) -> list[str]:
+    """Every tag in the item must be a retrieved page, and there must be at least one."""
+    text = json.dumps(item, ensure_ascii=False)
+    if not extract_citation_refs(text):
+        return [f'{name} has no page tag.']
+    return [f'{name}: {error}' for error in _verify_citations(text, chunks)]
+
+
+def _keep_items(state: dict, mode: str, items: list[dict]) -> dict:
+    """The state with only these questions or cards left. Without any, the draft becomes a message that says so."""
+    structured = {_ITEMS[mode][0]: items}
+    draft = json.dumps(structured, indent=2, ensure_ascii=False) if items else NOT_RELIABLE[mode]
+    return {**state, 'structured': structured, 'draft_response': draft}
 
 
 def _failure(state: dict, explanation: str, citation_errors: list[str] | None = None) -> dict:
@@ -119,7 +140,8 @@ EVAL_PROMPT = ChatPromptTemplate.from_messages(
             'You are a strict fact-checker. Given the CONTEXT and the DRAFT, '
             'determine if every claim in the draft is supported by the context. '
             'Formulas are LaTeX. The same formula written another way is supported; a formula given for '
-            '"[equation, see page N]" is not, because that one could not be read.\n\n'
+            '"[equation, see page N]" is not, because that one could not be read. '
+            'The wrong choices of a quiz question are wrong on purpose. Check the correct_choice.\n\n'
             'CONTEXT:\n{context}',
         ),
         ('human', 'DRAFT:\n{draft_response}'),
@@ -141,7 +163,7 @@ def make_eval_node(llm) -> Callable[[dict], dict]:
 
         exercise = state.get('exercise') if mode == 'tutor' else None
 
-        if says_not_covered(draft) and mode in {*_PROSE_MODES, 'tutor'} and not exercise:
+        if says_not_covered(draft) and not exercise:
             # Nothing was claimed, so there is nothing to check.
             return {
                 **state,
@@ -199,10 +221,31 @@ def make_eval_node(llm) -> Callable[[dict], dict]:
                     'retry_count': state['retry_count'] + 1,
                 }
 
-        if mode == 'quiz':
-            problems = _quiz_problems(state.get('structured'))
+        items: list[dict] = []
+        dropped = 0
+        last_try = state['retry_count'] + 1 > MAX_RETRIES
+        if mode in _ITEMS:
+            key, name = _ITEMS[mode]
+            good, problems, citation_errors = [], [], []
+            for number, item in enumerate((state.get('structured') or {}).get(key) or [], start=1):
+                wrong = _quiz_problems(f'{name} {number}', item) if mode == 'quiz' else []
+                wrong_tags = _tag_problems(f'{name} {number}', item, chunks)
+                problems += wrong + wrong_tags
+                citation_errors += wrong_tags
+                if not wrong and not wrong_tags:
+                    good.append(item)
             if problems:
-                return _failure(state, 'Quiz problems: ' + ' '.join(problems) + ' Fix them.')
+                explanation = 'Problems: ' + ' '.join(problems)
+                if not last_try:
+                    return _failure(state, explanation + ' Fix them.', citation_errors)
+                dropped = len(state['structured'][key]) - len(good)
+                state = _keep_items(state, mode, good)
+                if not good:
+                    return _failure(state, explanation, citation_errors)
+            items = good
+            draft = '\n'.join(
+                f'{name} {number}: {json.dumps(item, ensure_ascii=False)}' for number, item in enumerate(items, start=1)
+            )
 
         if mode == 'tutor':
             plan = state.get('tutor_plan') or {}
@@ -247,6 +290,17 @@ def make_eval_node(llm) -> Callable[[dict], dict]:
         context = '\n'.join(context_lines + list(facts))
         result: EvalResult = await eval_chain.ainvoke({'context': context, 'draft_response': draft})
         explanation = result.explanation
+        if items and last_try and not result.passed:
+            # The checker may say which ones are wrong. Then the others can stay.
+            good = [item for number, item in enumerate(items, start=1) if number not in result.unsupported_items]
+            if len(good) < len(items):
+                dropped += len(items) - len(good)
+                state = _keep_items(state, mode, good)
+                if not good:
+                    return _failure(state, explanation)
+                result = result.model_copy(update={'passed': True, 'ungrounded_claims': []})
+        if dropped and result.passed:
+            explanation = f'{dropped} left out because the books do not back them up. The rest was checked.'
         if exercise:  # this checker has seen the solution too
             result = result.model_copy(update={'ungrounded_claims': []})
             explanation = (

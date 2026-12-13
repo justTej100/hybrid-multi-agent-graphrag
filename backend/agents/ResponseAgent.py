@@ -4,9 +4,11 @@ ResponseAgent
 Writes the student-facing draft from retrieved chunks.
 - chat / summary: prose with [pN] page citations
 - tutor: a Socratic reply (see TutorAgent)
-- quiz / flashcards: structured output
+- quiz / flashcards: structured output, with page tags on every item. No items means
+  the books do not cover the topic
 """
 
+import json
 from typing import Callable, List
 
 from langchain_core.output_parsers import StrOutputParser
@@ -14,7 +16,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
 from agents.TutorAgent import feedback_block, make_tutor_writer
-from citations import NOT_COVERED, assign_book_labels, citation_tag
+from citations import NOT_COVERED, assign_book_labels, citation_tag, extract_citation_refs
 from maths import RULE as MATHS_RULE
 from maths import mend
 
@@ -23,26 +25,34 @@ class QuizQuestion(BaseModel):
     question: str = Field(description='The quiz question text')
     choices: List[str] = Field(description='Multiple choice options, 3-5 items')
     correct_choice: str = Field(description='The correct choice, must match one item in choices')
+    citations: List[str] = Field(default_factory=list, description='Page tags of the excerpts that hold the answer')
 
 
 class QuizSet(BaseModel):
-    questions: List[QuizQuestion] = Field(description='3 quiz questions generated from the context')
+    questions: List[QuizQuestion] = Field(description='Up to 3 quiz questions. Empty when the context does not cover the topic')
 
 
 class Flashcard(BaseModel):
     front: str = Field(description='The prompt shown on the front of the card')
     back: str = Field(description='The answer shown on the back of the card')
-    citations: List[str] = Field(default_factory=list, description='Page tags such as [p3] that support the card')
+    citations: List[str] = Field(default_factory=list, description='Page tags of the excerpts that support the card')
 
 
 class FlashcardSet(BaseModel):
-    items: List[Flashcard] = Field(description='Flashcards generated from the context')
+    items: List[Flashcard] = Field(description='Up to 4 flashcards. Empty when the context does not cover the topic')
 
 
 NOT_COVERED_RULE = (
     'If the excerpts do not contain the answer, do not answer from your own knowledge. Reply with exactly '
     f'"{NOT_COVERED}" and one sentence on what the excerpts are about, without page tags. If they answer only '
     'part of the question, answer that part and say what is missing.'
+)
+
+ITEMS_RULE = (
+    'Stay on the topic the student gives, and use nothing the context does not say. If it covers only part of the '
+    'topic, write fewer {items} instead of inventing any. If it does not cover the topic at all, return an empty list. '
+    'In citations, copy the tag printed at the start of each excerpt the {item} comes from, such as [pN] or [bK pN] '
+    '(bK names the book when there is more than one). Never leave citations empty and never invent a tag.'
 )
 
 ANSWER_SYSTEM = (
@@ -92,10 +102,11 @@ QUIZ_PROMPT = ChatPromptTemplate.from_messages(
     [
         (
             'system',
-            'Using ONLY the context below, write 3 multiple-choice quiz questions '
-            'testing understanding of the material. ' + MATHS_RULE + '\n\nContext:\n{context}',
+            'Using ONLY the context below, write up to 3 multiple-choice quiz questions '
+            'testing understanding of the material. '
+            + ITEMS_RULE.format(items='questions', item='question') + ' ' + MATHS_RULE + '\n\nContext:\n{context}',
         ),
-        ('human', '{feedback}Generate the quiz.'),
+        ('human', '{feedback}Write the quiz on this topic: {user_input}'),
     ]
 )
 
@@ -103,10 +114,11 @@ FLASHCARD_PROMPT = ChatPromptTemplate.from_messages(
     [
         (
             'system',
-            'Using ONLY the context below, write 4 flashcards. Each card needs a front question, '
-            'a back answer, and citations like [pN] taken from the context. ' + MATHS_RULE + '\n\nContext:\n{context}',
+            'Using ONLY the context below, write up to 4 flashcards. Each card needs a front question, '
+            'a back answer, and citations. '
+            + ITEMS_RULE.format(items='cards', item='card') + ' ' + MATHS_RULE + '\n\nContext:\n{context}',
         ),
-        ('human', '{feedback}Create the flashcards.'),
+        ('human', '{feedback}Write the flashcards on this topic: {user_input}'),
     ]
 )
 
@@ -134,6 +146,18 @@ def _mended(value):
     return {key: _mended(item) for key, item in value.items()} if isinstance(value, dict) else value
 
 
+def _tags(citations: list[str]) -> list[str]:
+    """The page tags among these, each in the usual form. Models also write p3 without brackets."""
+    refs = [ref for text in citations for ref in extract_citation_refs(text if '[' in text else f'[{text.strip()}]')]
+    return [citation_tag(label, page) for label, page in dict.fromkeys(refs)]
+
+
+def _items(key: str, answer: BaseModel | None) -> dict:
+    """The questions or cards the model wrote, ready to check."""
+    items = _mended(answer.model_dump())[key] if answer else []
+    return {key: [{**item, 'citations': _tags(item['citations'])} for item in items]}
+
+
 def make_response_node(llm, tutor_llm=None) -> Callable[[dict], dict]:
     """Return an async LangGraph node bound to the given LLM client. Tutor replies can have their own."""
     answer_chain = ANSWER_PROMPT | llm | StrOutputParser()
@@ -143,22 +167,20 @@ def make_response_node(llm, tutor_llm=None) -> Callable[[dict], dict]:
     tutor_writer = make_tutor_writer(tutor_llm or llm)
 
     async def response_agent(state: dict) -> dict:
-        context = _format_context(state.get('retrieved_chunks'), state.get('retrieved_graph_facts'))
+        chunks = state.get('retrieved_chunks')
+        context = _format_context(chunks, state.get('retrieved_graph_facts'))
         mode = state.get('mode') or 'chat'
         feedback = feedback_block(state.get('eval_feedback'))
         payload = {'context': context, 'user_input': state['user_input'], 'feedback': feedback}
 
         structured = None
         if mode == 'quiz':
-            quiz_set: QuizSet = await quiz_chain.ainvoke({'context': context, 'feedback': feedback})
-            quiz_set = QuizSet(**_mended(quiz_set.model_dump()))
-            draft = quiz_set.model_dump_json(indent=2)
-            structured = quiz_set.model_dump()
+            # Without excerpts there is no page to cite, so there is nothing to ask.
+            structured = _items('questions', await quiz_chain.ainvoke(payload) if chunks else None)
+            draft = json.dumps(structured, indent=2, ensure_ascii=False) if structured['questions'] else NOT_COVERED
         elif mode == 'flashcards':
-            deck: FlashcardSet = await flash_chain.ainvoke({'context': context, 'feedback': feedback})
-            deck = FlashcardSet(**_mended(deck.model_dump()))
-            draft = deck.model_dump_json(indent=2)
-            structured = deck.model_dump()
+            structured = _items('items', await flash_chain.ainvoke(payload) if chunks else None)
+            draft = json.dumps(structured, indent=2, ensure_ascii=False) if structured['items'] else NOT_COVERED
         elif mode == 'summary':
             draft = await summary_chain.ainvoke(payload)
         elif mode == 'tutor':

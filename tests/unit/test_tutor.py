@@ -93,13 +93,12 @@ async def test_a_quiz_whose_answer_is_not_a_choice_is_regenerated() -> None:
     ],
 )
 def test_quiz_problems_are_named(question, fragment) -> None:
-    problems = _quiz_problems({'questions': [question]})
+    problems = _quiz_problems('Question 1', question)
     assert any(fragment in problem for problem in problems)
 
 
 def test_a_good_quiz_has_no_problems() -> None:
-    assert _quiz_problems({'questions': [{'choices': ['a', 'b', 'c'], 'correct_choice': 'b'}]}) == []
-    assert _quiz_problems(None) == []
+    assert _quiz_problems('Question 1', {'choices': ['a', 'b', 'c'], 'correct_choice': 'b'}) == []
 
 
 def test_copying_the_solution_is_noticed_without_a_model() -> None:

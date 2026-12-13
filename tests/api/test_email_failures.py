@@ -30,7 +30,7 @@ def _mail(monkeypatch: pytest.MonkeyPatch, problem: Exception | None) -> list[di
 
 
 @pytest.mark.parametrize('problem', [smtplib.SMTPAuthenticationError(535, b'secret detail'), ConnectionRefusedError('no route')])
-def test_the_cards_come_back_when_the_email_fails(guest_client, monkeypatch, problem) -> None:
+def test_the_cards_come_back_when_the_email_fails(guest_client, demo_library, monkeypatch, problem) -> None:
     calls = _mail(monkeypatch, problem)
     response = guest_client.post('/chat', json=ASK)
     assert response.status_code == 200, response.text
@@ -40,12 +40,12 @@ def test_the_cards_come_back_when_the_email_fails(guest_client, monkeypatch, pro
     assert 'secret' not in response.text
 
 
-def test_a_missing_email_setup_is_reported_too(guest_client) -> None:
+def test_a_missing_email_setup_is_reported_too(guest_client, demo_library) -> None:
     email = guest_client.post('/chat', json=ASK).json()['meta']['email']
     assert email['sent'] is False and 'not set up' in email['message']
 
 
-def test_success_is_reported_and_nothing_is_said_when_no_email_was_asked_for(authenticated_client, monkeypatch) -> None:
+def test_success_is_reported_and_nothing_is_said_when_no_email_was_asked_for(authenticated_client, demo_library, monkeypatch) -> None:
     _mail(monkeypatch, None)
     assert authenticated_client.post('/chat', json=ASK).json()['meta']['email']['sent'] is True
     assert 'email' not in authenticated_client.post('/chat', json={**ASK, 'email_flashcards': False}).json()['meta']

@@ -36,6 +36,11 @@ def _blob(value) -> str:
     return str(value)
 
 
+def _first_tag(prompt) -> list[str]:
+    """The tag of the first excerpt in the prompt, as an honest model would cite it."""
+    return re.findall(r'\[(?:b\d+ )?p\d+\]', _blob(prompt))[:1]
+
+
 class _Structured(Runnable):
     def __init__(self, parent: 'FakeChatModel', schema):
         self.parent = parent
@@ -114,6 +119,7 @@ class FakeChatModel(Runnable):
                         question=f'Question {index} about variance?',
                         choices=['spread', 'location', 'color'],
                         correct_choice='spread',
+                        citations=_first_tag(value),
                     )
                     for index in range(1, 4)
                 ]
@@ -124,7 +130,7 @@ class FakeChatModel(Runnable):
                     Flashcard(
                         front='What is variance?',
                         back='A measure of spread.',
-                        citations=['[p1]'],
+                        citations=_first_tag(value),
                     )
                 ]
             )
