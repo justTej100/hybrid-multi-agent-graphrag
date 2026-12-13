@@ -65,7 +65,7 @@ async def reembed(embedder: Embedder, budget: EmbeddingBudget, seconds: float, c
         if not chunks:
             logger.info('Every chunk is embedded')
             if too_long:
-                logger.info('%d may be longer than the model reads. Upload those books again to split them', too_long)
+                logger.info('%d may be longer than the model reads. "Read again" on the Admin page splits them', too_long)
             return await embed_concepts(embedder, budget, lambda: clock() >= deadline)
         try:
             vectors = await budget.documents(embedder, [chunk['content'] for chunk in chunks], chunks[0]['title'])
