@@ -298,17 +298,20 @@ export const TUTOR_REPLIES: string[] = [
 export const QUIZ = {
   questions: [
     {
-      question: 'Where in the chloroplast do the light reactions take place? [b2 p40]',
+      question: 'Where in the chloroplast do the light reactions take place?',
+      citations: ['[b2 p40]'],
       choices: ['In the stroma', 'On the thylakoid membranes', 'In the outer membrane', 'In the cell wall'],
       correct_choice: 'On the thylakoid membranes',
     },
     {
-      question: 'Which two molecules carry energy from the light reactions to the Calvin cycle? [b2 p41]',
+      question: 'Which two molecules carry energy from the light reactions to the Calvin cycle?',
+      citations: ['[b2 p41]'],
       choices: ['Glucose and oxygen', 'Water and carbon dioxide', 'ATP and NADPH', 'Chlorophyll and rubisco'],
       correct_choice: 'ATP and NADPH',
     },
     {
-      question: 'What does rubisco do? [b2 p48]',
+      question: 'What does rubisco do?',
+      citations: ['[b2 p48]'],
       choices: [
         'Absorbs red and blue light',
         'Splits water into oxygen',
@@ -318,7 +321,8 @@ export const QUIZ = {
       correct_choice: 'Attaches carbon dioxide to a sugar',
     },
     {
-      question: 'A leaf makes \\(P = \\frac{P_{\\max} I}{K + I}\\) sugar. What is \\(P\\) when \\(I = K\\)? [b2 p41]',
+      question: 'A leaf makes \\(P = \\frac{P_{\\max} I}{K + I}\\) sugar. What is \\(P\\) when \\(I = K\\)?',
+      citations: ['[b2 p41]'],
       choices: ['\\(0\\)', '\\(\\tfrac{1}{2} P_{\\max}\\)', '\\(P_{\\max}\\)', '\\(2K\\)'],
       correct_choice: '\\(\\tfrac{1}{2} P_{\\max}\\)',
     },

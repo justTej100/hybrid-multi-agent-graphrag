@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { chat, extractCitations, findSource, type Citation } from '../../api';
 import PdfViewer from '../PdfViewer';
 import MathText from '../../rich/MathText';
+import { UNSURE, readDeck } from './deck';
 import { isCorrectChoice } from './quizAnswer';
 import type { Source } from '../../types';
 
@@ -10,12 +11,15 @@ type QuizQuestion = {
   choices: string[];
   /** The text of the right choice, not its position. */
   correct_choice: string;
+  citations?: string[];
 };
 
 export default function QuizTab() {
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [unsure, setUnsure] = useState(false);
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [picks, setPicks] = useState<Record<number, number>>({});
   const [sources, setSources] = useState<Source[]>([]);
@@ -35,6 +39,7 @@ export default function QuizTab() {
     if (!topic || busy) return;
     setBusy(true);
     setError('');
+    setMessage('');
     setPicks({});
     try {
       const response = await chat(
@@ -42,10 +47,12 @@ export default function QuizTab() {
         'quiz',
         { type: 'library' },
       );
-      const raw = (response.structured?.questions ?? []) as QuizQuestion[];
-      setQuestions(raw.filter((item) => item && item.question && Array.isArray(item.choices)));
+      const deck = readDeck<QuizQuestion>(response, 'questions', (item) => Boolean(item.question) && Array.isArray(item.choices));
+      setQuestions(deck.items);
+      setMessage(deck.message);
+      setUnsure(deck.unsure);
       setSources(response.sources ?? []);
-      const first = response.sources?.[0];
+      const first = deck.items.length > 0 ? response.sources?.[0] : undefined;
       if (first) {
         setPdfDocId(first.document_id);
         setPdfPage(first.page_number);
@@ -72,9 +79,11 @@ export default function QuizTab() {
           </button>
         </form>
         {error && <p className="upload-msg" style={{ color: 'var(--danger)' }}>{error}</p>}
+        {message && <p className="empty" role="status">{message}</p>}
+        {unsure && questions.length > 0 && <p className="upload-msg">{UNSURE}</p>}
         {questions.map((item, index) => {
           const picked = picks[index];
-          const citations = extractCitations(`${item.question} ${item.choices.join(' ')}`);
+          const citations = extractCitations([item.question, ...item.choices, ...(item.citations ?? [])].join(' '));
           return (
             <div key={index} className="panel quiz-card">
               <p className="quiz-question"><MathText text={item.question} /></p>

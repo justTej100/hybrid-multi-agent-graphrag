@@ -3,6 +3,7 @@ import { broadcastFlashcards, chat, emailFlashcards, extractCitations, findSourc
 import PdfViewer from '../PdfViewer';
 import { useMe } from '../../me';
 import MathText from '../../rich/MathText';
+import { UNSURE, readDeck } from './deck';
 import type { Source } from '../../types';
 
 type Card = {
@@ -16,6 +17,8 @@ export default function FlashcardsTab() {
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [unsure, setUnsure] = useState(false);
   const [notice, setNotice] = useState('');
   const [cards, setCards] = useState<Card[]>([]);
   const [flipped, setFlipped] = useState<Set<number>>(new Set());
@@ -37,13 +40,16 @@ export default function FlashcardsTab() {
     setBusy(true);
     setError('');
     setNotice('');
+    setMessage('');
     setFlipped(new Set());
     try {
       const response = await chat([{ role: 'user', content: topic }], 'flashcards', { type: 'library' });
-      const raw = (response.structured?.items ?? []) as Card[];
-      setCards(raw.filter((item) => item && item.front));
+      const deck = readDeck<Card>(response, 'items', (item) => Boolean(item.front));
+      setCards(deck.items);
+      setMessage(deck.message);
+      setUnsure(deck.unsure);
       setSources(response.sources ?? []);
-      const first = response.sources?.[0];
+      const first = deck.items.length > 0 ? response.sources?.[0] : undefined;
       if (first) {
         setPdfDocId(first.document_id);
         setPdfPage(first.page_number);
@@ -119,6 +125,8 @@ export default function FlashcardsTab() {
         )}
         {notice && <p className="upload-msg">{notice}</p>}
         {error && <p className="upload-msg" style={{ color: 'var(--danger)' }}>{error}</p>}
+        {message && <p className="empty" role="status">{message}</p>}
+        {unsure && cards.length > 0 && <p className="upload-msg">{UNSURE}</p>}
         {cards.map((card, index) => {
           const text = `${card.front} ${card.back} ${(card.citations ?? []).join(' ')}`;
           const citations = extractCitations(text);
