@@ -410,7 +410,7 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 
 | | Result |
 |---|---|
-| Displayed equations | 37 on 20 pages: 33 right, 4 with a wrong letter or bracket. The checks refused exactly those 4 |
+| Displayed equations | 37 on 22 pages: 33 right, 4 with a wrong letter or bracket. The checks refused exactly those 4 |
 | Formulas accepted, inline ones included | 162, all valid for KaTeX. Two inline ones had a stray dot over a letter, which the checks cannot see |
 | Tables | 2 of 3 became Markdown tables. The third, full of formulas, is kept as a picture |
 | Finding pages | Every page with a numbered equation, figure or table caption was found, in two books |
