@@ -4,12 +4,16 @@ from __future__ import annotations
 
 The next one is tried when the provider is busy, out of quota, too slow or
 down. A refused key or a refused request is a mistake to fix, so it stops there
-and is logged. Backups are for outages and paid spare capacity. They are not
-rotated to get more out of a free tier.
+and is logged.
+
+Free keys for the same model take turns, one call each. Paid keys do not: a paid
+backup is only used when the ones before it fail.
 """
 
 import logging
+import threading
 import time
+from itertools import count, groupby
 
 from ingestion.errors import describe, is_outage, status_code
 from llm_providers import NEEDS_STRUCTURED, NEEDS_TOOLS, Choice
@@ -21,6 +25,10 @@ COOLDOWN_SECONDS = 60
 HURRY_SECONDS = 45
 
 _resting: dict[tuple[str, int, str], float] = {}
+# When each key last had its turn, as a running number.
+_turns = count(1)
+_last_turn: dict[tuple[str, int, str], int] = {}
+_turn_lock = threading.Lock()  # pages are read in several threads
 
 
 class ModelError(Exception):
@@ -41,13 +49,23 @@ def _id(choice: Choice) -> tuple[str, int, str]:
 
 
 def in_order(choices: list[Choice]) -> list[Choice]:
-    """The configured order, with models that failed a moment ago moved to the end."""
+    """The order for one call: as configured, with free keys for the same model taking turns, and
+    with models that failed a moment ago moved to the end."""
     now = time.monotonic()
-    return sorted(choices, key=lambda choice: _resting.get(_id(choice), 0) > now)
+    with _turn_lock:
+        turns: list[Choice] = []
+        for (_, _, free), keys in groupby(choices, key=lambda choice: (choice.provider.name, choice.model, choice.key.free)):
+            turns += sorted(keys, key=lambda choice: _last_turn.get(_id(choice), 0)) if free else keys
+        order = sorted(turns, key=lambda choice: _resting.get(_id(choice), 0) > now)
+        if order:
+            _last_turn[_id(order[0])] = next(_turns)
+    return order
 
 
 def forget_failures() -> None:
+    """Forget failures and whose turn it is (tests)."""
     _resting.clear()
+    _last_turn.clear()
 
 
 def _status(exc: BaseException | None) -> int | None:

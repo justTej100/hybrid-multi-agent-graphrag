@@ -297,7 +297,7 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 
 - **The next model is tried only for quota, timeouts and outages.** A refused key or request stops and is logged. Moving on would hide a mistake, and might quietly move the bill to another provider.
 - **Free or paid is marked per key, and unknown means paid.** A backup key is often the paid one, so a mark per provider would let guests through. The list is filtered before the first call, so a guest cannot fall back to a paid model.
-- **No rotation.** Backup keys wait for a failure. Spreading requests over free accounts would be a way around the providers' limits.
+- **Free keys take turns, paid ones wait.** The owner has several free Gemini keys and wants them used evenly, so consecutive calls go to different keys. A paid key is still only a backup. *This replaced "no rotation".* Google counts limits per project and forbids getting around them, so this evens out the load; it is not promised to give more. See [several keys](hosting.md#several-keys).
 - **Wrong settings stop the start.** What the settings cannot show, such as a model that does not really support tool calls, gives an error on first use that names the agent and the model.
 - **Provider error texts are dropped.** They can quote part of a key or the book. Logs hold the agent, model, type of error and status. Only the admin sees which model answered.
 

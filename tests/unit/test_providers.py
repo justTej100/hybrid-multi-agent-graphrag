@@ -231,6 +231,40 @@ async def test_the_next_model_answers_when_one_is_busy_or_down(services, monkeyp
     assert model.invoke('hi').content == 'hello from gold'
 
 
+def _used_keys(services) -> list[str]:
+    return [key.removeprefix(f'{SECRET}-') for _, key, _ in services.requests]
+
+
+def test_free_keys_take_turns_and_one_out_of_quota_is_passed_over(services, monkeypatch) -> None:
+    for number in (2, 3, 4):
+        monkeypatch.setenv(f'LLM_SPARE_API_KEY_{number}', f'{SECRET}-{number}')
+        monkeypatch.setenv(f'LLM_SPARE_API_KEY_{number}_FREE', 'yes')
+    monkeypatch.setenv('EVAL_LLM', 'spare')
+    choices = models_for('eval', is_admin=False)
+    assert len(choices) == 4
+    # A new AgentModel for every question, as in the app: the turns go on.
+    for _ in range(8):
+        AgentModel('eval', choices).invoke('hi')
+    assert _used_keys(services) == ['spare', '2', '3', '4'] * 2
+
+    services.requests.clear()
+    monkeypatch.setitem(llm_fallback._resting, llm_fallback._id(choices[1]), float('inf'))
+    for _ in range(6):
+        AgentModel('eval', choices).invoke('hi')
+    assert _used_keys(services) == ['spare', '3', '4'] * 2
+
+
+def test_a_paid_backup_key_never_takes_a_turn(services, monkeypatch) -> None:
+    monkeypatch.setenv('LLM_GOLD_API_KEY_2', f'{SECRET}-2')
+    monkeypatch.setenv('LLM_SPARE_API_KEY_2', f'{SECRET}-paid')
+    for name, first in (('gold', 'gold'), ('spare', 'spare')):
+        services.requests.clear()
+        monkeypatch.setenv('EVAL_LLM', name)
+        for _ in range(3):
+            AgentModel('eval', models_for('eval', is_admin=True)).invoke('hi')
+        assert _used_keys(services) == [first] * 3
+
+
 def test_the_next_model_answers_when_one_cannot_be_reached(services, monkeypatch) -> None:
     monkeypatch.setenv('LLM_GOLD_BASE_URL', 'http://127.0.0.1:1/v1')
     monkeypatch.setenv('EVAL_LLM', 'gold,spare')
