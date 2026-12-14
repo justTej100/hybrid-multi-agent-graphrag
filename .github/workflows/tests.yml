@@ -14,8 +14,10 @@ permissions:
   contents: read
   pull-requests: read  # paths-filter lists a pull request's files through the API
 
+# A new push to a pull request replaces the older run, because it is compared with main again.
+# A push to main is only compared with the push before it, so every one of those runs finishes.
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -37,40 +39,58 @@ jobs:
             python:
               - *ci
               - backend/**/*.py
-              - database/**
-              - backend/requirements*.txt
-              - tests/**
-              - .github/workflows/ingest.yml
-              - frontend/worker/**
-              - frontend/wrangler.jsonc
+              - backend/**/*.json
+              - backend/**/*.txt
+              - database/**/*.sql
+              - tests/conftest.py
+              - tests/fakes.py
+              - tests/unit/**/*.py
+              - tests/api/**/*.py
               - pytest.ini
+              # Read by fast tests: the schedule for books, and the addresses the site calls and forwards.
+              - .github/workflows/ingest.yml
+              - frontend/src/api.ts
+              - frontend/src/rich/figureUrl.ts
+              - frontend/worker/index.js
+              - frontend/wrangler.jsonc
             integration:
-              # Code the Postgres tests reach: storage, routes, ingestion, retrieval and the agents.
+              # Only what stores or reads data: the schema, the SQL, the routes, processing books,
+              # search and the figures. Prompts, equation rules, model settings and readmes are left
+              # to the fast tests. A fast test checks that every module that uses the database is here.
               - *ci
-              - database/**
-              - backend/data/**
-              - backend/ingestion/**
-              - backend/knowledge_graph/**
-              - backend/api/**
-              - backend/agents/**
+              - database/**/*.sql
+              - backend/data/**/*.py
+              - backend/ingestion/**/*.py
+              - backend/knowledge_graph/**/*.py
+              - backend/api/**/*.py
+              - backend/agents/service.py
+              - backend/agents/QueryAgent.py
+              - backend/evaluation/*.py
+              - backend/extraction/images.py
+              - backend/extraction/reader.py
+              - backend/extraction/relevant.py
               - backend/retrieval.py
               - backend/reranking.py
-              - backend/citations.py
-              - backend/maths.py
-              - backend/extraction/**
-              - backend/llm_*.py
               - backend/storage.py
               - backend/config.py
               - backend/requirements.txt
               - tests/conftest.py
               - tests/fakes.py
-              - tests/integration/**
+              - tests/integration/**/*.py
               - tests/integration_services.py
               - docker-compose.test.yml
               - pytest.ini
             frontend:
+              # Everything in frontend/ but its readmes.
               - *ci
-              - frontend/**
+              - frontend/**/*.ts
+              - frontend/**/*.tsx
+              - frontend/**/*.js
+              - frontend/**/*.mjs
+              - frontend/**/*.css
+              - frontend/**/*.html
+              - frontend/**/*.json
+              - frontend/**/*.jsonc
       - name: Summary
         run: |
           {
@@ -79,7 +99,7 @@ jobs:
             echo "|---|---|"
             echo "| Fast tests (unit + API) | ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.python == 'true' }} |"
             echo "| Integration tests (Postgres) | ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.integration == 'true' }} |"
-            echo "| Frontend type-check and build | ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.frontend == 'true' }} |"
+            echo "| Frontend tests, type-check and build | ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.frontend == 'true' }} |"
           } >> "$GITHUB_STEP_SUMMARY"
 
   unit-and-api:

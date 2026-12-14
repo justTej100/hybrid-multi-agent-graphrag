@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -24,14 +25,57 @@ def test_the_sign_in_cookie_is_secure_in_production(environment: str, secure: st
     assert result.stdout.split()[-1] == secure, result.stderr
 
 
-def test_the_integration_tests_run_when_any_backend_module_changes() -> None:
+def _starts(check: str, *paths: str) -> list[bool]:
+    """Whether a change to each path starts this check on GitHub."""
     workflow = yaml.safe_load((ROOT / '.github/workflows/tests.yml').read_text(encoding='utf-8'))
     step = next(step for step in workflow['jobs']['changes']['steps'] if step.get('id') == 'filter')
-    patterns = yaml.safe_load(step['with']['filters'])['integration']
-    patterns = [pattern for pattern in patterns if isinstance(pattern, str)]
-    missed = [
-        path.name
-        for path in (ROOT / 'backend').glob('*.py')
-        if not any(path.relative_to(ROOT).match(pattern) for pattern in patterns)
+    entries = yaml.safe_load(step['with']['filters'])[check]
+    globs = [glob for entry in entries for glob in (entry if isinstance(entry, list) else [entry])]
+    # ** is any number of folders, * is anything within one.
+    parts = {'**/': '(?:.*/)?', '**': '.*', '*': '[^/]*'}
+    rules = [re.sub(r'\\\*\\\*/|\\\*\\\*|\\\*', lambda m: parts[m[0].replace('\\', '')], re.escape(glob)) for glob in globs]
+    return [any(re.fullmatch(rule, path) for rule in rules) for path in paths]
+
+
+def test_every_module_that_uses_the_database_starts_the_database_tests() -> None:
+    uses = re.compile(r'^\s*(?:from|import) (?:data|storage|psycopg|psycopg_pool|asyncpg)\b', re.MULTILINE)
+    modules = [
+        path.relative_to(ROOT).as_posix()
+        for path in (ROOT / 'backend').rglob('*.py')
+        if uses.search(path.read_text(encoding='utf-8'))
     ]
-    assert missed == []
+    assert len(modules) > 20
+    assert [path for path, starts in zip(modules, _starts('integration', *modules)) if not starts] == []
+
+
+@pytest.mark.parametrize(('folder', 'check'), [('backend', 'python'), ('frontend', 'frontend')])
+def test_every_file_but_the_readmes_starts_the_checks_of_its_side(folder: str, check: str) -> None:
+    listed = subprocess.run(['git', 'ls-files', folder], cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
+    files = [path for path in listed if not path.endswith('.md')]
+    assert len(files) > 50
+    assert [path for path, starts in zip(files, _starts(check, *files)) if not starts] == []
+
+
+@pytest.mark.parametrize(
+    ('path', 'started'),
+    [
+        ('database/schema.sql', 'python integration'),
+        ('backend/data/pages.py', 'python integration'),
+        ('backend/api/routers/chat.py', 'python integration'),
+        ('backend/agents/TutorAgent.py', 'python'),
+        ('backend/extraction/latex.py', 'python'),
+        ('backend/llm_routing.py', 'python'),
+        ('tests/unit/test_worker.py', 'python'),
+        ('tests/integration/test_queue.py', 'integration'),
+        ('docker-compose.test.yml', 'integration'),
+        ('frontend/src/App.tsx', 'frontend'),
+        ('frontend/tests/screens.test.mjs', 'frontend'),
+        ('frontend/src/api.ts', 'python frontend'),  # a fast test compares its addresses with the routes
+        ('.github/workflows/tests.yml', 'python integration frontend'),
+        ('backend/data/README.md', ''),
+        ('frontend/README.md', ''),
+        ('docs/ui/index.html', ''),
+    ],
+)
+def test_a_change_starts_only_the_checks_it_can_affect(path: str, started: str) -> None:
+    assert [check for check in ('python', 'integration', 'frontend') if _starts(check, path) == [True]] == started.split()
