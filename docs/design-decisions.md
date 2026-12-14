@@ -194,9 +194,9 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 
 **Decision.** The workflow lists the changed files and runs the fast tests, the Postgres integration tests and the frontend build only when files they cover changed. A final *Tests passed* job is the single required check.
 
-**Why.** Docs edits should not wait on Docker. Integration tests are the slowest and only matter when storage, routes, ingestion, retrieval or the agents change.
+**Why.** Docs edits should not wait on Docker. Integration tests are the slowest and only matter when something that stores or reads data changes: the schema, the SQL, the routes, processing books or search. A new prompt does not need Postgres.
 
-**Cost.** A path list that misses a file could skip a test that should have run. The workflow file itself triggers everything, and a manual run does too.
+**Cost.** A path list that misses a file could skip a test that should have run. A fast test guards the lists: every code file must start its own side, and every module that uses the database must start the integration tests. A prompt that breaks only together with Postgres is found at the next database change or manual run. The workflow file itself triggers everything, and a manual run does too.
 
 ### 18. 3072-dimension embeddings, for now
 

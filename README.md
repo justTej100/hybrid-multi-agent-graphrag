@@ -177,7 +177,7 @@ Question flow:
 
 ## Quick start
 
-**Prerequisites:** Python 3.12+, Node 22.18+, npm
+**Prerequisites:** Python 3.12+, Node 22.22.2+ (or 24.15+), npm
 
 ```bash
 cp .env.example .env
@@ -412,10 +412,10 @@ SUPABASE_BUCKET=argus-pdfs
 
 | Changed | Runs |
 |---|---|
-| Python under `backend/`, anything under `tests/`, `pytest.ini`, requirements | Fast tests (`pytest -q`) |
-| Storage, routes, ingestion, retrieval, reranking, citations, model settings, agents, config, the integration tests, `docker-compose.test.yml` | Integration tests against Docker Postgres |
-| `frontend/` | `npm ci`, `npm test` and `npm run build` (type-check and bundle) |
-| Only docs | Nothing |
+| `backend/`, `schema.sql`, the unit and API tests, `pytest.ini`, and the addresses the site calls | Fast tests (`pytest -q`) |
+| Anything that stores or reads data: `schema.sql`, `backend/data/`, routes, ingestion, the graph, search, storage, the integration tests | Integration tests against Docker Postgres |
+| `frontend/` | `npm ci`, `npm test` (rules and screens) and `npm run build` (type-check and bundle) |
+| Only docs or readmes | Nothing |
 | The workflow file itself | Everything |
 
 The first job lists the changed files with `dorny/paths-filter` and writes a table of what will run to the run summary. The last job, *Tests passed*, succeeds when every check that ran passed and a skipped check had nothing to check, so it is the one check to require in branch protection. *Run workflow* on the Actions tab runs everything.

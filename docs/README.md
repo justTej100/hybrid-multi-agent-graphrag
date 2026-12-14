@@ -361,6 +361,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `tests/readAgain.test.mjs` | Tests which books can be read again and how the counts are worded |
 | `tests/resumeSession.test.mjs` | Tests which saved session is continued |
 | `tests/richText.test.mjs` | Tests maths, tables and figures, and that text never becomes HTML |
+| `tests/screens.test.mjs` | Clicks through the real pages in an imitated browser |
 
 ### `frontend/src/`
 
@@ -471,6 +472,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `api/test_email_failures.py` | Tests that a failed email doesn't cost the student their cards |
 | `api/test_exercises_api.py` | Tests who sees exercises, and that a solution never leaves before it is asked for |
 | `api/test_figures_api.py` | Tests who sees figures, and what removes them |
+| `api/test_frontend_contract.py` | Tests that every address the site calls exists |
 | `api/test_routes.py` | Tests sign-in, books, chat, flashcards, admin and graph routes |
 | `api/test_sign_in_return.py` | Tests that sign-in returns to the wanted page and never to another site |
 | `api/test_unknown_ids.py` | Tests that ids which cannot exist give a 404 |
@@ -481,6 +483,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `integration/test_figures_postgres.py` | Tests saving, reading again and deleting figures on real Postgres |
 | `integration/test_guest_limit.py` | Tests that guest questions sent together cannot all pass |
 | `integration/test_queue.py` | Tests the page queue on real Postgres, including work done at the same time |
+| `integration/test_saved_data.py` | Tests saved sessions, sharing, signups and a lost connection on real Postgres |
 | `integration/test_search_and_ids.py` | Tests searching one book in a big library, chunk order and impossible ids |
 
 ### `tests/unit/`
@@ -519,12 +522,14 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `test_not_covered.py` | Admitting when the books don't cover a question |
 | `test_pipeline.py` | The four agents and the retry loop |
 | `test_plain_math.py` | Readable formulas in emails |
-| `test_production_settings.py` | The secure sign-in cookie, and that CI watches every backend module |
+| `test_production_settings.py` | The secure sign-in cookie, and which files start which tests on GitHub |
 | `test_providers.py` | Several providers, and backups when one fails |
 | `test_public_logs.py` | That secrets and book text stay out of the logs |
 | `test_rate_limit.py` | Guests' waiting time and daily limit |
 | `test_reembed.py` | Making vectors again, and carrying on after a stop |
+| `test_refiner.py` | The agent that rewrites the question |
 | `test_reranking.py` | The second look at results, and that a failure is harmless |
+| `test_resolver.py` | Cleaning up the concepts a model found |
 | `test_retrieval_modes.py` | Vector, graph and hybrid search |
 | `test_runner.py` | Starting a worker, and the commands |
 | `test_secret_key.py` | That an unsafe login secret is replaced |

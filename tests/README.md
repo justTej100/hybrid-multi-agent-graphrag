@@ -1,6 +1,6 @@
 # tests
 
-This folder proves the backend behaves as the product describes. The frontend has its own checks in `frontend`: `npm test` (the Worker, and rules such as the page chooser's and quiz marking) and `npm run build`, which typechecks the screens.
+This folder proves the backend behaves as the product describes. The frontend has its own checks in `frontend`: `npm test` (the Worker, rules such as quiz marking, and the screens) and `npm run build`, which typechecks the screens.
 
 `pytest.ini` at the repo root puts `backend` on the import path, runs async tests in auto mode, and skips anything marked integration unless you ask for it. `make test` is the fast suite. `make test-integration` is the Docker suite.
 

@@ -24,7 +24,7 @@ The [docs README](../README.md#tests) lists every test file in one sentence.
 | Unit | [`tests/unit/`](../../tests/unit/) | One module, or a few together | The rules in that module hold |
 | API | [`tests/api/`](../../tests/api/) | The whole FastAPI app, with data in memory | Routes, permissions and response shapes |
 | Integration | [`tests/integration/`](../../tests/integration/) | The app and a real Postgres in Docker | The SQL, locks, cascades and vector search |
-| Frontend | [`frontend/tests/`](../../frontend/tests/), [`frontend/worker/`](../../frontend/worker/) | The Cloudflare Worker and the site's rules, in Node | API calls are forwarded, and rules such as page suggestions, quiz marking and showing maths hold |
+| Frontend | [`frontend/tests/`](../../frontend/tests/), [`frontend/worker/`](../../frontend/worker/) | The Cloudflare Worker, the site's rules, and its screens in an imitated browser | API calls are forwarded, the rules hold, and clicking through the pages does what it should |
 | Type check | `npm run build` | The TypeScript compiler | The frontend's types fit together |
 
 Unit and API tests are the **fast suite**. They need no Docker, keys or internet, so they can run after every edit. The integration tests are slower and cover what memory cannot imitate.
@@ -37,7 +37,7 @@ Answer and search *quality* is measured by the benchmark in [`backend/evaluation
 |---|---|
 | `make test` | The fast suite |
 | `make test-integration` | Starts Postgres in Docker, runs the integration tests, then removes the container and its data, also when a test failed |
-| `cd frontend && npm test` | The Worker and the site's rules |
+| `cd frontend && npm test` | The Worker, the site's rules and its screens |
 | `cd frontend && npm run build` | The type check and the production build |
 
 [`pytest.ini`](../../pytest.ini) sets up the Python tests:
@@ -122,6 +122,7 @@ The `integration_client` fixture in [`tests/integration/conftest.py`](../../test
 | [`test_guest_limit.py`](../../tests/integration/test_guest_limit.py) | The guest limit, checked and counted in one statement |
 | [`test_search_and_ids.py`](../../tests/integration/test_search_and_ids.py) | Searching one book through the vector index, the order of chunks, and ids that cannot exist |
 | [`test_queue.py`](../../tests/integration/test_queue.py) | Claims, leases, tries, changing pages, re-embedding, concept vectors and the shared daily allowance |
+| [`test_saved_data.py`](../../tests/integration/test_saved_data.py) | Saved study sessions and whose they are, sharing a book, flashcard signups, deleting several books, and going on after the database cut its connections |
 
 These checks only mean something on a real database:
 
@@ -150,7 +151,8 @@ Some tests check the shape of the project instead of one feature. They turn "ple
 | `database/` holds only SQL and its README | `test_layout.py` | Lists the folder |
 | The Cloudflare Worker forwards every API route and no page | `test_worker_routes.py` | Reads the routes from the real app and compares them with `worker/index.js` and `wrangler.jsonc` |
 | The hourly queue check needs only psycopg | `test_ingest_workflow.py` | Imports it in a new process and looks for heavier packages |
-| CI runs the integration tests when any single backend file changes | `test_production_settings.py` | Compares the files directly in `backend/` with the `integration` list in `tests.yml` |
+| Each group of tests starts for every file it covers, and only for those | `test_production_settings.py` | Reads the lists in `tests.yml`. Every backend and frontend file but the readmes must start its own side, and every module that imports `data`, `storage` or a database driver must start the integration tests. Sample files check that nothing extra starts |
+| Every address the site calls exists on the backend | `tests/api/test_frontend_contract.py` | Reads the calls from `api.ts` and compares address and method with the routes of the real app |
 | The dev server sends the same addresses to the API as the Worker | `tests/devProxy.test.mjs` | Tries sample addresses against the proxy settings in `vite.config.ts` |
 | Slow storage and email calls do not block the server | `test_blocking_calls.py` | Replaces each call with one that notes whether it ran on the event loop, the single thread that serves all requests |
 | An unreachable database gives a 503 on every kind of route, and a mistake in the SQL does not | `test_database_away.py` | Points the app at an address where nobody answers and calls 13 requests, then raises other errors |
@@ -198,7 +200,7 @@ Some tests check the shape of the project instead of one feature. They turn "ple
 - [`tests/exerciseText.test.mjs`](../../frontend/tests/exerciseText.test.mjs) checks how the broken lines of a PDF are joined.
 - [`tests/devProxy.test.mjs`](../../frontend/tests/devProxy.test.mjs) checks which addresses the dev server passes to the API.
 
-The files in `tests/` import TypeScript directly, which needs a recent Node. The main [README](../../README.md) asks for 22.18 or newer.
+The files in `tests/` import TypeScript directly, which needs a recent Node. The main [README](../../README.md) asks for 22.22.2 or newer.
 
 ## Workflow: Tests
 
@@ -221,11 +223,11 @@ The three jobs in the middle run at the same time, each on its own new machine.
 
 | List | Main paths |
 |---|---|
-| `python` | Backend Python files, both `requirements` files, `database/`, `tests/`, `pytest.ini`, `ingest.yml`, and the Worker with its settings, because a Python test reads them |
-| `integration` | `database/`, the backend folders the Postgres tests use, every single file in `backend/`, and the integration tests with their setup |
-| `frontend` | Everything in `frontend/` |
+| `python` | Everything in `backend/` but its readmes, `schema.sql`, the unit and API tests, `pytest.ini`, and the few other files these tests read: `ingest.yml`, the Worker with its settings, and the addresses the site calls (`api.ts`) |
+| `integration` | What stores or reads data: `schema.sql`, `data/`, `ingestion/`, `knowledge_graph/`, `api/`, search, storage, the other modules that use the database, and the integration tests with their setup. Not prompts, equation rules or model settings |
+| `frontend` | Everything in `frontend/` but its readmes |
 
-A change to `tests.yml`, or a run started by hand, runs all three. A change to the docs alone runs none.
+A change to `tests.yml`, or a run started by hand, runs all three. A change to docs or readmes alone runs none.
 
 **2. Fast tests.** Python 3.12, install `backend/requirements.txt`, `pytest -q`.
 
@@ -235,7 +237,7 @@ A change to `tests.yml`, or a run started by hand, runs all three. A change to t
 
 **5. Tests passed.** Always runs. It fails if any job failed or was cancelled, and passes if jobs were skipped because nothing they cover changed. It exists so branch protection, GitHub's rule about what must pass before a merge, can require this one check whichever jobs ran.
 
-Two more settings: a new push cancels the older run on the same branch, and the workflow can only read the repository.
+Two more settings. A new push to a pull request cancels its older run. Runs on `main` are never cancelled: each is compared only with the push before it, so a cancelled one would leave its changes untested. And the workflow can only read the repository.
 
 This workflow only tests. It does not deploy anything. [Hosting](../hosting.md) covers that.
 
@@ -293,7 +295,8 @@ The logs are public too, so [`logs.py`](../../backend/ingestion/logs.py) prints 
 
 ## What is not tested
 
-- **The React screens.** They are type-checked, and the rules behind some of them are tested, but no test clicks through them. The compiler checks the shapes the frontend *declares*, not what the API really sends, so a mismatch between the two goes unnoticed. The [UI demo](../ui/README.md) runs on its own sample data, so it can hide one too.
+- **How the screens look, and three of them in detail.** The screen tests run in jsdom, an imitated browser that has no layout or canvas. So nothing checks the design, and the PDF viewer, the graph drawing and the page chooser's view are replaced by stand-ins. The graph page, uploading and most of the admin's buttons are not clicked through either.
+- **The shape of the answers.** A test checks that the addresses the site calls exist, not that the data has the fields the site expects. The [UI demo](../ui/README.md) runs on its own sample data, so it can hide such a mismatch.
 - **Real services.** Google sign-in, Gemini, DeepSeek, Cloudflare, Supabase Storage and Gmail are always replaced. A change on their side will not fail a test.
 - **The real page reader.** No test runs MinerU. How good its equations and tables are was checked by eye on pages of one book ([results](../design-decisions.md#32-read-equations-figures-and-tables-with-a-local-tool-and-check-what-it-says)), and a new version of it could do worse without a test failing.
 - **Deployment.** No test runs against the live site.
@@ -307,5 +310,6 @@ The logs are public too, so [`logs.py`](../../backend/ingestion/logs.py) prints 
 | SQL, a lock, a cascade or the queue | `tests/integration/`, marked with `pytestmark = pytest.mark.integration` |
 | The Worker | `frontend/worker/index.test.mjs` |
 | A rule on the site | `frontend/tests/`. Put the rule in a small file without React, as `quizAnswer.ts` does, so Node can import it |
+| What a page shows or does on a click | `frontend/tests/screens.test.mjs`. `open()` takes an address and the answers of the server |
 
-If the change adds a new backend *folder* that the Postgres tests depend on, add it to the `integration` list in `tests.yml`. A test already checks this for files directly in `backend/`, but not for folders.
+If a backend module starts using the database, add it to the `integration` list in `tests.yml`. A fast test fails until you do.

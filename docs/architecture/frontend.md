@@ -661,13 +661,14 @@ A new API address needs a line here as well as in the Worker's two lists.
 
 ## Tests
 
-`npm test` uses Node's own test runner, so there is no test library. It needs Node 22.18 or later, which can run TypeScript files directly.
+`npm test` uses Node's own test runner. The one test library is jsdom, which imitates a browser for the screens. It needs Node 22.22.2 or later in version 22, or 24.15 or later. Node runs the TypeScript files directly.
 
 | File | Tests | Covers |
 |---|---|---|
 | [`worker/index.test.mjs`](../../frontend/worker/index.test.mjs) | 5 | Which addresses are forwarded, methods and bodies, redirects with cookies, and that a browser cannot fake its address |
 | [`tests/pagePicker.test.mjs`](../../frontend/tests/pagePicker.test.mjs) | 15 | The skip and solution rules on invented books, 1000 pages in under a second, and reading ranges |
 | [`tests/richText.test.mjs`](../../frontend/tests/richText.test.mjs) | 14 | Formulas, tables and figures, and that text can never become HTML |
+| [`tests/screens.test.mjs`](../../frontend/tests/screens.test.mjs) | 13 | The real app clicked through as a visitor, a guest and the admin: signing in, who sees which page, asking, quizzes, empty decks, solutions and deleting a book |
 | [`tests/api.test.mjs`](../../frontend/tests/api.test.mjs) | 4 | Errors always have a message, only a 401 means signed out, and the sign-in link from Home and from the graph |
 | [`tests/books.test.mjs`](../../frontend/tests/books.test.mjs) | 1 | Which books can be studied |
 | [`tests/resumeSession.test.mjs`](../../frontend/tests/resumeSession.test.mjs) | 2 | Which saved session is opened again |
@@ -678,9 +679,9 @@ A new API address needs a line here as well as in the Worker's two lists.
 | [`tests/devProxy.test.mjs`](../../frontend/tests/devProxy.test.mjs) | 2 | Which addresses the dev proxy forwards |
 | [`tests/exerciseText.test.mjs`](../../frontend/tests/exerciseText.test.mjs) | 2 | Joining the lines of an exercise |
 
-On GitHub, a change in `frontend/` runs `npm test` and `npm run build`. A change to the Worker also runs the Python tests. See [tests and CI](tests-and-ci.md).
+On GitHub, a change in `frontend/` runs `npm test` and `npm run build`, unless it only touches a readme. A change to the Worker or to the addresses in `api.ts` also runs the Python tests, which compare them with the backend's routes. See [tests and CI](tests-and-ci.md).
 
-Apart from the maths, table and figure components, the React components have no automated tests. Rules worth testing are kept in small files of their own, such as `quizAnswer.ts`, so they can be tested without a browser. The type check catches wrong data shapes, and the demo makes it quick to click through every screen.
+The screen tests replace the server with fixed answers, and the PDF viewer, graph drawing and page chooser with stand-ins, because they draw on a canvas. Rules worth testing are still kept in small files of their own, such as `quizAnswer.ts`, where they are quicker to test. The type check catches wrong data shapes, and the demo makes it quick to look at every screen.
 
 ## The UI demo
 
