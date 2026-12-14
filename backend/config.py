@@ -43,6 +43,8 @@ def secret_key() -> str:
     if value and value.lower() not in _KNOWN_WEAK_SECRETS:
         return value
     if _generated_secret is None:
+        _generated_secret = _saved_secret(Path(__file__).resolve().parents[1] / '.secret_key') if _own_computer() else None
+    if _generated_secret is None:
         import logging
         import secrets
 
@@ -52,6 +54,29 @@ def secret_key() -> str:
             'everyone will be signed out on restart. Set SECRET_KEY to a long random string.'
         )
     return _generated_secret
+
+
+def _own_computer() -> bool:
+    """Not in production and not in a test or CI run."""
+    production = os.environ.get('ENVIRONMENT', '').strip().lower() in {'prod', 'production'}
+    return not production and os.environ.get('ARGUS_SKIP_DOTENV') != '1'
+
+
+def _saved_secret(file: Path) -> str | None:
+    """A random key kept in a file that git ignores, so a restart does not sign you out. None if it cannot be kept."""
+    import secrets
+
+    try:
+        try:
+            with file.open('x', encoding='utf-8') as new:  # x: never over an existing one
+                new.write(secrets.token_urlsafe(48))
+            file.chmod(0o600)
+        except FileExistsError:
+            pass
+        value = file.read_text(encoding='utf-8').strip()
+    except OSError:
+        return None
+    return value if len(value) >= 32 else None
 
 
 def database_url() -> str:
