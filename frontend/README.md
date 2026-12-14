@@ -6,7 +6,7 @@ This is the Argus website. React 19 and Vite draw the screens. React Router swit
 
 `npm run build` typechecks with TypeScript and writes the site to `dist`. In production a Cloudflare Worker serves that folder and forwards the API calls. With `make app`, or without the Worker, FastAPI serves it.
 
-`npm test` runs the Worker's tests (`worker/`) and those in `tests/`: the page chooser, quiz marking, book selection, resuming a session, maths, API errors, sign-in and the dev proxy. It needs Node 22.18 or later, which runs TypeScript files directly.
+`npm test` runs the Worker's tests (`worker/`) and those in `tests/`: the page chooser, quiz marking, book selection, resuming a session, maths, API errors, sign-in, the dev proxy, and the screens themselves in an imitated browser (jsdom). It needs Node 22.22.2 or later in version 22, or 24.15 or later.
 
 `npm run build:demo` builds the UI demo, `docs/ui/index.html`: the same app on sample data, in one file that opens from disk. `demo.html` is its entry page and `vite.demo.config.ts` its build. See [docs/ui](../docs/ui/README.md).
 
