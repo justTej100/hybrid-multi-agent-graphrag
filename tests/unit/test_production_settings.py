@@ -79,3 +79,31 @@ def test_every_file_but_the_readmes_starts_the_checks_of_its_side(folder: str, c
 )
 def test_a_change_starts_only_the_checks_it_can_affect(path: str, started: str) -> None:
     assert [check for check in ('python', 'integration', 'frontend') if _starts(check, path) == [True]] == started.split()
+
+
+def test_render_is_set_up_without_a_secret_in_the_file() -> None:
+    [service] = yaml.safe_load((ROOT / 'render.yaml').read_text(encoding='utf-8'))['services']
+    variables = {item['key']: item for item in service['envVars']}
+    assert variables['ENVIRONMENT']['value'] == 'production'
+    assert variables['SECRET_KEY'] == {'key': 'SECRET_KEY', 'generateValue': True}
+    assert variables['PROXY_SECRET'] == {'key': 'PROXY_SECRET', 'generateValue': True}
+    public = {'ENVIRONMENT', 'GITHUB_DISPATCH_REPO', *(name for name in variables if name.endswith('_FREE'))}
+    assert {name for name, item in variables.items() if 'value' in item} == public
+    from api.main import app
+
+    assert service['healthCheckPath'] in app.openapi()['paths']
+
+
+def test_the_example_env_file_has_four_gemini_keys_that_take_turns(monkeypatch) -> None:
+    from dotenv import dotenv_values
+
+    from llm_policy import models_for
+
+    example = dotenv_values(ROOT / '.env.example')
+    names = [name for name in example if re.fullmatch(r'GEMINI_API_KEY(_\d)?', name)]
+    assert names == ['GEMINI_API_KEY', 'GEMINI_API_KEY_2', 'GEMINI_API_KEY_3', 'GEMINI_API_KEY_4']
+    for name in names:
+        assert example[name] == ''  # the file is public
+        monkeypatch.setenv(name, f'made-up-{name}')
+        monkeypatch.setenv(f'{name}_FREE', example[f'{name}_FREE'])
+    assert [choice.key.number for choice in models_for('tutor', is_admin=False)] == [1, 2, 3, 4]

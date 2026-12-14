@@ -47,8 +47,10 @@ jobs:
               - tests/unit/**/*.py
               - tests/api/**/*.py
               - pytest.ini
-              # Read by fast tests: the schedule for books, and the addresses the site calls and forwards.
+              # Read by fast tests: the schedule for books, the Render setup, and the addresses the site calls and forwards.
               - .github/workflows/ingest.yml
+              - render.yaml
+              - .env.example
               - frontend/src/api.ts
               - frontend/src/rich/figureUrl.ts
               - frontend/worker/index.js

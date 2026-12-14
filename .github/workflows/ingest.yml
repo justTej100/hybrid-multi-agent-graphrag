@@ -123,6 +123,13 @@ jobs:
           # Only needed when GRAPH_LLM names them. A provider you added needs its own LLM_<NAME>_... lines here.
           DEEPSEEK_API_KEY_2: ${{ secrets.DEEPSEEK_API_KEY_2 }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+          GEMINI_API_KEY_4: ${{ secrets.GEMINI_API_KEY_4 }}
+          # Free keys take turns.
+          GEMINI_API_KEY_2_FREE: ${{ vars.GEMINI_API_KEY_2_FREE || 'yes' }}
+          GEMINI_API_KEY_3_FREE: ${{ vars.GEMINI_API_KEY_3_FREE || 'yes' }}
+          GEMINI_API_KEY_4_FREE: ${{ vars.GEMINI_API_KEY_4_FREE || 'yes' }}
           GRAPH_LLM: ${{ vars.GRAPH_LLM }}
           GRAPH_BUILDER: ${{ vars.GRAPH_BUILDER }}
           LLM_PROVIDERS: ${{ vars.LLM_PROVIDERS }}

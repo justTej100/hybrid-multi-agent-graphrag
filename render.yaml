@@ -1,0 +1,68 @@
+# Sets up the backend on Render: New > Blueprint, then choose this repository. See docs/hosting.md.
+# This file is public. Values marked "sync: false" are typed into Render when the service is
+# created, and never belong here.
+services:
+  - type: web
+    name: argus-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: uvicorn api.main:app --app-dir backend --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass  # a new version only goes live when the tests on GitHub pass
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+
+      # Render makes these up itself and keeps them.
+      - key: SECRET_KEY
+        generateValue: true
+      - key: PROXY_SECRET  # copy it to the Cloudflare Worker once
+        generateValue: true
+
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: APP_BASE_URL  # the address of the site on Cloudflare, starting with https://
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_AI_TOKEN
+        sync: false
+
+      # Free Gemini keys take turns. If billing is on for one, set its _FREE to "no" here,
+      # or guests can spend money.
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY_2
+        sync: false
+      - key: GEMINI_API_KEY_3
+        sync: false
+      - key: GEMINI_API_KEY_4
+        sync: false
+      - key: GEMINI_API_KEY_FREE
+        value: "yes"
+      - key: GEMINI_API_KEY_2_FREE
+        value: "yes"
+      - key: GEMINI_API_KEY_3_FREE
+        value: "yes"
+      - key: GEMINI_API_KEY_4_FREE
+        value: "yes"
+      - key: DEEPSEEK_API_KEY  # optional
+        sync: false
+
+      - key: GITHUB_DISPATCH_TOKEN
+        sync: false
+      - key: GITHUB_DISPATCH_REPO
+        value: justTej100/hybrid-multi-agent-graphrag
