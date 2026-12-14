@@ -270,14 +270,28 @@ class _Postgres:
 
     def book_failed(self, document_id: str, message: str, final: bool) -> None:
         with connect() as conn:
+            book = conn.execute(
+                'SELECT status, ingest_tries FROM documents WHERE id = %s FOR NO KEY UPDATE', (document_id,)
+            ).fetchone()
+            if book is None:
+                return
+            tries = book['ingest_tries'] + 1
+            give_up = final or tries >= MAX_TRIES
+            if give_up and book['status'] == 'ready':
+                for stage in STAGES:
+                    conn.execute(
+                        f"""
+                        UPDATE ingestion_pages p
+                        SET {stage}_status = 'failed', last_error = %s, lease_token = NULL, lease_until = NULL
+                        WHERE p.document_id = %s AND {_waiting(stage)}
+                        """,
+                        (message, document_id),
+                    )
+                conn.execute('UPDATE documents SET ingest_tries = 0 WHERE id = %s', (document_id,))
+                return
             conn.execute(
-                f"""
-                UPDATE documents
-                SET ingest_tries = ingest_tries + 1, error_message = %s,
-                    status = CASE WHEN %s::boolean OR ingest_tries + 1 >= {MAX_TRIES} THEN 'error' ELSE status END
-                WHERE id = %s
-                """,
-                (message, final, document_id),
+                'UPDATE documents SET ingest_tries = %s, error_message = %s, status = %s WHERE id = %s',
+                (tries, message, 'error' if give_up else book['status'], document_id),
             )
 
     def set_note(self, note: str | None, stage: str | None) -> None:
@@ -572,9 +586,17 @@ class _Memory:
         book = memory.documents.get(document_id)
         if book is None:
             return
-        book['ingest_tries'] = book.get('ingest_tries', 0) + 1
-        book['error_message'] = message
-        if final or book['ingest_tries'] >= MAX_TRIES:
+        tries = book.get('ingest_tries', 0) + 1
+        give_up = final or tries >= MAX_TRIES
+        if give_up and book['status'] == 'ready':
+            for stage in STAGES:
+                for owner, _, row in self._books(stage, []):
+                    if owner == document_id:
+                        row.update({f'{stage}_status': 'failed'}, last_error=message, lease_token=None, lease_until=None)
+            book['ingest_tries'] = 0
+            return
+        book.update(ingest_tries=tries, error_message=message)
+        if give_up:
             book['status'] = 'error'
 
     def set_note(self, note: str | None, stage: str | None) -> None:
@@ -741,7 +763,11 @@ async def set_pages(
 
 
 async def book_failed(document_id: str, message: str, final: bool = False) -> None:
-    """Record that the PDF could not be opened. After MAX_TRIES (or when final) the book is an error."""
+    """Record that the PDF could not be opened. After MAX_TRIES (or when final) the book is an error.
+
+    A book that is ready already stays ready, because students can still use the text it has.
+    Only its waiting pages fail, and the admin can retry those.
+    """
     await _run('book_failed', str(document_id), message, final)
 
 

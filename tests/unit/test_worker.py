@@ -287,6 +287,25 @@ async def test_a_damaged_pdf_is_an_error_with_a_reason(embedder, extractor, monk
     assert not await pages.has_work()
 
 
+async def test_a_ready_book_stays_ready_when_its_pdf_is_gone(embedder, extractor, monkeypatch) -> None:
+    from data.figures import read_again
+
+    await _queue(monkeypatch, 2)
+    await _worker().run()
+    chunks = len(memory.chunks)
+    assert await read_again(BOOK) == 2
+
+    def gone(path):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(module, 'download_pdf', gone)
+    await _worker().run()
+    assert (await get_document(BOOK))['status'] == 'ready'
+    assert len(memory.chunks) == chunks > 0
+    assert {row['embed_status'] for row in memory.pages[BOOK].values()} == {'failed'}
+    assert not await pages.has_work()
+
+
 async def test_the_real_page_count_wins_over_the_browsers(embedder, extractor, monkeypatch) -> None:
     await _queue(monkeypatch, 3)
     await pages.set_pages(BOOK, 9)

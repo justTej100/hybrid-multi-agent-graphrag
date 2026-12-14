@@ -604,7 +604,7 @@ A claim uses a try straight away. That way a page that crashes the worker every 
 | The worker died | The lease runs out and another worker claims it |
 | The worker died on the third try | `settle` marks it `failed` with "The worker stopped while it was on this page" |
 
-Opening the PDF is counted apart, in `documents.ingest_tries`. Three failures, or one that cannot be fixed such as a password, put the whole book in `error`.
+Opening the PDF is counted apart, in `documents.ingest_tries`. Three failures, or one that cannot be fixed such as a password, put the whole book in `error`. A book that is already `ready` stays `ready`, because its stored text still works: only the waiting pages are marked `failed`, and the admin can retry them.
 
 ### Deciding whether a book is ready
 

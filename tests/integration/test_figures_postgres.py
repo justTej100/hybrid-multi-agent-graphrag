@@ -200,3 +200,22 @@ def test_the_route_serves_a_figure_from_postgres(database) -> None:
     assert listed['extraction'] == {
         'pages_read': 1, 'pages_waiting': 0, 'pages_missed': 0, 'pages_plain': 0, 'figures': 1, 'bytes': 7,
     }  # fmt: skip
+
+
+def test_a_finished_book_stays_usable_when_its_pdf_cannot_be_loaded(database) -> None:
+    from data import figures, pages
+
+    async def scenario() -> str:
+        book = await _finished(2)
+        assert await figures.read_again(book) == 2
+        await pages.book_failed(book, 'The PDF could not be loaded.', final=True)
+        assert not await pages.claim_pages('embed', 9, 60)
+        assert not await figures.requeue_unread(True)  # it does not come back by itself
+        return book
+
+    book = _run(scenario())
+    assert _rows('SELECT status, ingest_tries FROM documents') == [{'status': 'ready', 'ingest_tries': 0}]
+    assert {row['embed_status'] for row in _rows('SELECT embed_status FROM ingestion_pages')} == {'failed'}
+    assert len(_rows('SELECT 1 FROM chunks')) == 2
+    assert _run(pages.requeue(book, True))
+    assert len(_run(_claims())) == 2
