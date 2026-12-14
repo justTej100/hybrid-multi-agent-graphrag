@@ -176,9 +176,11 @@ def _sign_in_failed(next_path: str) -> RedirectResponse:
 
 @router.get('/auth/google')
 async def auth_google(request: Request, next: str | None = None):
-    redirect_uri = os.environ.get('GOOGLE_REDIRECT_URI')
+    # The address of the site is enough. GOOGLE_REDIRECT_URI is for when Google must return somewhere else.
+    site = os.environ.get('APP_BASE_URL', '').strip().rstrip('/')
+    redirect_uri = os.environ.get('GOOGLE_REDIRECT_URI', '').strip() or (f'{site}/auth/google/callback' if site else '')
     if not redirect_uri:
-        raise HTTPException(status_code=500, detail='GOOGLE_REDIRECT_URI is not configured.')
+        raise HTTPException(status_code=500, detail='APP_BASE_URL is not configured.')
     request.session['next'] = safe_next(next)
     return await oauth.google.authorize_redirect(request, redirect_uri)
 

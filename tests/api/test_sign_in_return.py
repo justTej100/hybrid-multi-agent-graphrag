@@ -80,3 +80,25 @@ def test_the_link_opens_the_app(client, monkeypatch: pytest.MonkeyPatch, tmp_pat
     (tmp_path / 'index.html').write_text('<html>app</html>')
     monkeypatch.setattr(main, 'FRONTEND_DIST', tmp_path)
     assert client.get(LINK).text == '<html>app</html>'
+
+
+def test_the_address_of_the_site_is_enough_for_sign_in(client, monkeypatch) -> None:
+    from api.routers import auth
+
+    asked: list[str] = []
+
+    async def redirect(request, uri):
+        from fastapi.responses import RedirectResponse
+
+        asked.append(uri)
+        return RedirectResponse('https://accounts.example/')
+
+    monkeypatch.setattr(auth.oauth.google, 'authorize_redirect', redirect)
+    monkeypatch.delenv('GOOGLE_REDIRECT_URI', raising=False)
+    monkeypatch.delenv('APP_BASE_URL', raising=False)
+    assert client.get('/auth/google', follow_redirects=False).status_code == 500
+    monkeypatch.setenv('APP_BASE_URL', 'https://argus.example/')
+    client.get('/auth/google', follow_redirects=False)
+    monkeypatch.setenv('GOOGLE_REDIRECT_URI', 'https://other.example/back')
+    client.get('/auth/google', follow_redirects=False)
+    assert asked == ['https://argus.example/auth/google/callback', 'https://other.example/back']
