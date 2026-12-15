@@ -260,8 +260,8 @@ export default function PagePicker({ file, initial, manual = false, confirmLabel
   if (error) {
     return (
       <div className="page-picker">
-        <p className="login-error" role="alert">{error}</p>
-        <button type="button" className="btn btn-ghost" onClick={onCancel}>Choose another PDF</button>
+        <p className="error-text" role="alert">{error}</p>
+        <button type="button" className="btn" onClick={onCancel}>Choose another PDF</button>
       </div>
     );
   }
@@ -281,7 +281,7 @@ export default function PagePicker({ file, initial, manual = false, confirmLabel
         {!manual && ranges('solutions', 'Pages with solutions', '480-497')}
         <button
           type="button"
-          className="btn btn-ghost"
+          className="btn"
           disabled={!suggestions || busy}
           onClick={() => {
             touched.current = true;
@@ -292,7 +292,7 @@ export default function PagePicker({ file, initial, manual = false, confirmLabel
         </button>
         <button
           type="button"
-          className="btn btn-ghost"
+          className="btn"
           disabled={!pdf || busy}
           onClick={() => {
             touched.current = true;
@@ -302,7 +302,7 @@ export default function PagePicker({ file, initial, manual = false, confirmLabel
           Include all
         </button>
       </div>
-      <p className="login-error page-picker-error" id={`${id}-error`} role="alert">
+      <p className="error-text" id={`${id}-error`} role="alert">
         {rangeError || (allSkipped ? 'Keep at least one page to study from.' : '')}
       </p>
       <p className="page-picker-count" role="status">
@@ -326,7 +326,7 @@ export default function PagePicker({ file, initial, manual = false, confirmLabel
         ))}
       </div>
       <div className="page-picker-actions">
-        <button type="button" className="btn btn-ghost" disabled={busy} onClick={onCancel}>Cancel</button>
+        <button type="button" className="btn" disabled={busy} onClick={onCancel}>Cancel</button>
         <button
           type="button"
           className="btn btn-primary"

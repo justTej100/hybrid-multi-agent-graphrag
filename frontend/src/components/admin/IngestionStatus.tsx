@@ -64,15 +64,15 @@ export default function IngestionStatus({ doc, busy, onContinue }: Props) {
       {(state.failed > 0 || doc.status === 'error' || state.graph_not_built > 0 || (working && !state.active)) && (
         <div className="ingest-actions">
           {(state.failed > 0 || doc.status === 'error') && (
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => onContinue('retry')}>
+            <button type="button" className="btn" disabled={busy} onClick={() => onContinue('retry')}>
               {state.failed > 0 ? 'Retry failed pages' : 'Retry'}
             </button>
           )}
           {working && !state.active && doc.status !== 'error' && (
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => onContinue('resume')}>Resume</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => onContinue('resume')}>Resume</button>
           )}
           {!working && state.graph_not_built > 0 && (
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => onContinue('resume')}>Build graph</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => onContinue('resume')}>Build graph</button>
           )}
         </div>
       )}

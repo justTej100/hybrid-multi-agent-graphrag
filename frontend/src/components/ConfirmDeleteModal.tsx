@@ -16,7 +16,7 @@ export default function ConfirmDeleteModal({ open, title, items, busy, error, on
 
   return (
     <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
-      <div className="modal panel">
+      <div className="modal">
         <h2 id="delete-modal-title" className="page-title" style={{ marginBottom: '0.5rem' }}>
           {title}
         </h2>
@@ -31,9 +31,9 @@ export default function ConfirmDeleteModal({ open, title, items, busy, error, on
             {remaining > 0 && <li className="doc-meta">…and {remaining} more</li>}
           </ul>
         )}
-        {error && <p className="login-error">{error}</p>}
+        {error && <p className="error-text">{error}</p>}
         <div className="modal-actions">
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={onCancel}>
+          <button type="button" className="btn" disabled={busy} onClick={onCancel}>
             Cancel
           </button>
           <button type="button" className="btn btn-primary" style={{ background: 'var(--danger)' }} disabled={busy} onClick={onConfirm}>

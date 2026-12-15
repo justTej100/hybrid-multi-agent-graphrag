@@ -29,7 +29,7 @@ export default function ReadAgainModal({ doc, onClose }: Props) {
 
   return (
     <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="read-again-title">
-      <div className="modal panel">
+      <div className="modal">
         <h2 id="read-again-title" className="page-title" style={{ marginBottom: '0.5rem' }}>
           Read «{doc.title}» again?
         </h2>
@@ -39,13 +39,13 @@ export default function ReadAgainModal({ doc, onClose }: Props) {
           <li>The concept graph stays as it is.</li>
           <li>The book can be studied in the meantime. A page keeps its old text until the new one is ready.</li>
         </ul>
-        {error && <p className="login-error" role="alert">{error}</p>}
+        {error && <p className="error-text" role="alert">{error}</p>}
         <div className="modal-actions">
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={onClose}>
+          <button type="button" className="btn" disabled={busy} onClick={onClose}>
             {error ? 'Close' : 'Cancel'}
           </button>
           {failed > 0 && (
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void start(true)}>
+            <button type="button" className="btn" disabled={busy} onClick={() => void start(true)}>
               Only the {failed} unread
             </button>
           )}

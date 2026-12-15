@@ -81,7 +81,7 @@ export default function UploadPanel({ books, onUploaded }: Props) {
   };
 
   return (
-    <div className="upload-compact panel">
+    <div className="upload-panel panel">
       <p className="section-label">Upload</p>
       <div className="upload-row">
         <input
@@ -93,7 +93,7 @@ export default function UploadPanel({ books, onUploaded }: Props) {
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Title (defaults to filename)"
         />
-        <label className="btn btn-ghost upload-file-btn">
+        <label className="btn upload-file-btn">
           {file ? file.name : 'Choose PDF'}
           <input
             id="pdf"
@@ -133,7 +133,7 @@ export default function UploadPanel({ books, onUploaded }: Props) {
         <p className="doc-meta upload-msg">Up to {MAX_PDF_MB} MB. You choose the pages next, before anything is uploaded.</p>
       )}
       {message && <p className="doc-meta upload-msg" role="status">{message}</p>}
-      {error && <p className="login-error upload-msg" role="alert">{error}</p>}
+      {error && <p className="error-text" role="alert">{error}</p>}
       {sent !== null && <p className="doc-meta upload-msg" role="status">Uploading… {Math.round(sent * 100)}%</p>}
       {file && (
         <PagePicker
