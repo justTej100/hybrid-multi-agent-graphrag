@@ -38,7 +38,7 @@ export default function HomePage() {
     <div className="home">
       <h1 className="home-title">Learn your textbooks by thinking, not reading answers</h1>
       <p className="home-lede">
-        Argus maps the concepts in a set of textbooks into a knowledge graph, then tutors you through them
+        OpenBook maps the concepts in a set of textbooks into a knowledge graph, then tutors you through them
         Socratically: it asks, hints and checks your reasoning instead of handing over the answer, and every
         claim cites the page it came from.
       </p>

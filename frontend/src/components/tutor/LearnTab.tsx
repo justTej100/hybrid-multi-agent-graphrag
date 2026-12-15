@@ -214,7 +214,7 @@ export default function LearnTab() {
           )}
           {messages.map((message, index) => (
             <div key={index} className={`bubble bubble-${message.role}`}>
-              <div className="bubble-label">{message.role === 'user' ? 'You' : 'Argus'}</div>
+              <div className="bubble-label">{message.role === 'user' ? 'You' : 'OpenBook'}</div>
               {message.role === 'assistant' ? (
                 <AnswerBlock
                   text={message.content}

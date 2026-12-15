@@ -5,7 +5,7 @@ import { after, afterEach, before, test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { createServer } from 'vite';
 
-const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'https://argus.test/', pretendToBeVisual: true });
+const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'https://openbook.test/', pretendToBeVisual: true });
 for (const name of ['window', 'document', 'navigator', 'HTMLElement', 'Node', 'Event', 'MouseEvent']) {
   Object.defineProperty(globalThis, name, { value: name === 'window' ? dom.window : dom.window[name], configurable: true, writable: true });
 }

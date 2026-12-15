@@ -233,7 +233,7 @@ export default function BookManager({ manage = false }: Props) {
       {managing && <h2 className="section-title">Manage books</h2>}
       <p className="page-sub">
         {managing
-          ? 'Upload a PDF, choose its pages, and Argus makes it searchable and adds its concepts to the graph. Deleting a book removes its pages, vectors and graph entries.'
+          ? 'Upload a PDF, choose its pages, and OpenBook makes it searchable and adds its concepts to the graph. Deleting a book removes its pages, vectors and graph entries.'
           : 'Study a book with the tutor, preview the PDFs you can open, or sign up for flashcards by email.'}
       </p>
 

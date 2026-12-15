@@ -28,7 +28,7 @@ import {
 
 export type Role = 'visitor' | 'guest' | 'admin';
 
-const ROLE_KEY = 'argus-demo-role';
+const ROLE_KEY = 'openbook-demo-role';
 
 export function currentRole(): Role {
   const saved = localStorage.getItem(ROLE_KEY);

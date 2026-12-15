@@ -35,7 +35,7 @@ export default function ProtectedRoute({ children }: Props) {
   if (status === 'offline') {
     return (
       <div className="main" role="alert">
-        <p>Argus could not be reached. Check your connection and try again.</p>
+        <p>OpenBook could not be reached. Check your connection and try again.</p>
         <button
           type="button"
           className="btn"

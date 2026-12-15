@@ -1,6 +1,6 @@
 # frontend
 
-This is the Argus website. React 19 and Vite draw the screens. React Router switches among them. The PDF viewer uses `react-pdf`. Answers use `react-markdown`. There is no component library and no graph drawing library. The graph is hand-written SVG.
+This is the OpenBook website. React 19 and Vite draw the screens. React Router switches among them. The PDF viewer uses `react-pdf`. Answers use `react-markdown`. There is no component library and no graph drawing library. The graph is hand-written SVG.
 
 `npm run dev` starts Vite on port 5173. `vite.config.ts` proxies API paths to the FastAPI process on port 8000, including auth, documents, chat, search, flashcards, admin, sessions, graph, health, logout, and `/me`. `/graph`, `/admin` and `/flashcards` on their own are pages, so only the paths under them are forwarded.
 
