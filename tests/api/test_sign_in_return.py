@@ -97,8 +97,8 @@ def test_the_address_of_the_site_is_enough_for_sign_in(client, monkeypatch) -> N
     monkeypatch.delenv('GOOGLE_REDIRECT_URI', raising=False)
     monkeypatch.delenv('APP_BASE_URL', raising=False)
     assert client.get('/auth/google', follow_redirects=False).status_code == 500
-    monkeypatch.setenv('APP_BASE_URL', 'https://argus.example/')
+    monkeypatch.setenv('APP_BASE_URL', 'https://openbook.example/')
     client.get('/auth/google', follow_redirects=False)
     monkeypatch.setenv('GOOGLE_REDIRECT_URI', 'https://other.example/back')
     client.get('/auth/google', follow_redirects=False)
-    assert asked == ['https://argus.example/auth/google/callback', 'https://other.example/back']
+    assert asked == ['https://openbook.example/auth/google/callback', 'https://other.example/back']

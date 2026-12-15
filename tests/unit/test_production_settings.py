@@ -20,7 +20,7 @@ def test_the_sign_in_cookie_is_secure_in_production(environment: str, secure: st
         'from api.main import app; '
         "print([m.kwargs['https_only'] for m in app.user_middleware if m.cls.__name__ == 'SessionMiddleware'][0])"
     )
-    env = {**os.environ, 'ENVIRONMENT': environment, 'ARGUS_SKIP_DOTENV': '1', 'DATABASE_URL': ''}
+    env = {**os.environ, 'ENVIRONMENT': environment, 'OPENBOOK_SKIP_DOTENV': '1', 'DATABASE_URL': ''}
     result = subprocess.run([sys.executable, '-c', code], cwd=ROOT / 'backend', env=env, capture_output=True, text=True)
     assert result.stdout.split()[-1] == secure, result.stderr
 

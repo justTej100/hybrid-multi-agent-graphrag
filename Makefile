@@ -18,7 +18,7 @@ PYTEST := $(VENV_BIN)/pytest
 NPM := npm
 
 help:
-	@echo "Argus Study Buddy"
+	@echo "OpenBook Study Buddy"
 	@echo "make install            - Python venv + pip dependencies"
 	@echo "make frontend           - npm install + build React UI"
 	@echo "make frontend-dev       - Vite dev server (proxies API to :8000)"
@@ -50,7 +50,7 @@ frontend-dev:
 	@cd frontend && $(NPM) install && $(NPM) run dev
 
 app: install frontend
-	@echo "Starting Argus on $(APP_URL)..."
+	@echo "Starting OpenBook on $(APP_URL)..."
 	@$(UVICORN) api.main:app --app-dir backend --reload --port $(APP_PORT)
 
 backend: app
@@ -66,7 +66,7 @@ test-integration: venv
 EVAL_QUESTIONS := ../eval/questions.json
 
 eval-demo: venv
-	@cd backend && ARGUS_SKIP_DOTENV=1 DATABASE_URL= ../$(PYTHON) -m evaluation demo
+	@cd backend && OPENBOOK_SKIP_DOTENV=1 DATABASE_URL= ../$(PYTHON) -m evaluation demo
 
 eval-generate: venv
 	@cd backend && ../$(PYTHON) -m evaluation generate --out $(EVAL_QUESTIONS) --single 20 --cross-chapter 10 --cross-book 10

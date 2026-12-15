@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-POSTGRES_URL = 'postgresql://argus:test@127.0.0.1:55432/argus'
+POSTGRES_URL = 'postgresql://openbook:test@127.0.0.1:55432/openbook'
 
 
 def postgres_or_skip() -> None:

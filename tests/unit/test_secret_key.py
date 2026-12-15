@@ -15,11 +15,11 @@ def test_a_real_secret_is_used_as_is(monkeypatch) -> None:
     assert config.secret_key() == 'a-long-random-value'
 
 
-@pytest.mark.parametrize('weak', ['', '   ', 'dev-argus-secret', 'DEV-ARGUS-SECRET', 'changeme'])
+@pytest.mark.parametrize('weak', ['', '   ', 'dev-openbook-secret', 'DEV-OPENBOOK-SECRET', 'changeme'])
 def test_missing_or_public_secrets_are_replaced_with_a_random_one(monkeypatch, weak) -> None:
     monkeypatch.setenv('SECRET_KEY', weak)
     key = config.secret_key()
-    assert key not in {'', 'dev-argus-secret', 'changeme'}
+    assert key not in {'', 'dev-openbook-secret', 'changeme'}
     assert len(key) >= 32
     assert config.secret_key() == key  # stable within one process
 
@@ -30,7 +30,7 @@ def test_a_cookie_signed_with_the_old_public_default_is_rejected(monkeypatch) ->
     from api.routers.auth import COOKIE_NAME  # noqa: F401
 
     monkeypatch.setenv('SECRET_KEY', '')
-    forged = TimestampSigner('dev-argus-secret').sign(b'argus:admin@test.com:1').decode()
+    forged = TimestampSigner('dev-openbook-secret').sign(b'openbook:admin@test.com:1').decode()
     from api.routers import auth
 
     with pytest.raises(Exception):
@@ -49,5 +49,5 @@ def test_on_your_own_computer_the_key_is_kept_in_a_file(monkeypatch, tmp_path) -
 @pytest.mark.parametrize(('environment', 'testing', 'kept'), [('', '', True), ('production', '', False), ('', '1', False)])
 def test_the_file_is_not_used_in_production_or_tests(monkeypatch, environment, testing, kept) -> None:
     monkeypatch.setenv('ENVIRONMENT', environment)
-    monkeypatch.setenv('ARGUS_SKIP_DOTENV', testing)
+    monkeypatch.setenv('OPENBOOK_SKIP_DOTENV', testing)
     assert config._own_computer() is kept

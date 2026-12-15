@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""FastAPI backend for Argus — API routes + React SPA."""
+"""FastAPI backend for OpenBook — API routes + React SPA."""
 
 import time
 from contextlib import asynccontextmanager
@@ -31,7 +31,7 @@ async def lifespan(_app: FastAPI):
     await shutdown()
 
 
-app = FastAPI(title='Argus Study Buddy', version='3.0.0', lifespan=lifespan)
+app = FastAPI(title='OpenBook Study Buddy', version='3.0.0', lifespan=lifespan)
 # The browser only ever sees one origin (the Cloudflare Worker, or Vite's proxy in
 # development), so no other site needs access unless CORS_ALLOWED_ORIGINS names it.
 if config.cors_origins():

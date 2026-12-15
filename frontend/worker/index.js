@@ -1,4 +1,4 @@
-// Cloudflare Worker for Argus: API paths go to the FastAPI backend on Render,
+// Cloudflare Worker for OpenBook: API paths go to the FastAPI backend on Render,
 // everything else is the React build (wrangler's `assets`).
 // Keep API_PATHS in step with `run_worker_first` in wrangler.jsonc.
 // tests/unit/test_worker_routes.py checks both against the backend's routes.
@@ -18,12 +18,12 @@ export default {
     // Tell the backend who the visitor is. The secret proves the header came from
     // this Worker, so whatever the browser sent under these names is replaced.
     const headers = new Headers(request.headers);
-    headers.delete('X-Argus-Client-IP');
-    headers.delete('X-Argus-Proxy-Secret');
+    headers.delete('X-OpenBook-Client-IP');
+    headers.delete('X-OpenBook-Proxy-Secret');
     const visitor = request.headers.get('CF-Connecting-IP');
     if (visitor && env.PROXY_SECRET) {
-      headers.set('X-Argus-Client-IP', visitor);
-      headers.set('X-Argus-Proxy-Secret', env.PROXY_SECRET);
+      headers.set('X-OpenBook-Client-IP', visitor);
+      headers.set('X-OpenBook-Proxy-Secret', env.PROXY_SECRET);
     }
 
     // Same method, cookies and body. Redirects such as the Google sign-in go

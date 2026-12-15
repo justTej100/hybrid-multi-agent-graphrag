@@ -1,7 +1,7 @@
 // Cloudflare setup for the site: the built React app plus worker/index.js for API calls.
 // See docs/hosting.md. PROXY_SECRET is a secret, so it is set on Cloudflare and never here.
 {
-  "name": "argus",
+  "name": "openbook",
   "main": "./worker/index.js",
   "compatibility_date": "2026-12-01",
   "assets": {

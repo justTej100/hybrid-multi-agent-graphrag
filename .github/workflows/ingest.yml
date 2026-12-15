@@ -37,7 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 330  # GitHub's own limit is 360. The command stops starting work after 300.
     env:
-      ARGUS_SKIP_DOTENV: "1"
+      OPENBOOK_SKIP_DOTENV: "1"
       INGEST_RUNNER: github
       STORAGE_BACKEND: supabase
       TASK: ${{ inputs.task || 'ingest' }}
@@ -131,13 +131,13 @@ jobs:
           LLM_PROVIDERS: ${{ vars.LLM_PROVIDERS }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-          SUPABASE_BUCKET: ${{ vars.SUPABASE_BUCKET || 'argus-pdfs' }}
+          SUPABASE_BUCKET: ${{ vars.SUPABASE_BUCKET || 'openbook-pdfs' }}
           INGEST_CONCURRENCY: ${{ vars.INGEST_CONCURRENCY }}
           INGEST_NEURONS_PER_DAY: ${{ vars.INGEST_NEURONS_PER_DAY }}
           DEEPSEEK_MODEL: ${{ vars.DEEPSEEK_MODEL }}
           # Off when empty. Names a model that accepts images to describe diagrams, which costs money.
           FIGURE_LLM: ${{ vars.FIGURE_LLM }}
-          SUPABASE_FIGURES_BUCKET: ${{ vars.SUPABASE_FIGURES_BUCKET || 'argus-figures' }}
+          SUPABASE_FIGURES_BUCKET: ${{ vars.SUPABASE_FIGURES_BUCKET || 'openbook-figures' }}
           EXTRACT_PYTHON: /home/runner/reader/bin/python
           MINERU_HOME: /home/runner/reader-models
         run: |

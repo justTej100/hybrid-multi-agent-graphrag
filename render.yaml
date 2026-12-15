@@ -3,7 +3,7 @@
 # created, and never belong here.
 services:
   - type: web
-    name: argus-api
+    name: openbook-api
     runtime: python
     plan: free
     buildCommand: pip install -r backend/requirements.txt

@@ -8,7 +8,7 @@ MAX_VISITORS the visitor seen longest ago is forgotten.
 Whose address counts? In production a request travels
 browser -> Cloudflare Worker -> Render -> this app, so the socket address is
 always Render's proxy. The Worker sends the visitor's address in
-X-Argus-Client-IP together with a secret only it and this app know
+X-OpenBook-Client-IP together with a secret only it and this app know
 (PROXY_SECRET). Without the right secret the header is ignored, because anyone
 can call Render directly with any header they like, X-Forwarded-For included.
 Requests that skip the Worker therefore share one allowance per socket address.
@@ -26,8 +26,8 @@ from collections import OrderedDict, deque
 
 from fastapi import HTTPException, Request
 
-CLIENT_IP_HEADER = 'x-argus-client-ip'
-PROXY_SECRET_HEADER = 'x-argus-proxy-secret'
+CLIENT_IP_HEADER = 'x-openbook-client-ip'
+PROXY_SECRET_HEADER = 'x-openbook-proxy-secret'
 WINDOW_SECONDS = 60.0
 MAX_VISITORS = 10_000
 

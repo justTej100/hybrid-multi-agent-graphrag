@@ -34,24 +34,24 @@ def test_the_table_never_grows_past_its_cap() -> None:
 
 def test_the_worker_header_counts_only_with_the_secret(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv('PROXY_SECRET', 'shared')
-    good = {'X-Argus-Client-IP': '203.0.113.9', 'X-Argus-Proxy-Secret': 'shared'}
+    good = {'X-OpenBook-Client-IP': '203.0.113.9', 'X-OpenBook-Proxy-Secret': 'shared'}
     assert visitor_key(_request(good)) == 'visitor:203.0.113.9'
-    assert visitor_key(_request({**good, 'X-Argus-Proxy-Secret': 'guess'})) == 'direct:10.0.0.1'
+    assert visitor_key(_request({**good, 'X-OpenBook-Proxy-Secret': 'guess'})) == 'direct:10.0.0.1'
     # Headers anyone can send to Render directly never pick the bucket.
-    spoofed = {'X-Forwarded-For': '1.2.3.4', 'CF-Connecting-IP': '1.2.3.4', 'X-Argus-Client-IP': '1.2.3.4'}
+    spoofed = {'X-Forwarded-For': '1.2.3.4', 'CF-Connecting-IP': '1.2.3.4', 'X-OpenBook-Client-IP': '1.2.3.4'}
     assert visitor_key(_request(spoofed)) == 'direct:10.0.0.1'
 
 
 def test_an_unset_secret_never_matches(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv('PROXY_SECRET', raising=False)
-    assert visitor_key(_request({'X-Argus-Client-IP': '1.2.3.4', 'X-Argus-Proxy-Secret': ''})) == 'direct:10.0.0.1'
+    assert visitor_key(_request({'X-OpenBook-Client-IP': '1.2.3.4', 'X-OpenBook-Proxy-Secret': ''})) == 'direct:10.0.0.1'
 
 
 def test_ipv6_visitors_are_grouped_by_network(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv('PROXY_SECRET', 'shared')
 
     def key(address: str) -> str:
-        return visitor_key(_request({'X-Argus-Client-IP': address, 'X-Argus-Proxy-Secret': 'shared'}))
+        return visitor_key(_request({'X-OpenBook-Client-IP': address, 'X-OpenBook-Proxy-Secret': 'shared'}))
 
     assert key('2001:db8:1:2::1') == key('2001:db8:1:2:ffff::9') != key('2001:db8:1:3::1')
     assert key('not-an-ip') == 'direct:10.0.0.1'

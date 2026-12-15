@@ -21,7 +21,7 @@ def integration_client(monkeypatch: pytest.MonkeyPatch, tmp_path) -> TestClient:
     monkeypatch.setenv('SECRET_KEY', 'test-secret-key')
     monkeypatch.setenv('ADMIN_EMAIL', 'admin@test.com')
     monkeypatch.setenv('STORAGE_BACKEND', 'local')
-    monkeypatch.setenv('ARGUS_INGEST_INLINE', '1')
+    monkeypatch.setenv('OPENBOOK_INGEST_INLINE', '1')
     monkeypatch.setenv('GUEST_CHAT_COOLDOWN_SECONDS', '300')
     monkeypatch.setenv('GUEST_CHAT_DAILY_LIMIT', '10')
     monkeypatch.setenv('GMAIL_USER', '')

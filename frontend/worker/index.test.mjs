@@ -34,7 +34,7 @@ beforeEach(() => { seen = []; });
 after(() => { server.close(); server.closeAllConnections(); });
 
 const call = (path, init, extra = {}) =>
-  worker.fetch(new Request(`https://argus.example${path}`, init), { ...env, ...extra });
+  worker.fetch(new Request(`https://openbook.example${path}`, init), { ...env, ...extra });
 
 test('pages, files and lookalike paths come from the static build', async () => {
   for (const path of ['/', '/graph', '/tutor?tab=quiz', '/admin', '/flashcards', '/login', '/pdf/abc?page=3', '/assets/index.js', '/graphs', '/menu', '/documentsx']) {
@@ -73,11 +73,11 @@ test('redirects are handed to the browser, cookie included', async () => {
 });
 
 test('the visitor address is passed on with the secret, and cannot be faked by the browser', async () => {
-  const faked = { 'X-Argus-Client-IP': '1.1.1.1', 'X-Argus-Proxy-Secret': 'guess' };
+  const faked = { 'X-OpenBook-Client-IP': '1.1.1.1', 'X-OpenBook-Proxy-Secret': 'guess' };
   await call('/graph/data', { headers: { ...faked, 'CF-Connecting-IP': '203.0.113.7' } });
-  assert.equal(seen[0].headers['x-argus-client-ip'], '203.0.113.7');
-  assert.equal(seen[0].headers['x-argus-proxy-secret'], 'shared');
+  assert.equal(seen[0].headers['x-openbook-client-ip'], '203.0.113.7');
+  assert.equal(seen[0].headers['x-openbook-proxy-secret'], 'shared');
   await call('/graph/data', { headers: faked }, { PROXY_SECRET: undefined });
-  assert.equal(seen[1].headers['x-argus-client-ip'], undefined);
-  assert.equal(seen[1].headers['x-argus-proxy-secret'], undefined);
+  assert.equal(seen[1].headers['x-openbook-client-ip'], undefined);
+  assert.equal(seen[1].headers['x-openbook-proxy-secret'], undefined);
 });

@@ -18,7 +18,7 @@ _bucket_checked = False
 
 
 def _bucket():
-    name = os.environ.get('SUPABASE_FIGURES_BUCKET', '').strip() or 'argus-figures'
+    name = os.environ.get('SUPABASE_FIGURES_BUCKET', '').strip() or 'openbook-figures'
     client = storage._client().storage
     global _bucket_checked
     if not _bucket_checked:

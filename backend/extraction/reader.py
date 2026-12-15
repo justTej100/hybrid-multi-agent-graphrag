@@ -71,7 +71,7 @@ class PageReader:
         return before
 
     def _prepare(self, document_id: str, data: bytes, raw: list[dict], before: dict[int, str]) -> tuple[_Open, set[int]]:
-        self._folder = self._folder or Path(tempfile.mkdtemp(prefix='argus-'))
+        self._folder = self._folder or Path(tempfile.mkdtemp(prefix='openbook-'))
         file = self._folder / f'{document_id}.pdf'
         file.write_bytes(data)
         with fitz.open(file) as pdf:

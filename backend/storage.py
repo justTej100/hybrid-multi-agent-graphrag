@@ -13,7 +13,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 LOCAL_UPLOAD_DIR = Path(__file__).parent / 'uploaded_pdfs'
-DEFAULT_BUCKET = 'argus-pdfs'
+DEFAULT_BUCKET = 'openbook-pdfs'
 # Supabase's free plan refuses larger files: https://supabase.com/docs/guides/storage/uploads/file-limits
 MAX_PDF_MB = 50
 MAX_PDF_BYTES = MAX_PDF_MB * 1024 * 1024

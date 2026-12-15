@@ -19,8 +19,8 @@ _again = False
 
 
 def _inline() -> bool:
-    """Tests set ARGUS_INGEST_INLINE=1 to finish ingestion before the response."""
-    return os.environ.get('ARGUS_INGEST_INLINE', '').strip().lower() in {'1', 'true', 'yes'}
+    """Tests set OPENBOOK_INGEST_INLINE=1 to finish ingestion before the response."""
+    return os.environ.get('OPENBOOK_INGEST_INLINE', '').strip().lower() in {'1', 'true', 'yes'}
 
 
 async def _work() -> None:

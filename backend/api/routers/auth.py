@@ -19,7 +19,7 @@ from itsdangerous import BadSignature, SignatureExpired, TimestampSigner
 from api.routers.rate_limit import get_chat_usage, usage_status
 from llm_policy import allowed_providers, default_provider
 
-COOKIE_NAME = 'argus_session'
+COOKIE_NAME = 'openbook_session'
 MAX_AGE_SECONDS = 60 * 60 * 24 * 30
 
 
@@ -39,7 +39,7 @@ def _secure_cookie() -> bool:
 
 
 def _session_payload(email: str) -> str:
-    return f'argus:{email}:{int(time())}'
+    return f'openbook:{email}:{int(time())}'
 
 
 def issue_session_token(email: str) -> str:
@@ -108,7 +108,7 @@ def session_is_valid(request: Request) -> bool:
     except (BadSignature, SignatureExpired):
         return False
     parts = value.split(':', 2)
-    return len(parts) == 3 and parts[0] == 'argus' and bool(parts[1])
+    return len(parts) == 3 and parts[0] == 'openbook' and bool(parts[1])
 
 
 def get_session_email(request: Request) -> str | None:
@@ -121,7 +121,7 @@ def get_session_email(request: Request) -> str | None:
     except (BadSignature, SignatureExpired):
         return None
     parts = value.split(':', 2)
-    if len(parts) != 3 or parts[0] != 'argus' or not parts[1]:
+    if len(parts) != 3 or parts[0] != 'openbook' or not parts[1]:
         return None
     return parts[1]
 

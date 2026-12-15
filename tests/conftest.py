@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 # Keep developer .env values from pointing the fast suite at a real database.
-os.environ['ARGUS_SKIP_DOTENV'] = '1'
+os.environ['OPENBOOK_SKIP_DOTENV'] = '1'
 os.environ['DATABASE_URL'] = ''
 os.environ['DEEPSEEK_API_KEY'] = ''
 os.environ['CLOUDFLARE_ACCOUNT_ID'] = os.environ['CLOUDFLARE_AI_TOKEN'] = ''
@@ -54,7 +54,7 @@ def client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> TestClient:
     monkeypatch.setenv('DATABASE_URL', '')
     monkeypatch.setenv('DEEPSEEK_API_KEY', '')
     monkeypatch.setenv('STORAGE_BACKEND', 'local')
-    monkeypatch.setenv('ARGUS_INGEST_INLINE', '1')
+    monkeypatch.setenv('OPENBOOK_INGEST_INLINE', '1')
     monkeypatch.setenv('GUEST_CHAT_COOLDOWN_SECONDS', '300')
     monkeypatch.setenv('GUEST_CHAT_DAILY_LIMIT', '10')
     monkeypatch.setenv('GMAIL_USER', '')

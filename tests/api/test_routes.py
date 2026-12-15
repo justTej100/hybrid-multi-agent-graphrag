@@ -628,7 +628,7 @@ def test_concept_lookups_are_limited_per_visitor(client: TestClient, monkeypatch
 
     def lookup(ip: str, secret: str = 'shared'):
         return client.get(
-            '/graph/concepts/variance', headers={'X-Argus-Client-IP': ip, 'X-Argus-Proxy-Secret': secret}
+            '/graph/concepts/variance', headers={'X-OpenBook-Client-IP': ip, 'X-OpenBook-Proxy-Secret': secret}
         )
 
     assert [lookup('203.0.113.1').status_code for _ in range(4)] == [404, 404, 404, 429]

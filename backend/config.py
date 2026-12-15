@@ -8,7 +8,7 @@ from pathlib import Path
 
 def _load_dotenv() -> None:
     """Load the repo-root .env without overriding variables already set."""
-    if os.environ.get('ARGUS_SKIP_DOTENV') == '1':
+    if os.environ.get('OPENBOOK_SKIP_DOTENV') == '1':
         return
     from dotenv import load_dotenv
 
@@ -26,9 +26,9 @@ DEEPSEEK_EXTRA_BODY = {'thinking': {'type': 'disabled'}}
 
 _generated_secret: str | None = None
 
-# Values that were once the built-in fallback. Anyone can read them in the repo,
+# Values that anyone can guess. The old built-in fallback began with "dev-" and is still in the repo's history,
 # so a deployment that uses one is no safer than having no secret at all.
-_KNOWN_WEAK_SECRETS = {'dev-argus-secret', 'changeme', 'change-me', 'secret'}
+_KNOWN_WEAK_SECRETS = {'changeme', 'change-me', 'secret'}
 
 
 def secret_key() -> str:
@@ -40,7 +40,7 @@ def secret_key() -> str:
     """
     global _generated_secret
     value = os.environ.get('SECRET_KEY', '').strip()
-    if value and value.lower() not in _KNOWN_WEAK_SECRETS:
+    if value and value.lower() not in _KNOWN_WEAK_SECRETS and not value.lower().startswith('dev-'):
         return value
     if _generated_secret is None:
         _generated_secret = _saved_secret(Path(__file__).resolve().parents[1] / '.secret_key') if _own_computer() else None
@@ -59,7 +59,7 @@ def secret_key() -> str:
 def _own_computer() -> bool:
     """Not in production and not in a test or CI run."""
     production = os.environ.get('ENVIRONMENT', '').strip().lower() in {'prod', 'production'}
-    return not production and os.environ.get('ARGUS_SKIP_DOTENV') != '1'
+    return not production and os.environ.get('OPENBOOK_SKIP_DOTENV') != '1'
 
 
 def _saved_secret(file: Path) -> str | None:

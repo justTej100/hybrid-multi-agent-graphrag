@@ -76,7 +76,7 @@ def build_flashcards_html(*, topic: str, items: list[dict], sources: list[dict])
     <html>
       <body style="font-family:Inter,Arial,sans-serif;background:#eef7fa;color:#0a2530;padding:24px;">
         <div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #b8e0ea;border-radius:14px;padding:24px;">
-          <p style="margin:0 0 6px;font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:#2a7f8f;">Argus Study Buddy</p>
+          <p style="margin:0 0 6px;font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:#2a7f8f;">OpenBook Study Buddy</p>
           <h1 style="margin:0 0 8px;font-size:22px;">Flashcards: {topic_html}</h1>
           <p style="margin:0 0 20px;color:#5b7a94;">Grounded in your textbook library. Tap citations to open the PDF.</p>
           {''.join(cards_html)}
@@ -88,7 +88,7 @@ def build_flashcards_html(*, topic: str, items: list[dict], sources: list[dict])
 
 def build_flashcards_plain(*, topic: str, items: list[dict]) -> str:
     """Plain-text fallback for mail clients without HTML."""
-    lines = [f'Argus flashcards — {topic}', '']
+    lines = [f'OpenBook flashcards — {topic}', '']
     for index, item in enumerate(items, start=1):
         lines.append(f'Card {index}')
         lines.append(f"Q: {plain_math(str(item.get('front', '')))}")
@@ -116,7 +116,7 @@ def send_flashcards_email(
         raise ValueError('Recipient email is required.')
 
     message = MIMEMultipart('alternative')
-    message['Subject'] = f'Argus flashcards — {topic[:80]}'
+    message['Subject'] = f'OpenBook flashcards — {topic[:80]}'
     message['From'] = sender
     message['To'] = recipient
 
