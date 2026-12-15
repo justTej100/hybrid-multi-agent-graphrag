@@ -656,7 +656,7 @@ There are three ways the site reaches the API, and the site's code is the same i
 | Setup | Who serves the site | How API calls get there |
 |---|---|---|
 | `npm run dev` | Vite, port 5173 | The **dev proxy** in [`vite.config.ts`](../../frontend/vite.config.ts) passes them to port 8000 |
-| `make app` | FastAPI, port 8000, from `dist/` | Directly |
+| `uvicorn` alone | FastAPI, port 8000, from `dist/` | Directly |
 | Production | Cloudflare | The Worker |
 
 The dev proxy plays the Worker's part, so the cookie works locally too. Like the Worker, it must tell the page `/graph` from the API's `/graph/data`. Its keys for `/graph`, `/admin` and `/flashcards` start with `^`, which makes them patterns that match only the addresses under them. Refreshing one of those pages therefore stays with Vite.

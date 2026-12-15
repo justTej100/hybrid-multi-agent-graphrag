@@ -94,7 +94,7 @@ The graph is one shared graph across books: a concept found in two books is one 
 - **Sharing PDFs.** Every book has a *shared* flag, off by default. Guests can study from any book (the tutor and answers use all of them, and cite pages) but can only open the PDF of books you have shared. Tick the box at upload or use *Share PDF* on the Admin page. Existing books become private when the column is added, so share the ones you are allowed to. Guests also no longer see where files live in storage. Answers still show short cited excerpts from unshared books, so only share, or keep private, according to what you are allowed to do.
 - **Reviewer feedback now reaches the writer.** When the checker rejects a draft, the writer sees why on the retry.
 
-To compare the modes on your own books, see [`backend/evaluation/README.md`](backend/evaluation/README.md). `make eval-demo` runs a small offline example with no keys.
+To compare the modes on your own books, see [`backend/evaluation/README.md`](backend/evaluation/README.md). `python -m evaluation demo`, run from `backend/`, is a small offline example with no keys.
 
 The graph now lives in Postgres (Supabase) next to the documents: `kg_entities`, `kg_mentions` and `kg_edges` in `database/schema.sql`. Graphs built in Neo4j are not carried over. Upload those books again to rebuild them.
 
@@ -132,8 +132,7 @@ The next steps, in order:
 ├── tests/                       unit, API and Docker integration tests
 ├── docs/                        UI design, design decisions, hosting plan, UI demo (docs/ui)
 ├── .github/workflows/           tests.yml (CI) and ingest.yml (book processing)
-├── docker-compose.test.yml      Postgres + pgvector for the integration tests
-└── Makefile
+└── docker-compose.test.yml      Postgres + pgvector for the integration tests
 ```
 
 ---
@@ -179,46 +178,38 @@ Question flow:
 
 **Prerequisites:** Python 3.12+, Node 22.22.2+ (or 24.15+), npm
 
+Copy `.env.example` to `.env` and fill in at least `ADMIN_EMAIL`, the Google sign-in and `GEMINI_API_KEY`. With `DATABASE_URL`, search also needs `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_TOKEN`. `DEEPSEEK_API_KEY` is optional and adds the graph.
+
+Then, from the repo root:
+
 ```bash
-cp .env.example .env
-# Fill in at minimum: ADMIN_EMAIL, Google OAuth, GEMINI_API_KEY
-# With DATABASE_URL, search also needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN
-# Recommended: DATABASE_URL + Supabase storage keys (see below)
-# Optional graph: DEEPSEEK_API_KEY (the graph is stored in the same DATABASE_URL)
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r backend/requirements.txt
 
-make install          # Python venv + pip
-make app              # builds React + starts http://localhost:8000
-```
-
-Open http://localhost:8000 → **Sign in with Google** with the address in `ADMIN_EMAIL` → choose a PDF under **Manage books** on the **Admin** page → check the pages to skip → upload → wait for status **ready** → ask a question or open **Tutor**.
-
-Windows, from the repo root, if you do not have `make`:
-
-```bat
-py -3 -m venv .venv
-.venv\Scripts\pip install -r backend\requirements.txt
 cd frontend
 npm install
 npm run build
 cd ..
-.venv\Scripts\python -m uvicorn api.main:app --app-dir backend --reload --port 8000
+
+uvicorn api.main:app --app-dir backend --reload --port 8000
 ```
+
+Open http://localhost:8000 → **Sign in with Google** with the address in `ADMIN_EMAIL` → choose a PDF under **Manage books** on the **Admin** page → check the pages to skip → upload → wait for status **ready** → ask a question or open **Tutor**.
 
 ### Development (hot reload UI)
 
-Terminal 1 — API:
+Terminal 1, the API, with the virtual environment active:
 
 ```bash
-make install
-.venv/bin/uvicorn api.main:app --app-dir backend --reload --port 8000
+uvicorn api.main:app --app-dir backend --reload --port 8000
 ```
 
-On Windows that uvicorn line is `.venv\Scripts\python -m uvicorn api.main:app --app-dir backend --reload --port 8000`.
-
-Terminal 2 — Vite (proxies API to :8000):
+Terminal 2, the site on http://localhost:5173, which passes API calls to port 8000:
 
 ```bash
-make frontend-dev     # http://localhost:5173
+cd frontend
+npm run dev
 ```
 
 ---
@@ -386,19 +377,19 @@ SUPABASE_BUCKET=openbook-pdfs
 
 ---
 
-## Make commands
+## Commands
 
-| Command | Description |
+With the virtual environment active. `npm` commands run in `frontend/`, and `python -m evaluation` in `backend/`.
+
+| Command | What it does |
 |---------|-------------|
-| `make install` | Create `.venv`, install Python deps |
-| `make frontend` | `npm install` + build React to `frontend/dist` |
-| `make frontend-dev` | Vite dev server on :5173 (proxy to API) |
-| `make app` | Build frontend + run FastAPI on :8000 |
-| `make test` | Fast pytest suite (no Docker, no API keys) |
-| `make test-integration` | Docker Postgres, then the integration tests (graph SQL, RLS, public graph API) |
-| `make eval-demo` | Offline retrieval-benchmark demo (no keys) |
-| `make eval-generate` / `eval-review` / `eval` | Draft, approve, then score benchmark questions on your books |
-| `make stop` | Kill process on port 8000 |
+| `uvicorn api.main:app --app-dir backend --reload --port 8000` | The API, and the built site if there is one |
+| `npm run dev` | The site with hot reload, on port 5173 |
+| `npm run build` | Checks types and builds the site into `frontend/dist` |
+| `npm test` | The frontend tests |
+| `pytest` | The fast backend tests (no Docker, no API keys) |
+| `pytest -m integration -o addopts=` | The integration tests. [Start Postgres first](docs/architecture/tests-and-ci.md#running-them) |
+| `python -m evaluation demo` | The retrieval benchmark on a toy library, offline |
 
 `.github/workflows/tests.yml` runs on pushes to `main` and on pull requests, and only runs what the change can affect:
 
@@ -564,7 +555,7 @@ OpenBook implements neither HippoRAG2 nor LinearRAG. The optional [graph without
 | Chat 429 / 503 | Gemini quota or outage; retry, change `GEMINI_MODEL`, or [add a backup model](docs/hosting.md#models-and-keys). The admin's error names the agent and model. "Searching the books is not possible" means the Cloudflare keys are missing or the day's allowance is used up |
 | DB connection error | URL-encode password in `DATABASE_URL`; wake paused Supabase project; copy a **fresh** URI from Dashboard → Database (error `tenant/user … not found` = wrong/old project ref). App falls back to in-memory if Postgres is unreachable. |
 | Equations look scrambled in one book | It was processed before equations were read, or the page reader failed. The Admin page shows how many pages were read. Press *Read again* there |
-| Blank UI | Run `make frontend` before `make app`; need `frontend/dist` |
+| Blank UI | The site is not built yet. Run `npm run build` in `frontend/`, then restart the API |
 | Old books have no answers | They still have vectors from the previous embedding model. Run `python -m ingestion reembed` from `backend/`, or the *Ingest books* workflow with the task *reembed* |
 
 ---

@@ -721,5 +721,5 @@ The cost is two versions to keep in step. Memory mode cannot show that the SQL, 
 2. Turn on row-level security for a new table.
 3. Change the module in `backend/data/`, both the Postgres and the memory version.
 4. Add a new standalone table to `truncate` in [`tests/integration/conftest.py`](../../tests/integration/conftest.py). Tables that reference a listed one are emptied with it.
-5. Run `make test` and `make test-integration`.
+5. Run `pytest`, then the [integration tests](tests-and-ci.md#running-them).
 6. Update this page.

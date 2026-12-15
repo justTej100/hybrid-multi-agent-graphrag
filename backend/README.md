@@ -1,6 +1,6 @@
 # backend
 
-This is the import root for the API. Run uvicorn with the app directory set to `backend`, module `api.main`, application object `app`, port 8000. The Makefile target `app` does that.
+This is the import root for the API. Run uvicorn with the app directory set to `backend`, module `api.main`, application object `app`, port 8000.
 
 Nothing in this folder draws a page by itself, except that `api/main.py` returns the built React files for the site routes. Everything else answers JSON, stores files, or prepares textbook data for those answers.
 
@@ -20,7 +20,7 @@ Nothing in this folder draws a page by itself, except that `api/main.py` returns
 
 `requirements-extract.txt` is for the page reader in `extraction/`. Only the ingestion workflow installs it, in an environment of its own.
 
-`requirements.txt` is the Python dependency list `make install` installs.
+`requirements.txt` lists the Python packages the backend and its tests need.
 
 ## Folders
 

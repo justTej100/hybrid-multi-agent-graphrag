@@ -2,7 +2,7 @@
 
 This folder proves the backend behaves as the product describes. The frontend has its own checks in `frontend`: `npm test` (the Worker, rules such as quiz marking, and the screens) and `npm run build`, which typechecks the screens.
 
-`pytest.ini` at the repo root puts `backend` on the import path, runs async tests in auto mode, and skips anything marked integration unless you ask for it. `make test` is the fast suite. `make test-integration` is the Docker suite.
+`pytest.ini` at the repo root puts `backend` on the import path, runs async tests in auto mode, and skips anything marked integration unless you ask for it. `pytest` is the fast suite. `pytest -m integration -o addopts=` is the Docker suite.
 
 `conftest.py` runs before the fast tests. It blocks the developer `.env` from loading, clears the database URL and the DeepSeek key, points storage at a temp folder, installs the fake chat model, blocks every network connection that is not local, and resets in-memory documents, subscriptions, and chat usage. `authenticated_client` signs in as the admin. `guest_client` signs in as a guest. They share one cookie jar, so one test should not request both.
 

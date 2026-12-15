@@ -5,7 +5,8 @@ Scores three ways of finding pages (vector, graph, hybrid) on questions whose an
 Try it first, with no keys or databases:
 
 ```
-make eval-demo
+cd backend
+python -m evaluation demo
 ```
 
 That runs a toy two-book library. Its numbers only show the plumbing works.
@@ -14,9 +15,9 @@ That runs a toy two-book library. Its numbers only show the plumbing works.
 
 Needs the real stack running: `DATABASE_URL`, `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_TOKEN` for vector search, `GEMINI_API_KEY` to draft questions, and for graph/hybrid `DEEPSEEK_API_KEY`, with the books uploaded **after** that key was set.
 
-1. **Draft questions.** `make eval-generate` asks the model to write questions from random passages. Each draft already knows its gold pages, because it was written from them. Single-fact questions come from one passage. Cross-chapter ones pair a passage with a related one 20+ pages away. Cross-book ones pair passages from different books.
-2. **Review them.** `make eval-review` shows each question with its source passages. Keep, edit the wording, or delete. Unreviewed drafts are never scored.
-3. **Score.** `make eval` writes `eval/results/<timestamp>/` with `report.md`, `per_question.csv` and `results.json` (every ranked page list, so you can see exactly where a mode went wrong).
+1. **Draft questions.** `python -m evaluation generate --out ../eval/questions.json --single 20 --cross-chapter 10 --cross-book 10` asks the model to write questions from random passages. Each draft already knows its gold pages, because it was written from them. Single-fact questions come from one passage. Cross-chapter ones pair a passage with a related one 20+ pages away. Cross-book ones pair passages from different books.
+2. **Review them.** `python -m evaluation review ../eval/questions.json` shows each question with its source passages. Keep, edit the wording, or delete. Unreviewed drafts are never scored.
+3. **Score.** `python -m evaluation run ../eval/questions.json` writes `eval/results/<timestamp>/` with `report.md`, `per_question.csv` and `results.json` (every ranked page list, so you can see exactly where a mode went wrong).
 
 Write some questions by hand too. A question drafted from a passage tends to reuse its vocabulary, which flatters keyword and embedding search. Reword drafts in your own words when you review them.
 

@@ -4,7 +4,7 @@ This is the OpenBook website. React 19 and Vite draw the screens. React Router s
 
 `npm run dev` starts Vite on port 5173. `vite.config.ts` proxies API paths to the FastAPI process on port 8000, including auth, documents, chat, search, flashcards, admin, sessions, graph, health, logout, and `/me`. `/graph`, `/admin` and `/flashcards` on their own are pages, so only the paths under them are forwarded.
 
-`npm run build` typechecks with TypeScript and writes the site to `dist`. In production a Cloudflare Worker serves that folder and forwards the API calls. With `make app`, or without the Worker, FastAPI serves it.
+`npm run build` typechecks with TypeScript and writes the site to `dist`. In production a Cloudflare Worker serves that folder and forwards the API calls. On your own computer, or without the Worker, FastAPI serves it.
 
 `npm test` runs the Worker's tests (`worker/`) and those in `tests/`: the page chooser, quiz marking, book selection, resuming a session, maths, API errors, sign-in, the dev proxy, and the screens themselves in an imitated browser (jsdom). It needs Node 22.22.2 or later in version 22, or 24.15 or later.
 

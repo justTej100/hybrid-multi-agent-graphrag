@@ -1,6 +1,6 @@
 # integration
 
-These tests are marked integration and stay out of `make test`. `make test-integration` starts the containers in `docker-compose.test.yml`, runs this folder, and tears the containers down.
+These tests are marked integration and stay out of a plain `pytest`. Start the Postgres in `docker-compose.test.yml`, then run `pytest -m integration -o addopts=`. The commands are in [Running them](../../docs/architecture/tests-and-ci.md#running-them).
 
 `integration_client` in `conftest.py` skips a test when Postgres on port 55432 cannot be reached. It points `DATABASE_URL` at the compose database, empties the books, waiting uploads, usage counters, study sessions and the graph tables, and signs in as the admin. Embeddings use the hash embedder. Graph extraction uses the fake extractor. The chat model is still the fake, so the test checks wiring and retrieval rather than a live Gemini answer.
 

@@ -35,8 +35,8 @@ Answer and search *quality* is measured by the benchmark in [`backend/evaluation
 
 | Command | What it does |
 |---|---|
-| `make test` | The fast suite |
-| `make test-integration` | Starts Postgres in Docker, runs the integration tests, then removes the container and its data, also when a test failed |
+| `pytest` | The fast suite |
+| `pytest -m integration -o addopts=` | The integration tests, with Postgres running |
 | `cd frontend && npm test` | The Worker, the site's rules and its screens |
 | `cd frontend && npm run build` | The type check and the production build |
 
@@ -49,7 +49,15 @@ Answer and search *quality* is measured by the benchmark in [`backend/evaluation
 | `markers` | Declares the `integration` label |
 | `addopts = -m "not integration"` | Leaves integration tests out by default |
 
-To run the integration tests by hand you must cancel that last line: `pytest -m integration -o addopts=`.
+To run the integration tests by hand you must cancel that last line. They need Docker, and Postgres running first:
+
+```bash
+docker compose -f docker-compose.test.yml up -d --wait
+pytest -m integration -o addopts=
+docker compose -f docker-compose.test.yml down -v
+```
+
+The last command removes the container and its data.
 
 ## How tests stay off real services
 

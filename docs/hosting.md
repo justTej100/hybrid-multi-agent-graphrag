@@ -254,7 +254,7 @@ FastAPI serves the built frontend if it exists. Building it on Render (`cd front
 
 Done in code, but not yet tried on the real services:
 
-- [ ] Integration tests pass against Postgres (`make test-integration`)
+- [ ] Integration tests pass against Postgres (`pytest -m integration -o addopts=`)
 - [ ] `API_ORIGIN` in `frontend/wrangler.jsonc` points at Render
 - [ ] `ENVIRONMENT=production`, a generated `SECRET_KEY`, and the same `PROXY_SECRET` on Render and Cloudflare
 - [ ] Sign-in, `/graph/data` and a chat work through the Worker, as a guest (Gemini) and as the admin (DeepSeek)
