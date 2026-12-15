@@ -9,6 +9,7 @@ const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'https://op
 for (const name of ['window', 'document', 'navigator', 'HTMLElement', 'Node', 'Event', 'MouseEvent']) {
   Object.defineProperty(globalThis, name, { value: name === 'window' ? dom.window : dom.window[name], configurable: true, writable: true });
 }
+globalThis.localStorage = dom.window.localStorage;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 // React looks for the browser when it is loaded, so it comes after the lines above.
 const { act, createElement } = await import('react');
@@ -104,6 +105,24 @@ test('a visitor sees Home, its books and the sign-in, and no private pages in th
   assert.match(screen(), /Garden Book/);
   assert.match(button('Sign in with Google').getAttribute('href'), /^\/auth\/google/);
   assert.deepEqual(all('.nav-links a').map((link) => link.textContent), ['Home', 'Graph']);
+});
+
+test('the colours can be switched, and the choice is kept for the next visit', async () => {
+  await open('/', { 'GET /me': signedOut });
+  await click('Night colours');
+  assert.equal(document.documentElement.dataset.theme, 'dark');
+  assert.equal(dom.window.localStorage.getItem('openbook-theme'), 'dark');
+  await click('Day colours');
+  assert.equal(document.documentElement.dataset.theme, 'light');
+});
+
+test('the menu lists the books, and opens the tutor on one only when signed in', async () => {
+  await open('/', { 'GET /me': signedOut, 'GET /documents': [BOOK, MANUAL] });
+  assert.deepEqual(all('.nav-contents li').map((item) => item.textContent), ['Garden Book']);
+  assert.equal(all('.nav-contents a').length, 0);
+  await act(async () => root.unmount());
+  await open('/', { 'GET /me': GUEST });
+  assert.equal(document.querySelector('.nav-contents a').getAttribute('href'), '/tutor?document=garden');
 });
 
 test('a private page sends a visitor to the sign-in, which leads back to that page', async () => {
