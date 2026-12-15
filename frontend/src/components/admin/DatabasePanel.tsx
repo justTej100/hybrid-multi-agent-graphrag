@@ -41,16 +41,16 @@ export default function DatabasePanel() {
       <p className="page-sub">Vector store stats and Supabase links</p>
 
       {config && (config.supabaseTableUrl || config.storageUrl) && (
-        <div className="panel" style={{ marginBottom: '1rem' }}>
+        <div>
           <p className="section-label">Supabase dashboard</p>
           <div className="toolbar">
             {config.supabaseTableUrl && (
-              <a href={config.supabaseTableUrl} target="_blank" rel="noreferrer" className="btn btn-ghost">
+              <a href={config.supabaseTableUrl} target="_blank" rel="noreferrer" className="btn">
                 Table editor
               </a>
             )}
             {config.storageUrl && (
-              <a href={config.storageUrl} target="_blank" rel="noreferrer" className="btn btn-ghost">
+              <a href={config.storageUrl} target="_blank" rel="noreferrer" className="btn">
                 Storage bucket
               </a>
             )}
@@ -58,23 +58,16 @@ export default function DatabasePanel() {
         </div>
       )}
 
-      {error && <p className="login-error">{error}</p>}
+      {error && <p className="error-text">{error}</p>}
 
       {stats && (
         <>
-          <div className="admin-stats-row">
-            <div>
-              <div className="admin-stat">{stats.document_count}</div>
-              <div className="admin-stat-label">Textbooks</div>
-            </div>
-            <div>
-              <div className="admin-stat">{stats.total_vectors}</div>
-              <div className="admin-stat-label">Vector chunks</div>
-            </div>
-          </div>
+          <p className="admin-stats">
+            <b>{stats.document_count}</b> textbooks, <b>{stats.total_vectors}</b> vector chunks
+          </p>
 
           {stats.embedding.missing > 0 && (
-            <p className="login-error">
+            <p className="error-text">
               {stats.embedding.missing} chunks have no vector from {stats.embedding.model}, so search cannot find them. Run the Ingest
               books workflow with the task reembed.
             </p>
@@ -90,8 +83,8 @@ export default function DatabasePanel() {
             </p>
           )}
 
-          <div className="panel">
-            <table className="admin-table">
+          <div className="table-wrap">
+            <table className="book-table">
               <thead>
                 <tr>
                   <th>Title</th>
@@ -114,7 +107,7 @@ export default function DatabasePanel() {
                         {doc.storage_path || '—'}
                       </td>
                       <td>
-                        <button type="button" className="btn btn-ghost" onClick={() => toggleSamples(doc.id)}>
+                        <button type="button" className="btn" onClick={() => toggleSamples(doc.id)}>
                           {expanded === doc.id ? 'Hide' : 'Sample'}
                         </button>
                       </td>
@@ -123,7 +116,7 @@ export default function DatabasePanel() {
                       <tr>
                         <td colSpan={6}>
                           {samples[doc.id].map((c, i) => (
-                            <div key={i} className="source-item" style={{ marginBottom: '0.5rem' }}>
+                            <div key={i} className="source-item">
                               <div className="source-item-title">p{c.page_number}</div>
                               <div className="source-excerpt">{c.text}</div>
                             </div>

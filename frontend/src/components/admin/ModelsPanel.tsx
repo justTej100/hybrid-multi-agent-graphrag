@@ -23,11 +23,11 @@ export default function ModelsPanel() {
   return (
     <div>
       <p className="page-sub">Which model each agent uses. This is set with environment variables on the server.</p>
-      {error && <p className="login-error">{error}</p>}
+      {error && <p className="error-text">{error}</p>}
       {models && (
         <>
-          <div className="panel" style={{ marginBottom: '1rem' }}>
-            <table className="admin-table">
+          <div className="table-wrap">
+            <table className="book-table">
               <thead>
                 <tr>
                   <th>Agent</th>
@@ -46,8 +46,8 @@ export default function ModelsPanel() {
               </tbody>
             </table>
           </div>
-          <div className="panel">
-            <table className="admin-table">
+          <div className="table-wrap">
+            <table className="book-table">
               <thead>
                 <tr>
                   <th>Provider</th>

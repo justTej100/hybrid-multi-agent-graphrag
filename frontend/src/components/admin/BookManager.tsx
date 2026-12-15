@@ -28,9 +28,7 @@ import { useMe } from '../../me';
 import type { Document, FlashcardOffer, PageChoice } from '../../types';
 
 function StatusBadge({ status }: { status: string }) {
-  const cls =
-    status === 'ready' ? 'status-ready' : status === 'error' ? 'status-error' : 'status-processing';
-  return <span className={`status ${cls}`}>{status}</span>;
+  return <span className={status === 'error' ? 'status status-error' : 'status'}>{status}</span>;
 }
 
 /** How often to ask for progress while a book is being processed. */
@@ -240,7 +238,7 @@ export default function BookManager({ manage = false }: Props) {
       {managing && <UploadPanel books={books} onUploaded={() => refresh(true)} />}
 
       {choosing && (
-        <div className="panel book-pages">
+        <div className="book-pages">
           <p className="section-label">{choosing.doc.title}</p>
           <PagePicker
             key={choosing.doc.id}
@@ -266,14 +264,14 @@ export default function BookManager({ manage = false }: Props) {
       )}
 
       {previewDocId && (
-        <div className="panel book-pages">
+        <div className="book-pages">
           <PdfViewer documentId={previewDocId} page={previewPage} onPageChange={setPreviewPage} />
         </div>
       )}
 
-      {error && <p className="login-error" role="alert">{error}</p>}
+      {error && <p className="error-text" role="alert">{error}</p>}
 
-      <div style={{ marginTop: managing ? '1.5rem' : 0 }}>
+      <div className={managing ? 'admin-section' : undefined}>
         <p className="section-label">Books</p>
         <div className="toolbar">
           <input
@@ -281,17 +279,17 @@ export default function BookManager({ manage = false }: Props) {
             aria-label="Search books"
             value={searchFilter}
             onChange={(e) => setSearchFilter(e.target.value)}
-            style={{ padding: '0.4rem 0.6rem', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 6 }}
+            className="line-input"
           />
-          <button type="button" className="btn btn-ghost" onClick={() => refresh()}>
+          <button type="button" className="btn" onClick={() => refresh()}>
             Refresh
           </button>
           {managing && (
             <>
-              <button type="button" className="btn btn-ghost" onClick={() => setSelected(new Set(filteredDocs.map((d) => d.id)))}>
+              <button type="button" className="btn" onClick={() => setSelected(new Set(filteredDocs.map((d) => d.id)))}>
                 Select all
               </button>
-              <button type="button" className="btn btn-ghost" onClick={() => setSelected(new Set())}>
+              <button type="button" className="btn" onClick={() => setSelected(new Set())}>
                 Clear
               </button>
               <button type="button" className="btn btn-danger" disabled={!chosen.length || deleting} onClick={openBulkDelete}>
@@ -305,7 +303,7 @@ export default function BookManager({ manage = false }: Props) {
         {!loading && filteredDocs.length === 0 && <p className="empty">No textbooks yet.</p>}
         {filteredDocs.map((doc) => (
           <div key={doc.id} className="doc-row">
-            <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start' }}>
+            <div className="doc-row-text">
               {managing && (
                 <input
                   type="checkbox"
@@ -337,14 +335,14 @@ export default function BookManager({ manage = false }: Props) {
                 )}
               </div>
             </div>
-            <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+            <div className="doc-row-actions">
               {doc.status === 'ready' && !doc.manual_for && (
-                <Link to={`/tutor?document=${doc.id}`} className="btn btn-ghost">
+                <Link to={`/tutor?document=${doc.id}`} className="btn">
                   Study
                 </Link>
               )}
               {(isAdmin || doc.shared) && (
-              <button type="button" className="btn btn-ghost" onClick={() => {
+              <button type="button" className="btn" onClick={() => {
                 setChoosing(null);
                 setPreviewDocId(doc.id);
                 setPreviewPage(1);
@@ -355,7 +353,7 @@ export default function BookManager({ manage = false }: Props) {
               {managing && (
                 <button
                   type="button"
-                  className="btn btn-ghost"
+                  className="btn"
                   disabled={busyDoc === doc.id}
                   onClick={() => toggleShared(doc)}
                 >
@@ -363,19 +361,19 @@ export default function BookManager({ manage = false }: Props) {
                 </button>
               )}
               {managing && doc.ingestion && (
-                <button type="button" className="btn btn-ghost" disabled={busyDoc === doc.id} onClick={() => openPages(doc)}>
+                <button type="button" className="btn" disabled={busyDoc === doc.id} onClick={() => openPages(doc)}>
                   Choose pages
                 </button>
               )}
               {managing && canReadAgain(doc) && (
-                <button type="button" className="btn btn-ghost" disabled={busyDoc === doc.id} onClick={() => setReadingAgain(doc)}>
+                <button type="button" className="btn" disabled={busyDoc === doc.id} onClick={() => setReadingAgain(doc)}>
                   Read again
                 </button>
               )}
               {managing && doc.ingestion && !doc.manual_for && (
                 <button
                   type="button"
-                  className="btn btn-ghost"
+                  className="btn"
                   onClick={() => {
                     setChoosing(null);
                     setReportId(reportId === doc.id ? null : doc.id);
@@ -387,7 +385,7 @@ export default function BookManager({ manage = false }: Props) {
               {managing && doc.manual_for && (
                 <button
                   type="button"
-                  className="btn btn-ghost"
+                  className="btn"
                   disabled={busyDoc === doc.id}
                   onClick={() => act(doc.id, () => setManualFor(doc.id, null), 'Could not change the manual')}
                 >
@@ -397,7 +395,7 @@ export default function BookManager({ manage = false }: Props) {
               {managing && doc.status === 'ready' && !doc.manual_for && (
                 <button
                   type="button"
-                  className="btn btn-ghost"
+                  className="btn"
                   disabled={busyDoc === doc.id}
                   onClick={() => toggleFlashcardsOpen(doc)}
                 >
@@ -415,9 +413,9 @@ export default function BookManager({ manage = false }: Props) {
       </div>
 
       {offers.length > 0 && (
-        <div style={{ marginTop: '1.5rem' }}>
+        <div className="admin-section">
           <p className="section-label">Flashcard signup</p>
-          <p className="page-sub" style={{ marginBottom: '0.75rem' }}>
+          <p className="page-sub">
             {managing
               ? 'Guests can subscribe to these textbooks. Generate flashcards in the Tutor (Flashcards tab) and send them to subscribers.'
               : 'Subscribe to get flashcards by email when the admin sends a deck for that textbook. Unsubscribe anytime.'}
@@ -434,7 +432,7 @@ export default function BookManager({ manage = false }: Props) {
               </div>
               <button
                 type="button"
-                className={offer.subscribed ? 'btn btn-ghost' : 'btn btn-primary'}
+                className={offer.subscribed ? 'btn' : 'btn btn-primary'}
                 disabled={busyDoc === offer.document_id}
                 onClick={() => toggleSubscribe(offer.document_id, offer.subscribed)}
               >

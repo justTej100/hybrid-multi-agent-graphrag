@@ -19,7 +19,7 @@ function Row({ item, busy, onDecide }: RowProps) {
   const [text, setText] = useState('');
   const [page, setPage] = useState('');
   const button = (label: string, onClick: () => void) => (
-    <button type="button" className="btn btn-ghost" disabled={busy} onClick={onClick}>{label}</button>
+    <button type="button" className="btn" disabled={busy} onClick={onClick}>{label}</button>
   );
   return (
     <li className="match-row">
@@ -108,7 +108,7 @@ export default function ExerciseReport({ doc, books, onChanged, onClose }: Props
         An exercise and its solution belong together when chapter and number agree. Whatever is unclear stays without a solution, and
         only exercises with one are given to students.
       </p>
-      {error && <p className="login-error" role="alert">{error}</p>}
+      {error && <p className="error-text" role="alert">{error}</p>}
       {!report && !error && <p className="loading">Loading…</p>}
       {report && (
         <>
@@ -121,18 +121,18 @@ export default function ExerciseReport({ doc, books, onChanged, onClose }: Props
           {report.gaps.length > 0 && <p>Numbers that jumped, read as text: {names(report.gaps)}</p>}
           {report.manuals.length > 0 && <p>Solution manual: {report.manuals.map((manual) => manual.title).join(', ')}</p>}
           <div className="exercise-actions">
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void act(() => matchExercises(doc.id))}>
+            <button type="button" className="btn" disabled={busy} onClick={() => void act(() => matchExercises(doc.id))}>
               {never ? 'Match exercises' : 'Match again'}
             </button>
             {report.warnings.some((warning) => warning.includes('was not used')) && (
-              <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void act(() => matchExercises(doc.id, true))}>
+              <button type="button" className="btn" disabled={busy} onClick={() => void act(() => matchExercises(doc.id, true))}>
                 Use the manual anyway
               </button>
             )}
-            <button type="button" className="btn btn-ghost" onClick={onClose}>Close</button>
+            <button type="button" className="btn" onClick={onClose}>Close</button>
           </div>
           {report.chapters.length > 0 && (
-            <table className="admin-table match-table">
+            <table className="book-table match-table">
               <thead>
                 <tr><th>Chapter</th><th>Found</th><th>Matched</th><th>Pointer only</th><th>Without a solution</th></tr>
               </thead>
