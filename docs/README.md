@@ -459,7 +459,8 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 
 | File | What it does |
 |---|---|
-| `global.css` | Holds most of the styling: black and white, in Inter |
+| `global.css` | Holds most of the styling: a textbook page in black, white and red, with a night version |
+| `fonts/` | Holds the Computer Modern font files and their licence |
 | `rich.css` | Styles maths, tables and figures |
 
 ### `tests/`

@@ -440,3 +440,15 @@ The rules were adjusted on some of these pages, and one book is not all books. N
 **Cost.** The first visitor after a quiet spell waits about a minute, and the page says why. The server also forgets which key had the last turn, so turns start in any order after a restart. Supabase no longer gets a ping; the GitHub run at 5am and 5pm MST is its activity.
 
 **Revisit when** visitors leave during that first minute. A paid Render service does not sleep.
+
+### 34. Make the site look like a textbook
+
+**Context.** The site was white on pure black in a sans-serif font, like a developer's tool. It is about textbooks, and its answers are full of formulas set by KaTeX in Computer Modern.
+
+**Decision.** One page layout like a LaTeX book: Computer Modern, black on white, one dark red, thin rules, no filled boxes, notes in the margin, and a night version. The font files are served with the site.
+
+**Why.** Text and formulas now share a typeface. Reading long answers is easier on a calm page. Serving the font means no request to Google from each visitor.
+
+**Cost.** About 200 KB of fonts on the first visit. Computer Modern is thin, so the text is set larger than before. Colours use the CSS function `light-dark()`, which browsers have had since 2024; an older one shows plain black on white.
+
+**Revisit when** people find the text hard to read on their screens.

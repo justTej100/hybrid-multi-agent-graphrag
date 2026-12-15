@@ -36,7 +36,7 @@ flowchart TD
 
 ## Startup
 
-1. The browser loads [`index.html`](../../frontend/index.html). It holds the page title, the Inter font links, an empty `<div id="root">` and one script tag.
+1. The browser loads [`index.html`](../../frontend/index.html). It holds the page title, a few lines that put back the colours chosen last time, an empty `<div id="root">` and the app's script tag.
 2. That script, [`main.tsx`](../../frontend/src/main.tsx), loads the stylesheet and draws `App` inside the empty div.
 3. `BrowserRouter` lets React Router read and change the address without reloading the page.
 4. [`App.tsx`](../../frontend/src/App.tsx) picks the page for the address.
@@ -315,7 +315,7 @@ You cannot send a message until the exercise has loaded. `TutorPage` gives `Lear
 
 ### Quiz
 
-[`QuizTab`](../../frontend/src/components/tutor/QuizTab.tsx) sends a topic and gets multiple-choice questions. Marking happens in the browser, because each question arrives with its `correct_choice`. That is the text of the right choice, not its position, so [`isCorrectChoice`](../../frontend/src/components/tutor/quizAnswer.ts) compares the texts and ignores spaces around them, as the backend does. The first pick locks the question, outlines the right choice in green and a wrong pick in red. Scores are not saved. Someone could read the answers in the browser's tools, which is fine for self-study.
+[`QuizTab`](../../frontend/src/components/tutor/QuizTab.tsx) sends a topic and gets multiple-choice questions. Marking happens in the browser, because each question arrives with its `correct_choice`. That is the text of the right choice, not its position, so [`isCorrectChoice`](../../frontend/src/components/tutor/quizAnswer.ts) compares the texts and ignores spaces around them, as the backend does. The first pick locks the question, marks the right choice with a ✓ and crosses out a wrong pick. Scores are not saved. Someone could read the answers in the browser's tools, which is fine for self-study.
 
 When there are no questions, the tab shows the reply's own words: the books don't cover the topic, or nothing reliable could be made. Flashcards do the same, without the email buttons. The rule is in [`deck.ts`](../../frontend/src/components/tutor/deck.ts). A deck that did not pass its last check comes with a note to compare it with the pages. [What the backend checks](search-and-agents.md#quizzes-and-flashcards).
 
@@ -571,13 +571,15 @@ A section must also be in a believable place, and it can run only so far:
 
 Styles are plain CSS with class names. [`global.css`](../../frontend/src/styles/global.css) holds nearly everything and loads [`rich.css`](../../frontend/src/styles/rich.css), for maths, tables and figures. KaTeX brings its own styles. The colours and their uses are in [UI design](../ui-design.md#visual-language).
 
-- **Variables** at the top (`--bg`, `--text`, `--accent`, `--danger` and others) hold the colours, corner size and font. Change one and the whole site follows.
-- **Shared classes** do most of the work: `.btn` with `.btn-primary`, `.btn-ghost` or `.btn-danger`, plus `.panel`, `.section-label` and `.cite-chip`.
+- **Variables** at the top (`--bg`, `--text`, `--accent`, `--danger` and others) hold the colours and the font. Change one and the whole site follows.
+- **Shared classes** do most of the work: `.btn` with `.btn-primary` or `.btn-danger`, `.panel` (a thin line above and below), `.book-table`, `.section-label` and `.cite-chip`. [`PageHead`](../../frontend/src/components/PageHead.tsx) draws the chapter line and title of every page.
 - **Sections** in the file follow the pages. A few one-off sizes are inline in the components.
 - **The graph** uses `.gnode` and `.gedge`. The component only adds words such as `selected`, `match` and `faded`, and CSS decides how they look.
-- **Narrow screens:** below 1100 px the tutor's two columns stack, and below 760 px the nav does.
+- **Narrow screens:** below 1100 px the tutor's two columns stack, and below 760 px the menu moves from the left to the top.
 
-The site is always dark. Inter comes from Google Fonts, with the system font as a backup.
+**Light and night.** Each colour is written once as `light-dark(light, night)`, and the browser picks one by the `color-scheme` of the page. That follows the device until someone uses the switch in the menu. [`theme.ts`](../../frontend/src/theme.ts) then sets `data-theme` on the page and saves the choice in the browser.
+
+**The font** is Computer Modern, the typeface of LaTeX. It is served with the site from `src/styles/fonts`, cut down to Latin, Greek and punctuation (about 200 KB for three styles). Letters outside that, such as Cyrillic, use the device's own serif font.
 
 ## The Cloudflare Worker
 
