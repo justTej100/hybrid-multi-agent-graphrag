@@ -1,6 +1,6 @@
 # Hosting
 
-Where Argus will run, how the pieces connect, and how to set each one up. The aim is a site that stays up for free. Nothing here is deployed yet, so the steps have not been tried against the real services.
+Where OpenBook will run, how the pieces connect, and how to set each one up. The aim is a site that stays up for free. Nothing here is deployed yet, so the steps have not been tried against the real services.
 
 Free tiers change. The limits below were checked in December 2026 against the sources at the end. Check them again before relying on them.
 
@@ -34,7 +34,7 @@ flowchart LR
 
 ## Limits that shape the plan
 
-| Service | Limit | What it means for Argus |
+| Service | Limit | What it means for OpenBook |
 |---|---|---|
 | Render free | Sleeps after 15 minutes without requests; waking takes about 30–60 s. 750 instance hours a month. 512 MB RAM | The site keeps it awake only while someone is using it, and says so when the first visitor has to wait. Books are processed elsewhere |
 | Supabase free | 500 MB database, 1 GB file storage, **50 MB per file**, 2 free projects. Pauses after 7 days without database activity. The session pooler allows 15 connections by default | A PDF over 50 MB is refused. GitHub looks into the queue twice a day, which counts as activity. The API uses at most 7 connections and an ingestion run at most 4, so both fit |
@@ -58,13 +58,13 @@ Checked against each service's own documentation in December 2026. Buttons may h
 3. The project's address, `https://<project>.supabase.co`, is `SUPABASE_URL`.
 4. In *Settings → API Keys* copy the **`service_role`** key from the legacy keys, or a secret key (`sb_secret_…`). This is `SUPABASE_SERVICE_KEY`. It opens everything, so treat it like a password. Never use the publishable or `anon` key here.
 
-There is no table or bucket to create. The API runs `database/schema.sql` when it starts, which also turns on row-level security so the public key can read nothing. The first upload creates a private bucket called `argus-pdfs`, and the first figure one called `argus-figures`.
+There is no table or bucket to create. The API runs `database/schema.sql` when it starts, which also turns on row-level security so the public key can read nothing. The first upload creates a private bucket called `openbook-pdfs`, and the first figure one called `openbook-figures`.
 
 ### 2. Cloudflare: search, and the address of your site
 
 1. In the [Cloudflare dashboard](https://dash.cloudflare.com) open *Workers AI → Use REST API*. Copy the **Account ID** (`CLOUDFLARE_ACCOUNT_ID`).
 2. Press **Create a Workers AI API Token**, then *Create API Token*, and copy it (`CLOUDFLARE_AI_TOKEN`). It has Workers AI rights only; keep it that way. Cloudflare says it does not train on what you send.
-3. Open *Workers & Pages* and look for your **workers.dev** subdomain. Your site will be `https://argus.<subdomain>.workers.dev`. This is `APP_BASE_URL`, and `<your-site>` below.
+3. Open *Workers & Pages* and look for your **workers.dev** subdomain. Your site will be `https://openbook.<subdomain>.workers.dev`. This is `APP_BASE_URL`, and `<your-site>` below.
 
 ### 3. Gemini, and DeepSeek if you want it
 
@@ -111,7 +111,7 @@ In the repository open *Settings → Secrets and variables → Actions* and add 
 
    | Setting | Value |
    |---|---|
-   | Name | `argus`, the same as in `wrangler.jsonc`, or the build fails |
+   | Name | `openbook`, the same as in `wrangler.jsonc`, or the build fails |
    | Root directory | `frontend` |
    | Build command | `npm ci && npm run build` |
    | Deploy command | `npx wrangler deploy` |

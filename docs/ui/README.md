@@ -1,6 +1,6 @@
 # UI demo and screenshots
 
-[`index.html`](index.html) is the real Argus frontend, packed into one file and run on made-up sample data. Open it from disk to click through every screen. You don't need the backend, a database or an API key.
+[`index.html`](index.html) is the real OpenBook frontend, packed into one file and run on made-up sample data. Open it from disk to click through every screen. You don't need the backend, a database or an API key.
 
 ## Opening it
 

@@ -600,7 +600,7 @@ If the server is asleep on a first visit, [`Waking.tsx`](../../frontend/src/comp
 
 ### Why the login cookie needs it
 
-After Google sign-in, the server sets a cookie called `argus_session`. The browser sends it with every request, which is how the API knows you. It is set with:
+After Google sign-in, the server sets a cookie called `openbook_session`. The browser sends it with every request, which is how the API knows you. It is set with:
 
 | Setting | Meaning |
 |---|---|
@@ -631,8 +631,8 @@ The last rule is what makes `/tutor` work when opened directly: there is no file
 
 | Header | What the Worker does |
 |---|---|
-| `X-Argus-Client-IP` | Removes whatever the browser sent, then sets the visitor's address from Cloudflare's `CF-Connecting-IP` |
-| `X-Argus-Proxy-Secret` | Removes whatever the browser sent, then sets the secret shared with the API |
+| `X-OpenBook-Client-IP` | Removes whatever the browser sent, then sets the visitor's address from Cloudflare's `CF-Connecting-IP` |
+| `X-OpenBook-Proxy-Secret` | Removes whatever the browser sent, then sets the secret shared with the API |
 | Everything else, cookies included | Passes through |
 
 The API needs the address to limit concept lookups per visitor. Otherwise every visitor would seem to be the same machine. The secret proves the address came from the Worker, because anyone can call Render directly and invent a header. If `PROXY_SECRET` is not set, the Worker sends neither header.

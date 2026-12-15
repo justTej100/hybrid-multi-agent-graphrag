@@ -1,6 +1,6 @@
 # Design decisions
 
-The choices that shape Argus, why each was made, what it costs, and when to look at it again. Each entry is short on purpose. Add a new entry rather than rewriting an old one when a decision changes, and mark the old one *Replaced*.
+The choices that shape OpenBook, why each was made, what it costs, and when to look at it again. Each entry is short on purpose. Add a new entry rather than rewriting an old one when a decision changes, and mark the old one *Replaced*.
 
 | # | Decision | Status |
 |---|---|---|

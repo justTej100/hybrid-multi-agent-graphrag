@@ -1,6 +1,6 @@
 # Database
 
-Argus keeps almost everything in one Postgres database: books, their text, the vectors used for search, the knowledge graph, exercises and their solutions, what was read from difficult pages, the work queue and the daily limits. Only the files, PDFs and pictures of figures, live somewhere else (see [Backend](backend.md)).
+OpenBook keeps almost everything in one Postgres database: books, their text, the vectors used for search, the knowledge graph, exercises and their solutions, what was read from difficult pages, the work queue and the daily limits. Only the files, PDFs and pictures of figures, live somewhere else (see [Backend](backend.md)).
 
 This page explains every table in [`database/schema.sql`](../../database/schema.sql) and the code in [`backend/data/`](../../backend/data/) that uses them. The [docs README](../README.md) has the overview.
 
@@ -653,9 +653,9 @@ Books stop at 9,000 by default (`INGEST_NEURONS_PER_DAY`), which leaves room for
 
 Supabase puts a web API in front of every table in the `public` schema. Its "anon" key is meant to be public, so without protection anyone holding it could read book text and emails.
 
-Row-level security (RLS) makes Postgres check a policy before showing any row. Argus turns RLS on for every table and writes **no** policies, so that web API sees nothing. The backend connects as the owner of the tables, and RLS does not restrict owners unless it is forced, which the schema does not do.
+Row-level security (RLS) makes Postgres check a policy before showing any row. OpenBook turns RLS on for every table and writes **no** policies, so that web API sees nothing. The backend connects as the owner of the tables, and RLS does not restrict owners unless it is forced, which the schema does not do.
 
-This means RLS does not separate one Argus user from another. The Python code does that, for example by checking the email on every saved session. An integration test fails if any table in the `public` schema has RLS off. The reasons are in [Row-level security on, with no policies](../design-decisions.md#12-row-level-security-on-with-no-policies).
+This means RLS does not separate one OpenBook user from another. The Python code does that, for example by checking the email on every saved session. An integration test fails if any table in the `public` schema has RLS off. The reasons are in [Row-level security on, with no policies](../design-decisions.md#12-row-level-security-on-with-no-policies).
 
 ## How the schema is applied
 

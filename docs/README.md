@@ -1,6 +1,6 @@
 # docs
 
-How Argus is put together: the architecture, the folder tree, and one sentence for every file. The main [README](../README.md) covers setup, keys, commands and the API.
+How OpenBook is put together: the architecture, the folder tree, and one sentence for every file. The main [README](../README.md) covers setup, keys, commands and the API.
 
 | Page | What it covers |
 |---|---|
@@ -18,7 +18,7 @@ How Argus is put together: the architecture, the folder tree, and one sentence f
 
 ## Architecture
 
-Argus has four parts: a website, an API, a database, and a job that processes books.
+OpenBook has four parts: a website, an API, a database, and a job that processes books.
 
 ```mermaid
 flowchart LR

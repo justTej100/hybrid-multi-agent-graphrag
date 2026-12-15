@@ -55,7 +55,7 @@ To run the integration tests by hand you must cancel that last line: `pytest -m 
 
 A test that reached a real service could cost money, change real data, or fail because the internet is down. [`tests/conftest.py`](../../tests/conftest.py) prevents that. Pytest loads this file before any test, so its settings are in place before the app is imported.
 
-1. **Your `.env` is ignored.** `ARGUS_SKIP_DOTENV=1` stops [`config.py`](../../backend/config.py) from loading it.
+1. **Your `.env` is ignored.** `OPENBOOK_SKIP_DOTENV=1` stops [`config.py`](../../backend/config.py) from loading it.
 2. **Addresses and keys are emptied.** This covers the database, DeepSeek, Cloudflare and Gemini. Any other model settings on your computer are removed, so they cannot change a result.
 3. **Outside connections are blocked.** Python's `socket.connect` is replaced with a version that allows only `127.0.0.1`, `::1` and `localhost`. Anything else fails with "A test tried to connect to ...".
 
@@ -100,7 +100,7 @@ A fixture is setup that a test asks for by naming it as a parameter. These are i
 
 The tests sign in by creating a real signed cookie with `issue_session_token`, so the normal cookie check still runs. Only Google is skipped.
 
-`ARGUS_INGEST_INLINE=1` makes an upload finish processing before the response returns. Tests then need no waiting or polling.
+`OPENBOOK_INGEST_INLINE=1` makes an upload finish processing before the response returns. Tests then need no waiting or polling.
 
 ## Integration tests on real Postgres
 

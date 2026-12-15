@@ -243,8 +243,8 @@ Copy `.env.example` to `.env`. Full key setup is below.
 | `SUPABASE_URL` | Recommended | Project URL for Storage + dashboard links |
 | `SUPABASE_SERVICE_KEY` | Recommended | **service_role** secret (PDF uploads) |
 | `STORAGE_BACKEND` | Optional | `local` (dev) or `supabase` (prod; default when `ENVIRONMENT=production`) |
-| `SUPABASE_BUCKET` | Optional | Storage bucket name (default `argus-pdfs`) |
-| `SUPABASE_FIGURES_BUCKET` | Optional | Private bucket for figures (default `argus-figures`). The same on Render and GitHub |
+| `SUPABASE_BUCKET` | Optional | Storage bucket name (default `openbook-pdfs`) |
+| `SUPABASE_FIGURES_BUCKET` | Optional | Private bucket for figures (default `openbook-figures`). The same on Render and GitHub |
 | `EXTRACT_PYTHON`, `MINERU_HOME` | Optional | The page reader on your own computer. See [extraction](backend/extraction/README.md) |
 | `FIGURE_LLM` | Optional | Describes diagrams with a model that accepts images. Off when empty, because it sends figures out and costs money |
 | `ENVIRONMENT` | Optional | `production` → secure cookies + supabase storage default |
@@ -341,7 +341,7 @@ Create a free project at [supabase.com/dashboard](https://supabase.com/dashboard
 3. Replace `[PASSWORD]` with your database password (URL-encode special chars: `@` → `%40`, `#` → `%23`)
 4. Paste as `DATABASE_URL=...`
 
-On startup Argus runs `database/schema.sql`. Embeddings are `halfvec(768)` with an HNSW index. Supabase Postgres includes the `vector` extension.
+On startup OpenBook runs `database/schema.sql`. Embeddings are `halfvec(768)` with an HNSW index. Supabase Postgres includes the `vector` extension.
 
 The schema turns on **row-level security** for every table, with no policies. Supabase serves tables in the `public` schema through its REST API to anyone holding the project's anon key, so without RLS the book text, chat usage and subscriber emails would be readable that way. The backend connects as the table owner, which RLS does not restrict.
 
@@ -374,7 +374,7 @@ DATABASE_URL=postgresql://postgres.xxxx:YOUR_PASSWORD@aws-0-us-east-1.pooler.sup
 SUPABASE_URL=https://xxxx.supabase.co
 SUPABASE_SERVICE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 STORAGE_BACKEND=supabase
-SUPABASE_BUCKET=argus-pdfs
+SUPABASE_BUCKET=openbook-pdfs
 ```
 
 ### Gmail flashcards (optional)
@@ -501,7 +501,7 @@ Why the roadmap leans on the knowledge graph as a map of what you know, not just
 
 **RAG and GraphRAG**
 
-Two papers are evidence and inspiration for how Argus searches. The first:
+Two papers are evidence and inspiration for how OpenBook searches. The first:
 
 > Haoyu Han, Li Ma, Yu Wang, Harry Shomer, Kai Guo, Yongjia Lei, Zhisheng Qi, Zhigang Hua, Bo Long, Hui Liu, Charu Aggarwal, Jiliang Tang. "RAG vs. GraphRAG: A Systematic Evaluation and Key Insights." KDD '26, August 2026. [doi.org/10.1145/3770855.3817575](https://doi.org/10.1145/3770855.3817575) ([code](https://github.com/haoyuhan1/RAGvsGraphRAG))
 
@@ -511,7 +511,7 @@ What it supports here:
 - **Combining them usually does best** for question answering, which is why the app has a hybrid mode. Ours is similar, not the same: it merges two rankings of pages, while the paper's Integration gives the model both contexts.
 - **Searching only graph triplets does poorly** (41.2 on MultiHop-RAG), which is why our graph points to pages and the model reads the original text.
 
-These are the paper's results on news, Wikipedia-style and novel datasets. They are not measurements of Argus or of textbooks, and Argus does not implement HippoRAG2. The [benchmark](backend/evaluation/README.md) is there to measure our own.
+These are the paper's results on news, Wikipedia-style and novel datasets. They are not measurements of OpenBook or of textbooks, and OpenBook does not implement HippoRAG2. The [benchmark](backend/evaluation/README.md) is there to measure our own.
 
 The second, a preprint:
 
@@ -521,11 +521,11 @@ What it supports here:
 
 - **Graphs help mainly on multi-hop questions**, the ones where one fact leads to the next.
 - **Plain search is competitive on simple questions**, so those stay a single search.
-- **Repeated search with question splitting narrows only part of the gap.** That is why Argus splits questions and still keeps the graph.
+- **Repeated search with question splitting narrows only part of the gap.** That is why OpenBook splits questions and still keeps the graph.
 
 Read the size of the gap with care. The paper's plain search went through a full 2018 copy of Wikipedia, while its graphs were built from the passages that came with each question, which is a much easier place to look. Its gap of about 27 points is probably overstated; Han et al. found about 3.
 
-Argus implements neither HippoRAG2 nor LinearRAG. The optional [graph without a model](docs/design-decisions.md#30-a-graph-without-a-model-as-an-option) borrows one idea from [LinearRAG (Zhuang et al., arXiv 2510.10114)](https://arxiv.org/abs/2510.10114): linking concepts by where they appear instead of asking a model.
+OpenBook implements neither HippoRAG2 nor LinearRAG. The optional [graph without a model](docs/design-decisions.md#30-a-graph-without-a-model-as-an-option) borrows one idea from [LinearRAG (Zhuang et al., arXiv 2510.10114)](https://arxiv.org/abs/2510.10114): linking concepts by where they appear instead of asking a model.
 
 **Knowledge graphs, prerequisites and mastery**
 

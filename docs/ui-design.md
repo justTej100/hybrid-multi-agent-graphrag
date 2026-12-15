@@ -1,12 +1,12 @@
 # UI design
 
-How the Argus website looks and behaves, as built. The code is in `frontend/src`. Change this file when a page's layout or behaviour changes.
+How the OpenBook website looks and behaves, as built. The code is in `frontend/src`. Change this file when a page's layout or behaviour changes.
 
 To see the pages rather than read about them, open the [UI demo](ui/index.html) from disk, or look at the [screenshots](ui/README.md#screenshots).
 
 ## Goals
 
-1. **The graph comes first.** Anyone can open the site and explore the knowledge graph without an account. That is the part that shows what Argus knows.
+1. **The graph comes first.** Anyone can open the site and explore the knowledge graph without an account. That is the part that shows what OpenBook knows.
 2. **Thinking over reading.** The tutor asks before it tells, so the Socratic mode is the default, and plain answers are one checkbox away.
 3. **Every claim is checkable.** Anything the tutor says links to the page it came from, and the page opens beside the answer.
 4. **Few pages.** Three screens for everyone, plus an Admin page only the admin sees, so nothing is more than one click from the nav. There is no separate sign-in page: Home is where a visitor signs in.
@@ -42,7 +42,7 @@ The nav has no logo or site name. Its page links sit in the centre: **Home** and
 │                  Home  Graph  Tutor  Admin     email  Logout │
 ├──────────────────────────────────────────────────────────────┤
 │        Learn your textbooks by thinking, not reading answers │
-│        One paragraph on what Argus does                      │
+│        One paragraph on what OpenBook does                      │
 │        6 textbooks · 1,240 concepts mapped                   │
 │        [ What do you want to learn?            ] [Start]     │  signed in only
 │        [Explore the knowledge graph] [Open the tutor]        │  Open the tutor: signed in only
@@ -56,7 +56,7 @@ The nav has no logo or site name. Its page links sit in the centre: **Home** and
 └──────────────────────────────────────────────────────────────┘
 ```
 
-A visitor gets a centred landing column with the sign-in card and the book titles, so the first screen says what Argus is and how to start. There is no separate login page: `/login` redirects here, and a failed Google sign-in comes back to Home with `?error=`, which the card shows. Signing in swaps the card and the title list for the question box and a link to the tutor. Home stays a short landing page for everyone: the book list lives on the Tutor page's Books tab, and the admin's tools on the Admin page.
+A visitor gets a centred landing column with the sign-in card and the book titles, so the first screen says what OpenBook is and how to start. There is no separate login page: `/login` redirects here, and a failed Google sign-in comes back to Home with `?error=`, which the card shows. Signing in swaps the card and the title list for the question box and a link to the tutor. Home stays a short landing page for everyone: the book list lives on the Tutor page's Books tab, and the admin's tools on the Admin page.
 
 ### Graph (`/graph`, public)
 
@@ -93,7 +93,7 @@ A visitor gets a centred landing column with the sign-in card and the book title
 │ [Search: tutor decides ▾]     │                              │
 │                               │   PDF page cited by the      │
 │  You: what is variance?       │   latest answer              │
-│  Argus: What do you think     │                              │
+│  OpenBook: What do you think     │                              │
 │  "spread" means here? [p12]   │                              │
 │  sources: Intro Stats · p12   │                              │
 │ [Ask a follow-up        ][Ask]│                              │

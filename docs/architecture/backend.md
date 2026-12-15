@@ -221,12 +221,12 @@ sequenceDiagram
     G-->>B: redirect to the callback, with a code
     B->>A: GET /auth/google/callback
     A->>G: swap the code for the email address
-    A-->>B: set argus_session, redirect to the page they came from
+    A-->>B: set openbook_session, redirect to the page they came from
 ```
 
 This is OAuth: Google confirms who someone is, and we never see their password. The library is Authlib. Any Google account may sign in.
 
-**The cookie.** `argus_session` holds `argus:<email>:<time>` and a signature. The signature is made with `SECRET_KEY`. Anyone can read a cookie they hold, but nobody can change the email without the key. No session table is needed ([decision 11](../design-decisions.md#11-signed-cookie-sessions-instead-of-a-hosted-auth-service)).
+**The cookie.** `openbook_session` holds `openbook:<email>:<time>` and a signature. The signature is made with `SECRET_KEY`. Anyone can read a cookie they hold, but nobody can change the email without the key. No session table is needed ([decision 11](../design-decisions.md#11-signed-cookie-sessions-instead-of-a-hosted-auth-service)).
 
 | Property | Value | Why |
 |---|---|---|
@@ -270,7 +270,7 @@ Visitors have no email, so [`ip_limit.py`](../../backend/api/ip_limit.py) counts
 - Counts are in memory, for at most 10,000 visitors. After that, the one seen longest ago is forgotten.
 - An IPv6 address counts by its `/64` block, because one home gets a whole block.
 
-**Which address?** In production the API only sees Render's proxy. The Worker sends the real address in `X-Argus-Client-IP`, with a secret in `X-Argus-Proxy-Secret`. The API believes the address only if the secret equals `PROXY_SECRET`. Anyone could fake the header otherwise. If the secret is not set on both sides, all visitors share one allowance.
+**Which address?** In production the API only sees Render's proxy. The Worker sends the real address in `X-OpenBook-Client-IP`, with a secret in `X-OpenBook-Proxy-Secret`. The API believes the address only if the secret equals `PROXY_SECRET`. Anyone could fake the header otherwise. If the secret is not set on both sides, all visitors share one allowance.
 
 ## Exercises and solutions
 
@@ -364,7 +364,7 @@ A guest can still study a book that is not shared. Its text may then say `[equat
 
 If looking up the figures of an answer fails, the answer is sent without them.
 
-**Where the files are.** In a private bucket of their own, `argus-figures` (`SUPABASE_FIGURES_BUCKET`), because the PDF bucket accepts only PDFs. Local mode uses `backend/uploaded_pdfs/figures/`. The picture is sent with `no-cache`, so the browser must ask the server each time. When a book stops being shared, its pictures stop too.
+**Where the files are.** In a private bucket of their own, `openbook-figures` (`SUPABASE_FIGURES_BUCKET`), because the PDF bucket accepts only PDFs. Local mode uses `backend/uploaded_pdfs/figures/`. The picture is sent with `no-cache`, so the browser must ask the server each time. When a book stops being shared, its pictures stop too.
 
 **Reading a book again.** `POST /documents/{document_id}/extract` queues every studied page once more. It is for books from before this feature, or after the reader failed. The book can be studied meanwhile, since old text stays until a page's new text is saved. A page whose text comes out the same is not embedded again. If reading fails this time, the page keeps what an earlier run read. The concept graph is left alone. With `?only_failed=true`, only the pages the reader did not manage are queued.
 
@@ -376,7 +376,7 @@ A book that does not exist gives a 404. A manual, a book that is not `ready`, or
 
 | | `local` | `supabase` |
 |---|---|---|
-| Place | `backend/uploaded_pdfs/` | A private bucket, `argus-pdfs` by default |
+| Place | `backend/uploaded_pdfs/` | A private bucket, `openbook-pdfs` by default |
 | Upload | Through the API | Straight from the browser |
 | Download | Through the API | Through the API |
 | Largest file | 50 MB | 50 MB |
@@ -403,7 +403,7 @@ If sending fails:
 
 ## Settings
 
-Settings are environment variables. [`config.py`](../../backend/config.py) first loads `.env` from the project folder, without replacing variables that are already set. `ARGUS_SKIP_DOTENV=1` skips the file, which the GitHub job uses. The [README](../../README.md#environment-variables) lists the settings, and `.env.example` is the file to copy.
+Settings are environment variables. [`config.py`](../../backend/config.py) first loads `.env` from the project folder, without replacing variables that are already set. `OPENBOOK_SKIP_DOTENV=1` skips the file, which the GitHub job uses. The [README](../../README.md#environment-variables) lists the settings, and `.env.example` is the file to copy.
 
 Most are read each time they are needed, by small functions such as `rerank_enabled()`, so tests can change them. The cookie key, CORS and the Google keys are used when the app is created. Changing `.env` needs a restart either way.
 
