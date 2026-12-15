@@ -255,7 +255,7 @@ The page keeps the text it has and is embedded as usual. That is its plain text,
 **Plain or missed?** *Plain* means the reader failed on that page, so trying again would probably fail again. It is left alone until the admin asks. *Missed* means there was no working reader, which says nothing about the page, so a later run reads it:
 
 1. Every run starts by queueing the missed pages of finished books again. Their books can be studied meanwhile, and new books go first.
-2. For 3 runs (`MAX_MISSED`), missed pages are also a reason for the hourly check on GitHub to start a run. After that they wait for a run that starts for another reason and has a reader, or for the admin. So a reader that stays broken cannot start runs for ever.
+2. For 3 runs (`MAX_MISSED`), missed pages are also a reason for the scheduled check on GitHub to start a run. After that they wait for a run that starts for another reason and has a reader, or for the admin. So a reader that stays broken cannot start runs for ever.
 
 If the reader fails again, the page's text comes out the same and costs nothing to embed.
 
@@ -379,12 +379,12 @@ Pausing one service does not stop the other. If Cloudflare's allowance is used u
 | | `local` | `github` |
 |---|---|---|
 | Runs in | The API process, as a background task | A GitHub Actions job |
-| Starts | After an upload, and when the API starts | After an upload, and at minute 17 of every hour |
+| Starts | After an upload, and when the API starts | After an upload, and at 5:07 and 17:07 MST |
 | Time for new work | 24 hours | 300 minutes. GitHub stops the job at 330 |
 
 **Why GitHub?** A free Render service sleeps when nobody visits, which would stop a book halfway. See [decision 21](../design-decisions.md#21-books-are-processed-on-github-actions-not-a-laptop).
 
-`start_ingestion` in [`runner.py`](../../backend/ingestion/runner.py) handles both. For GitHub, `dispatch_workflow` asks for a run now. If that fails, nothing is lost: the answer is `waiting`, and the hourly run finds the book.
+`start_ingestion` in [`runner.py`](../../backend/ingestion/runner.py) handles both. For GitHub, `dispatch_workflow` asks for a run now. If that fails, nothing is lost: the answer is `waiting`, and the next scheduled run finds the book.
 
 [`ingest.yml`](../../.github/workflows/ingest.yml) first installs only the database driver and runs `python -m ingestion pending`, which looks for waiting pages, pages an earlier run [could not read](#when-the-reader-is-missing-or-fails), exercises to match and concepts without a vector. If that prints `no`, the job ends. Only one run is active at a time.
 

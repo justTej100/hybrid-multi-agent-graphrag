@@ -23,6 +23,13 @@ def test_it_starts_by_schedule_or_by_hand_only_with_least_permissions() -> None:
     assert DEFAULT_MINUTES < JOB['timeout-minutes'] < 360
 
 
+def test_the_queue_is_checked_at_5am_and_5pm_mst() -> None:
+    [schedule] = WORKFLOW[True]['schedule']
+    minute, hours, *every_day = schedule['cron'].split()  # GitHub reads this as UTC
+    assert every_day == ['*', '*', '*'] and 0 < int(minute) < 15
+    assert sorted((int(hour) - 7) % 24 for hour in hours.split(',')) == [5, 17]
+
+
 def test_nothing_is_pasted_into_a_shell_script() -> None:
     for step in JOB['steps']:
         assert '${{' not in step.get('run', ''), step.get('name')
@@ -35,7 +42,7 @@ def test_actions_are_pinned_to_a_commit() -> None:
 
 
 def test_the_queue_check_needs_only_the_database_driver() -> None:
-    """The hourly check installs psycopg alone, so its imports must not reach anything heavier."""
+    """The scheduled check installs psycopg alone, so its imports must not reach anything heavier."""
     code = (
         'import sys\n'
         'import data.pages, ingestion.__main__\n'

@@ -12,7 +12,7 @@ A page gets three tries. If the worker stops, its pages are free again after 15 
 
 ## Where it runs
 
-In development the API does the work itself. In production GitHub Actions does (`.github/workflows/ingest.yml`), right after an upload and every hour. `INGEST_RUNNER` chooses. By hand, from `backend/`:
+In development the API does the work itself. In production GitHub Actions does (`.github/workflows/ingest.yml`), right after an upload and at 5am and 5pm MST. `INGEST_RUNNER` chooses. By hand, from `backend/`:
 
 ```
 python -m ingestion run                  process everything queued

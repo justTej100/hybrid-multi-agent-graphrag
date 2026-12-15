@@ -64,7 +64,7 @@ export default function UploadPanel({ books, onUploaded }: Props) {
       setMessage(
         worker === 'running'
           ? 'Uploaded. Its progress is in the list below, and you can close this page.'
-          : 'Uploaded and queued. Work starts within the hour, and you can close this page.',
+          : 'Uploaded and queued. Work starts at 5am or 5pm MST, and you can close this page.',
       );
       clear();
       setTitle('');

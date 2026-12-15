@@ -27,7 +27,7 @@ flowchart LR
 | Frontend | **Cloudflare Workers** free plan, with static assets | The built React app (`frontend/dist`) and a small Worker that forwards API calls to Render |
 | API | **Render** free web service | FastAPI: sign-in, chat and the agents, graph routes, documents |
 | Database and files | **Supabase** free project | Postgres with pgvector: books, chunks, embeddings, the graph, the page queue, usage counters, study sessions. A private storage bucket for the PDFs |
-| Ingestion | **GitHub Actions**, free for public repositories | Embeds uploaded pages and builds the graph. Starts after an upload, and every hour in case something was missed |
+| Ingestion | **GitHub Actions**, free for public repositories | Embeds uploaded pages and builds the graph. Starts after an upload, and at 5am and 5pm MST in case something was missed |
 | Embeddings | **Cloudflare Workers AI**, free daily allowance | Turns pages and questions into vectors with `bge-base-en-v1.5` |
 | Models | **Gemini** free tier, **DeepSeek** pay-as-you-go | Gemini answers guests. DeepSeek answers the admin and builds the graph |
 | Keep-alive | The site itself, [`keepAwake.ts`](../frontend/src/keepAwake.ts) | Keeps Render awake while someone uses the site. No other service is involved |
@@ -37,9 +37,9 @@ flowchart LR
 | Service | Limit | What it means for Argus |
 |---|---|---|
 | Render free | Sleeps after 15 minutes without requests; waking takes about 30–60 s. 750 instance hours a month. 512 MB RAM | The site keeps it awake only while someone is using it, and says so when the first visitor has to wait. Books are processed elsewhere |
-| Supabase free | 500 MB database, 1 GB file storage, **50 MB per file**, 2 free projects. Pauses after 7 days without database activity. The session pooler allows 15 connections by default | A PDF over 50 MB is refused. The hourly GitHub run looks into the queue, which counts as activity. The API uses at most 7 connections and an ingestion run at most 4, so both fit |
+| Supabase free | 500 MB database, 1 GB file storage, **50 MB per file**, 2 free projects. Pauses after 7 days without database activity. The session pooler allows 15 connections by default | A PDF over 50 MB is refused. GitHub looks into the queue twice a day, which counts as activity. The API uses at most 7 connections and an ingestion run at most 4, so both fit |
 | Cloudflare Workers free | Static files are free and unlimited. Requests that run the Worker count toward 100,000 a day. 10 ms of CPU per request, not counting time spent waiting | Only API calls run the Worker. PDFs upload straight to Supabase, so they never pass through it |
-| GitHub Actions | A job may run for 6 hours. Scheduled runs can be late, and in a public repository GitHub turns schedules off after 60 days without repository activity | A run stops taking pages after 5 hours and the next one carries on. If the schedule is turned off, uploads still start a run themselves |
+| GitHub Actions | A job may run for 6 hours. Scheduled runs can be late, and in a public repository GitHub turns schedules off after 60 days without repository activity | A run stops taking pages after 5 hours and the next one carries on, at 5am or 5pm MST or when you press *Resume*. If the schedule is turned off, uploads still start a run themselves |
 | Workers AI free | 10,000 neurons a day, 3,000 embedding requests a minute, 100 texts per request. The model reads 512 tokens of each text and ignores the rest | Two or three books a day. See [Embedding limits](#embedding-limits). Chunks that may be too long are split first |
 | Gemini free tier | Limits per minute and per day. Google shows a project's real limits only in AI Studio | Guest chats are capped (one per 300 s, 10 a day by default) |
 | DeepSeek | 2,500 requests at once per account | Ingestion sends 8 pages at a time |
@@ -83,13 +83,13 @@ There is no table or bucket to create. The API runs `database/schema.sql` when i
 
 ### 5. A GitHub token
 
-With it a book starts at once instead of at the next hourly run.
+With it a book starts at once instead of at the next scheduled run, at 5am or 5pm MST.
 
 1. On GitHub open your *Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token*.
 2. *Repository access*: **Only select repositories**, and choose this one. *Permissions → Repository*: **Actions: Read and write**, nothing else. Give it an expiry date and note it down.
 3. Copy it (`GITHUB_DISPATCH_TOKEN`).
 
-If it is missing or expired, uploads still work. They wait for the hourly run, and the Admin page says so.
+If it is missing or expired, uploads still work. They wait for the next scheduled run, and the Admin page says so.
 
 ### 6. Render: the backend
 
@@ -102,7 +102,7 @@ If it is missing or expired, uploads still work. They wait for the hourly run, a
 
 ### 7. GitHub: processing books
 
-In the repository open *Settings → Secrets and variables → Actions* and add these **repository secrets**, with the same values as on Render: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`, and `DEEPSEEK_API_KEY` if you have it. Until they exist the hourly run stops after a few seconds and does nothing.
+In the repository open *Settings → Secrets and variables → Actions* and add these **repository secrets**, with the same values as on Render: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`, and `DEEPSEEK_API_KEY` if you have it. Until they exist the scheduled run stops after a few seconds and does nothing.
 
 ### 8. Cloudflare: the site
 
@@ -134,7 +134,7 @@ There is nothing to set up. Render's free server falls asleep after 15 minutes w
 - A tab in the background, or one that was left open, sends nothing. The server can then sleep.
 - The first visitor after a quiet spell waits about a minute. After four seconds the page says *Waking up the server*.
 
-**Supabase** pauses a free project after 7 days without database activity. The hourly run on GitHub looks into the queue, so that does not happen while the schedule is on. GitHub turns schedules off in a public repository after 60 days without a commit or other activity. If you stop working on the project for that long, turn the schedule on again under *Actions → Ingest books*. A paused project has to be resumed by hand in Supabase; the data is kept.
+**Supabase** pauses a free project after 7 days without database activity. GitHub checks the queue in the database twice a day, at about 5am and 5pm MST, so that does not happen while the schedule is on. GitHub turns schedules off in a public repository after 60 days without a commit or other activity. If you stop working on the project for that long, turn the schedule on again under *Actions → Ingest books*. A paused project has to be resumed by hand in Supabase; the data is kept.
 
 Then go through [before going live](#before-going-live).
 
@@ -144,7 +144,7 @@ Then go through [before going live](#before-going-live).
 
 The workflow's logs are public. They contain counts and kinds of error only, never titles or book text.
 
-**The page reader.** The first run with a book also installs MinerU and downloads about 840 MB of models from Hugging Face. GitHub keeps both in its cache for later runs, and drops them after a week without use. If that step fails, the book is still processed, with plain text for its equations. The next hourly runs try those pages again, up to three times. After that they are read when a run with a working reader comes along, or when you press *Read again*.
+**The page reader.** The first run with a book also installs MinerU and downloads about 840 MB of models from Hugging Face. GitHub keeps both in its cache for later runs, and drops them after a week without use. If that step fails, the book is still processed, with plain text for its equations. The next scheduled runs try those pages again, up to three times. After that they are read when a run with a working reader comes along, or when you press *Read again*.
 
 ## Adding a book
 
@@ -164,7 +164,7 @@ An interrupted run loses at most the pages it was working on. Every page is a ro
 
 **Exercises.** Press *Exercises* on a book to see how many were matched to a solution, what was unclear and why. You can correct or remove a pair there. For a book you added before this existed, first mark its solution pages with *Choose pages*.
 
-**Equations, figures and tables.** Pages that have them take longer, so a book with 300 of them may need between half an hour and two hours (an estimate from a laptop, not measured on GitHub). A run stops after five hours, and the next one carries on. For a book you added before this existed, press *Read again* on the Admin page. It can be studied meanwhile, its graph is kept, and only pages whose text changed are embedded again.
+**Equations, figures and tables.** Pages that have them take longer, so a book with 300 of them may need between half an hour and two hours (an estimate from a laptop, not measured on GitHub). A run stops after five hours, and the next one carries on. Press *Resume* on the Admin page if you do not want to wait for it. For a book you added before this existed, press *Read again* on the Admin page. It can be studied meanwhile, its graph is kept, and only pages whose text changed are embedded again.
 
 ### Models and keys
 
@@ -210,7 +210,7 @@ Cloudflare gives every account 10,000 neurons a day, starting again at 00:00 UTC
 - **Books may use 9,000 a day** (`INGEST_NEURONS_PER_DAY`). The other 1,000 are kept for questions.
 - **A question** takes about 3 neurons by estimate: well under 1 to embed it, or each of its steps when it is split, and 2 to 3 to rerank the results. Reranking stops at 9,800 a day so that searching itself always has some left. `RERANK=no` on Render turns it off.
 - **Concepts** are embedded after a book's pages, by estimate a few hundred neurons for a 500-page book. If the allowance runs out, the next run carries on, and until then those concepts are found by name only.
-- **The API and the hourly runs share one count**, kept in Postgres. Cloudflare does not report what a request cost, so the count is an estimate that runs high. Anything else you run on Workers AI in the same account is not in it.
+- **The API and the scheduled runs share one count**, kept in Postgres. Cloudflare does not report what a request cost, so the count is an estimate that runs high. Anything else you run on Workers AI in the same account is not in it.
 - **When the day's share is used up**, the run stops, everything done so far is saved, and a later run carries on after 00:00 UTC. The Admin page says so. No page is marked as failed.
 - **It never goes past the free 10,000**, whatever the settings, also if you upgrade the account to a paid Workers plan. Going further would need a change in the code.
 

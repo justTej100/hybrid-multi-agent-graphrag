@@ -497,7 +497,7 @@ sequenceDiagram
     B->>B: Reload the list, progress appears
 ```
 
-The PDF goes straight to storage in production, so a large file never has to pass through the API server. The server picks the mode, so the site needs no setting. `running` means processing has started. `waiting` means it starts within the hour.
+The PDF goes straight to storage in production, so a large file never has to pass through the API server. The server picks the mode, so the site needs no setting. `running` means processing has started. `waiting` means GitHub could not be asked, so it starts at the next scheduled run, at 5am or 5pm MST.
 
 *Choose pages* on an existing book downloads its PDF and opens the same chooser with the current choice. Saving sends only the new lists of skipped and solution pages.
 

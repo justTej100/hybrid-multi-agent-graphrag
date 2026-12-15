@@ -32,7 +32,7 @@ def _failing(error: Exception, only: str = '') -> FakeTool:
 async def test_a_later_run_reads_what_a_missing_reader_left(book, on_github) -> None:
     await _run(None)
     assert memory.documents[BOOK]['status'] == 'ready' and 'E = mc2' in _text(2)
-    assert await figures.has_unread()  # so the hourly check starts a run
+    assert await figures.has_unread()  # so the scheduled check starts a run
     embedded = len(book.texts)
     tool = FakeTool()
     await _run(tool)

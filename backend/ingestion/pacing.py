@@ -3,7 +3,7 @@ from __future__ import annotations
 """Keeps embedding inside Cloudflare's free daily allowance, with a part of it kept for live questions.
 
 Every request is written down in Postgres before it is sent, so the API, the
-hourly runs and the benchmark all count towards one total. The day starts at
+scheduled runs and the benchmark all count towards one total. The day starts at
 00:00 UTC, as Cloudflare's does. The amounts are estimates that run high:
 Cloudflare does not say what a request cost.
 

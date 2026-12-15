@@ -23,7 +23,7 @@ What ends up in the text:
 
 If the tool breaks on a page or takes longer than 150 seconds, the page keeps the text it has and carries on. After three failures in a row the tool is not used again in that run.
 
-A page the tool failed on is left alone until the admin presses *Read again*. If there was no working tool at all, the page is *missed* and later runs read it. The hourly run starts for missed pages at most three times ([the rule](../../docs/architecture/ingestion.md#when-the-reader-is-missing-or-fails)). The Admin page shows both counts (`extraction` in `GET /documents`).
+A page the tool failed on is left alone until the admin presses *Read again*. If there was no working tool at all, the page is *missed* and later runs read it. The scheduled run starts for missed pages at most three times ([the rule](../../docs/architecture/ingestion.md#when-the-reader-is-missing-or-fails)). The Admin page shows both counts (`extraction` in `GET /documents`).
 
 ## Files
 

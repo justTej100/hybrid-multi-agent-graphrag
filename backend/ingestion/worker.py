@@ -125,7 +125,10 @@ class _Service:
         await self.give_back([claim for claim, _ in self._suspects])
         self._suspects = []
         if ingest_runner() == 'github':
-            then = 'It carries on by itself ' + ('after 00:00 UTC.' if reason.daily else 'within the hour.')
+            # The times are those of the schedule in .github/workflows/ingest.yml.
+            then = 'It carries on by itself ' + (
+                'after 00:00 UTC (5pm MST).' if reason.daily else 'at 5am or 5pm MST. Press Resume to carry on sooner.'
+            )
         else:
             then = f'Press Resume{" after 00:00 UTC" if reason.daily else ""} to carry on.'
         await set_note(f'Paused. {reason}. {then}', self.stage)

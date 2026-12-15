@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Asks GitHub to start the ingestion workflow now instead of at its next hourly run.
+"""Asks GitHub to start the ingestion workflow now instead of at its next scheduled run.
 
 Needs a fine-grained token with "Actions: write" on this one repository:
 https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event
@@ -19,7 +19,7 @@ _REPO = re.compile(r'^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')
 
 
 def dispatch_workflow() -> bool:
-    """True when GitHub accepted. Never raises: the hourly run finds the book anyway."""
+    """True when GitHub accepted. Never raises: the next scheduled run finds the book anyway."""
     token = os.environ.get('GITHUB_DISPATCH_TOKEN', '').strip()
     repo = os.environ.get('GITHUB_DISPATCH_REPO', '').strip()
     if not token or not _REPO.match(repo):

@@ -37,7 +37,7 @@ async def test_the_workflow_is_started(github) -> None:
 
 
 @pytest.mark.parametrize('problem', ['no token', 'bad repo', 'refused', 'network'])
-async def test_a_failed_start_waits_for_the_hourly_run_and_leaks_nothing(github, monkeypatch, caplog, problem) -> None:
+async def test_a_failed_start_waits_for_the_next_run_and_leaks_nothing(github, monkeypatch, caplog, problem) -> None:
     def broken(url, **kwargs):
         raise httpx.ConnectError(f'failed with {kwargs}')
 

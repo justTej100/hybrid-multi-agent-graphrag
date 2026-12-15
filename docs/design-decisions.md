@@ -242,11 +242,13 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 
 **Context.** Render's free service sleeps after 15 quiet minutes and has 512 MB of memory. Running ingestion from a laptop works, but someone has to remember to do it.
 
-**Decision.** The browser uploads the PDF straight to Supabase with a one-time address. The API then starts a GitHub Actions workflow, which works through the queue. The same workflow runs every hour, so a missed start or an interrupted run is picked up. In development the API does the work itself (`INGEST_RUNNER=local`).
+**Decision.** The browser uploads the PDF straight to Supabase with a one-time address. The API then starts a GitHub Actions workflow, which works through the queue. The same workflow runs twice a day, so a missed start or an interrupted run is picked up. In development the API does the work itself (`INGEST_RUNNER=local`).
 
 **Why.** It is free for a public repository, has far more memory, and can run for hours. Uploading from the site is one step.
 
-**Cost.** A few minutes before a book starts. The production keys are also stored as GitHub secrets. The logs are public, so they show counts and kinds of error only, and a test checks that. GitHub turns the hourly run off after 60 days without repository activity, though uploads still start one.
+**Twice a day, not hourly.** Uploads start their own run, so the schedule is only a safety net. The evening run comes just after Cloudflare's daily allowance starts again. If a run is cut short for another reason, *Resume* on the Admin page starts one at once.
+
+**Cost.** A few minutes before a book starts. The production keys are also stored as GitHub secrets. The logs are public, so they show counts and kinds of error only, and a test checks that. GitHub turns the schedule off after 60 days without repository activity, though uploads still start one.
 
 **Revisit when** the repository becomes private (Actions minutes are then limited) or there is money for a paid worker.
 
@@ -281,7 +283,7 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 - **`cls` pooling, always sent.** It is what the model's authors use, and Cloudflare calls it more accurate, but Cloudflare's default is `mean`. Vectors from the two do not mix, so the pooling is part of the recorded model name.
 - **Questions get the prefix from the model card, pages get nothing.**
 - **Chunks are kept under 480 estimated tokens.** The model reads 512 and silently ignores the rest. Prose fits at 1,200 characters; code, tables and formulas often do not and are split again.
-- **One daily budget in Postgres** (`embedding_usage`) for the API, the hourly runs and the benchmark. It stops at the free allowance and keeps a part for questions.
+- **One daily budget in Postgres** (`embedding_usage`) for the API, the scheduled runs and the benchmark. It stops at the free allowance and keeps a part for questions.
 
 **Why.** The allowance is published and covers two or three books a day. The weights are open (MIT licence), so if Cloudflare drops the model it can run somewhere else and the stored vectors stay valid. Cloudflare says it does not train on the text.
 
@@ -435,6 +437,6 @@ The rules were adjusted on some of these pages, and one book is not all books. N
 
 **Why.** No extra account to keep, no use of the 750 free hours at night, and no traffic made only to look busy.
 
-**Cost.** The first visitor after a quiet spell waits about a minute, and the page says why. The server also forgets which key had the last turn, so turns start in any order after a restart. Supabase no longer gets a ping; the hourly GitHub run is its activity.
+**Cost.** The first visitor after a quiet spell waits about a minute, and the page says why. The server also forgets which key had the last turn, so turns start in any order after a restart. Supabase no longer gets a ping; the GitHub run at 5am and 5pm MST is its activity.
 
 **Revisit when** visitors leave during that first minute. A paid Render service does not sleep.

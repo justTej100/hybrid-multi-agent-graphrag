@@ -1,14 +1,17 @@
 name: Ingest books
 
 # Processes uploaded books: embeds their pages and builds the concept graph. The API starts it
-# right after an upload. The hourly run picks up anything that did not start or was interrupted.
+# right after an upload. Two runs a day pick up anything that did not start or was interrupted.
 #
 # These logs are public. The command prints counts and error types only, never book text,
 # titles, addresses or secrets (backend/ingestion/logs.py, tested in test_public_logs.py).
 
 on:
   schedule:
-    - cron: "17 * * * *"  # away from the full hour, when GitHub is busiest
+    # 5:07 and 17:07 MST (UTC-7). Seven minutes past, because GitHub is busiest at the full hour.
+    # The evening run is just after 00:00 UTC, when Cloudflare's daily allowance starts again.
+    # It also counts as activity for Supabase, which pauses a free database after 7 quiet days.
+    - cron: "7 0,12 * * *"
   workflow_dispatch:
     inputs:
       task:
@@ -65,7 +68,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      # Most hourly runs end here, after a few seconds, with only the database driver installed.
+      # Most scheduled runs end here, after a few seconds, with only the database driver installed.
       - name: Look for queued pages
         id: queue
         if: steps.configured.outputs.ok == 'yes'

@@ -165,7 +165,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 
 | File | What it does |
 |---|---|
-| `ingest.yml` | Processes queued books every hour, or right after an upload |
+| `ingest.yml` | Processes queued books right after an upload, and checks the queue at 5am and 5pm MST |
 | `tests.yml` | Runs the tests that match what changed, on pull requests and pushes to `main` |
 
 ### `database/`

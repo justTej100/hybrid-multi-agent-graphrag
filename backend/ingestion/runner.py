@@ -38,7 +38,7 @@ async def _work() -> None:
 
 
 async def start_ingestion() -> str:
-    """'running' when a worker is on it now, 'waiting' when the next hourly run will pick it up."""
+    """'running' when a worker is on it now, 'waiting' when the next scheduled run will pick it up."""
     global _task, _again
     if ingest_runner() == 'github':
         return 'running' if await asyncio.to_thread(dispatch_workflow) else 'waiting'

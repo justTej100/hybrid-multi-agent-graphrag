@@ -150,7 +150,7 @@ Some tests check the shape of the project instead of one feature. They turn "ple
 | `schema.sql` can be split into statements | `test_layout.py` | Every piece must begin like an SQL statement |
 | `database/` holds only SQL and its README | `test_layout.py` | Lists the folder |
 | The Cloudflare Worker forwards every API route and no page | `test_worker_routes.py` | Reads the routes from the real app and compares them with `worker/index.js` and `wrangler.jsonc` |
-| The hourly queue check needs only psycopg | `test_ingest_workflow.py` | Imports it in a new process and looks for heavier packages |
+| The scheduled queue check needs only psycopg | `test_ingest_workflow.py` | Imports it in a new process and looks for heavier packages |
 | Each group of tests starts for every file it covers, and only for those | `test_production_settings.py` | Reads the lists in `tests.yml`. Every backend and frontend file but the readmes must start its own side, and every module that imports `data`, `storage` or a database driver must start the integration tests. Sample files check that nothing extra starts |
 | Every address the site calls exists on the backend | `tests/api/test_frontend_contract.py` | Reads the calls from `api.ts` and compares address and method with the routes of the real app |
 | The dev server sends the same addresses to the API as the Worker | `tests/devProxy.test.mjs` | Tries sample addresses against the proxy settings in `vite.config.ts` |
@@ -248,7 +248,7 @@ This workflow only tests. It does not deploy anything. [Hosting](../hosting.md) 
 | Started by | When |
 |---|---|
 | The API | Right after an upload, a page change, *Retry*, *Resume*, or a request to match exercises again |
-| The schedule | Every hour, at 17 minutes past |
+| The schedule | Twice a day, at 5:07 and 17:07 MST (12:07 and 00:07 UTC) |
 | You, on the Actions tab | With a choice of `ingest`, `reembed`, or `reembed and delete old vectors` |
 
 ```mermaid
@@ -266,9 +266,9 @@ flowchart TD
     I -- "reembed" --> R
 ```
 
-1. **Check the secrets.** The database address, two Cloudflare values and two Supabase values. Without them the run ends as a success with a notice, so a copy of the repo does not fail every hour.
+1. **Check the secrets.** The database address, two Cloudflare values and two Supabase values. Without them the run ends as a success with a notice, so a copy of the repo does not fail twice a day.
 2. **Check out the code and set up Python 3.12.**
-3. **Look for queued pages.** `python -m ingestion pending` prints `yes` or `no`. It counts waiting pages, books not opened yet, books whose exercises need matching, and concepts without a vector. Only psycopg is installed at this point, so an hourly run with nothing to do ends quickly. The two reembed tasks skip this check.
+3. **Look for queued pages.** `python -m ingestion pending` prints `yes` or `no`. It counts waiting pages, books not opened yet, books whose exercises need matching, and concepts without a vector. Only psycopg is installed at this point, so a scheduled run with nothing to do ends quickly. The two reembed tasks skip this check.
 4. **Install** everything in `requirements.txt`, only if there is work.
 5. **Prepare the page reader**, for `ingest` only. MinerU reads equations, figures and tables. It gets a Python environment of its own from `requirements-extract.txt`, and about 840 MB of models. GitHub's cache keeps both for later runs. If this step fails or takes more than 20 minutes, the run goes on, those pages keep their plain text for now, and a later run reads them.
 6. **Run** the chosen command with the keys and settings it needs.

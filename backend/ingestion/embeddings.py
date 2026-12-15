@@ -67,7 +67,7 @@ class CloudflareError(Exception):
 
 def cloudflare_client(account_id: str, token: str, timeout: float, transport=None):
     """An HTTP client for Workers AI models, called by posting to their name."""
-    import httpx  # the hourly queue check runs without it
+    import httpx  # the scheduled queue check runs without it
 
     return httpx.Client(
         base_url=f'https://api.cloudflare.com/client/v4/accounts/{quote(account_id, safe="")}/ai/run/',
