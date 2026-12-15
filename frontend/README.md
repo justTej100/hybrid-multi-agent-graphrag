@@ -14,7 +14,7 @@ This is the OpenBook website. React 19 and Vite draw the screens. React Router s
 
 `package.json` names the scripts and the runtime libraries. `package-lock.json` pins the installed versions.
 
-`index.html` is the shell. It loads the Inter font and mounts the script at `src/main.tsx` into the root node.
+`index.html` is the shell. It puts back the colours chosen last time and mounts the script at `src/main.tsx` into the root node.
 
 `vite.config.ts` is the dev server, the API proxy, and the build output folder.
 
