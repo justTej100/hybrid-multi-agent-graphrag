@@ -46,84 +46,99 @@ flowchart LR
 
 ## Setting it up
 
-Create these yourself; every key belongs in a dashboard, never in the repository, which is public.
+About an hour, in this order. Keep a private note open, because you copy a few values from one site to the next. Every key belongs in a dashboard, never in the repository, which is public. The names in `CAPITALS` are where each value goes later.
 
-### 1. Keys and sign-in
+Checked against each service's own documentation in December 2026. Buttons may have moved since.
 
-1. **Gemini:** create an API key in [Google AI Studio](https://aistudio.google.com/apikey). On the free tier Google may use what you send to improve its products. That includes the book excerpts an answer is based on.
-2. **Cloudflare Workers AI**, for search: in the Cloudflare dashboard open *Workers AI → Use REST API*. Copy the **Account ID** (`CLOUDFLARE_ACCOUNT_ID`), then choose *Create a Workers AI API Token* and copy the token (`CLOUDFLARE_AI_TOKEN`). The template gives it Workers AI rights only; keep it that way. Cloudflare says it does not train on what you send.
-3. **DeepSeek:** create an API key at [platform.deepseek.com](https://platform.deepseek.com) and add a few dollars. Without it books are still searchable, but have no graph.
-4. **Google sign-in:** in Google Cloud Console create an OAuth client (web application). You add its redirect address in step 4, once you know the site's address.
-5. Make two different long random strings, for example with `openssl rand -hex 32` twice. One is `SECRET_KEY`, the other `PROXY_SECRET`.
+### 1. Supabase: database and files
 
-### 2. Supabase
+1. At [supabase.com](https://supabase.com/dashboard) press *New project*. Let it generate the database password and save it.
+2. Press **Connect** at the top, choose **Session pooler** and copy the string. Put your password in place of `[YOUR-PASSWORD]`. This is `DATABASE_URL`. If the password has characters such as `@` or `#`, make a new one with only letters and digits.
+   - Not the *transaction* pooler (port 6543), which does not support the prepared statements asyncpg uses, and not the *direct* connection, which needs IPv6.
+3. The project's address, `https://<project>.supabase.co`, is `SUPABASE_URL`.
+4. In *Settings → API Keys* copy the **`service_role`** key from the legacy keys, or a secret key (`sb_secret_…`). This is `SUPABASE_SERVICE_KEY`. It opens everything, so treat it like a password. Never use the publishable or `anon` key here.
 
-1. Create a project.
-2. In *Connect*, copy the **Session pooler** connection string for `DATABASE_URL`. Not the transaction pooler (port 6543), which does not support the prepared statements asyncpg uses. Not the direct connection either, which needs IPv6.
-3. Copy the project URL for `SUPABASE_URL` and the service role (secret) key for `SUPABASE_SERVICE_KEY`.
+There is no table or bucket to create. The API runs `database/schema.sql` when it starts, which also turns on row-level security so the public key can read nothing. The first upload creates a private bucket called `argus-pdfs`, and the first figure one called `argus-figures`.
 
-There is no table or bucket to create. The API runs `database/schema.sql` when it starts, which also turns on row-level security so the public anon key can read nothing. The first upload creates a private bucket called `argus-pdfs`, and the first figure one called `argus-figures`.
+### 2. Cloudflare: search, and the address of your site
 
-### 3. Render
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com) open *Workers AI → Use REST API*. Copy the **Account ID** (`CLOUDFLARE_ACCOUNT_ID`).
+2. Press **Create a Workers AI API Token**, then *Create API Token*, and copy it (`CLOUDFLARE_AI_TOKEN`). It has Workers AI rights only; keep it that way. Cloudflare says it does not train on what you send.
+3. Open *Workers & Pages* and look for your **workers.dev** subdomain. Your site will be `https://argus.<subdomain>.workers.dev`. This is `APP_BASE_URL`, and `<your-site>` below.
 
-Create a **web service** from the GitHub repository.
+### 3. Gemini, and DeepSeek if you want it
 
-| Setting | Value |
-|---|---|
-| Build command | `pip install -r backend/requirements.txt` |
-| Start command | `uvicorn api.main:app --app-dir backend --host 0.0.0.0 --port $PORT` |
-| Health check path | `/health` |
+1. In [Google AI Studio](https://aistudio.google.com/apikey) press *Create API key*. Copy your keys to `GEMINI_API_KEY`, `GEMINI_API_KEY_2`, `_3` and `_4`. One is enough to start. See [several keys](#several-keys) for what more of them do.
+2. On the free tier Google may use what you send to improve its products. That includes the book excerpts an answer is based on.
+3. Optional: a key from [platform.deepseek.com](https://platform.deepseek.com) with a few dollars on it (`DEEPSEEK_API_KEY`) builds the concept graph and answers the admin. Without it, set the GitHub variable `GRAPH_BUILDER` to `free` in step 7, which builds a simpler graph for nothing.
 
-`.python-version` in the repository makes Render use Python 3.12. Without it a new service would get 3.14.
+### 4. Google sign-in
 
-| Environment variable | Value |
-|---|---|
-| `ENVIRONMENT` | `production`. Makes the session and sign-in cookies `Secure`, stores PDFs in Supabase and hands ingestion to GitHub |
-| `SECRET_KEY`, `PROXY_SECRET` | The two random strings |
-| `ADMIN_EMAIL` | Your Google address |
-| `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` | From step 2 |
-| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN` | From step 1 |
-| `GEMINI_API_KEY`, `DEEPSEEK_API_KEY` | From step 1 |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From step 1 |
-| `GOOGLE_REDIRECT_URI` | `https://<your-site>/auth/google/callback` |
-| `APP_BASE_URL` | `https://<your-site>`, used in flashcard emails |
-| `GITHUB_DISPATCH_TOKEN`, `GITHUB_DISPATCH_REPO` | From step 5 |
+1. Open the [Google Cloud Console](https://console.cloud.google.com/auth/branding), choose or create a project, and fill in the app name and your email under *Branding*.
+2. Under *Audience* choose **External** and publish the app, so that anyone can sign in. The app only asks for a name and email, which needs no review by Google.
+3. Under *Clients* press *Create client*, type **Web application**, and add these two **authorised redirect URIs**, exactly:
+   - `https://<your-site>/auth/google/callback`
+   - `http://localhost:8000/auth/google/callback`, to try it on your own computer
+4. Copy the client ID (`GOOGLE_CLIENT_ID`) and the secret (`GOOGLE_CLIENT_SECRET`). **The secret is shown only once.** Changes can take a few minutes to a few hours to work.
 
-`<your-site>` is the **Cloudflare** address (`<name>.<account>.workers.dev` or your own domain), because that is what the browser sees.
+### 5. A GitHub token
 
-### 4. Cloudflare
+With it a book starts at once instead of at the next hourly run.
 
-1. In `frontend/wrangler.jsonc`, replace the placeholder in `API_ORIGIN` with the address of your Render service, and commit it. It is not a secret.
-2. In the Cloudflare dashboard, create a Worker from the GitHub repository with **root directory** `frontend`, build command `npm ci && npm run build` and deploy command `npx wrangler deploy`.
-3. In the Worker's settings add a **secret** called `PROXY_SECRET`, with the same value as on Render.
-4. In Google Cloud Console add `https://<your-site>/auth/google/callback` to the OAuth client's authorised redirect URIs.
+1. On GitHub open your *Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token*.
+2. *Repository access*: **Only select repositories**, and choose this one. *Permissions → Repository*: **Actions: Read and write**, nothing else. Give it an expiry date and note it down.
+3. Copy it (`GITHUB_DISPATCH_TOKEN`).
+
+If it is missing or expired, uploads still work. They wait for the hourly run, and the Admin page says so.
+
+### 6. Render: the backend
+
+1. At [render.com](https://dashboard.render.com) press *New → Blueprint* and connect this repository. Render reads [`render.yaml`](../render.yaml), so there are no commands to type.
+2. It asks for the values you collected. `ADMIN_EMAIL` is your own Google address. Leave out what you do not have; you can add it later under *Environment*. Render only asks this first time.
+3. **You do not make `SECRET_KEY` or `PROXY_SECRET`.** Render generates both.
+4. Press *Deploy Blueprint*. When it is done, open `https://<service>.onrender.com/health`. The address of the service is needed in the next step.
+
+`ENVIRONMENT=production` in that file makes the cookies `Secure`, stores PDFs in Supabase and hands books to GitHub. A new version goes live only after the tests on GitHub pass. In a copy of this repository, change `GITHUB_DISPATCH_REPO` in the file.
+
+### 7. GitHub: processing books
+
+In the repository open *Settings → Secrets and variables → Actions* and add these **repository secrets**, with the same values as on Render: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`, and `DEEPSEEK_API_KEY` if you have it. Until they exist the hourly run stops after a few seconds and does nothing.
+
+### 8. Cloudflare: the site
+
+1. In `frontend/wrangler.jsonc`, replace the placeholder in `API_ORIGIN` with the address of your Render service, commit and push. It is not a secret.
+2. In *Workers & Pages* press *Create application*, choose GitHub and this repository. Set:
+
+   | Setting | Value |
+   |---|---|
+   | Name | `argus`, the same as in `wrangler.jsonc`, or the build fails |
+   | Root directory | `frontend` |
+   | Build command | `npm ci && npm run build` |
+   | Deploy command | `npx wrangler deploy` |
+
+3. On Render, copy the value of `PROXY_SECRET` from *Environment*. On Cloudflare open the Worker's *Settings → Variables and Secrets → Add*, type **Secret**, name `PROXY_SECRET`, paste it, and press *Deploy*. This is the only value you carry over by hand. Skipping it breaks nothing, but then all visitors share one limit on concept lookups.
+4. Open your site and sign in. If its address is not the one from step 2, correct `APP_BASE_URL` on Render and the redirect address at Google.
 
 What the Worker (`frontend/worker/index.js`) does:
 
 - **Pages and files** never run it. A path with no file gets `index.html`, and React Router takes over.
 - **API calls** go to Render with the same method, headers and body. `/graph`, `/flashcards` and `/admin` on their own are pages; only their sub-paths are API calls.
 - **Redirects** go back to the browser, so Google sign-in works.
-- **The visitor's address** is passed along with `PROXY_SECRET`. The API needs it to limit public concept lookups per visitor (60 a minute). It ignores an address that comes without the right secret, because anyone can call Render directly. If the secret is missing on either side, all visitors share one limit.
+- **The visitor's address** is passed along with `PROXY_SECRET`. The API needs it to limit public concept lookups per visitor (60 a minute). It ignores an address that comes without the right secret, because anyone can call Render directly.
 
-### 5. GitHub Actions
+### 9. Keep it awake
 
-`.github/workflows/ingest.yml` processes the books.
+Ping `https://<your-site>/graph/data` every 10 minutes with UptimeRobot or cron-job.org. The request wakes Render and runs a database query, which keeps Supabase from pausing. `/health` would never touch the database. Check Render's terms before relying on any keep-alive.
 
-1. In the repository, open *Settings → Secrets and variables → Actions* and add these **repository secrets**: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`, `DEEPSEEK_API_KEY`. Until they exist the hourly run stops after a few seconds and does nothing.
-2. So that a book starts at once and not at the next hourly run, create a token under *your GitHub account → Settings → Developer settings → Fine-grained tokens*. Choose **only this repository** and one permission, **Actions: Read and write**. Give it an expiry date and note it down.
-3. On Render set `GITHUB_DISPATCH_TOKEN` to the token and `GITHUB_DISPATCH_REPO` to `owner/repository`.
+Then go through [before going live](#before-going-live).
 
-If the token is missing or expired, uploads still work. They wait for the hourly run, and the Admin page says so.
+### More about the workflow
 
-Optional repository **variables** on the same page: `INGEST_CONCURRENCY` (pages sent to DeepSeek at once, default 8, at most 32), `INGEST_NEURONS_PER_DAY` (9000, at most 10000), `SUPABASE_BUCKET`, `SUPABASE_FIGURES_BUCKET` (set the same on Render), `FIGURE_LLM` (AI descriptions of diagrams, off when empty), `DEEPSEEK_MODEL`, `GRAPH_BUILDER` (`free` builds the graph with text rules and never calls DeepSeek; default `ai`), and `GRAPH_LLM` and `LLM_PROVIDERS` ([models and keys](#models-and-keys)).
+`.github/workflows/ingest.yml` processes the books. It takes these optional repository **variables**, next to the secrets: `INGEST_CONCURRENCY` (pages sent to DeepSeek at once, default 8, at most 32), `INGEST_NEURONS_PER_DAY` (9000, at most 10000), `SUPABASE_BUCKET`, `SUPABASE_FIGURES_BUCKET` (set the same on Render), `FIGURE_LLM` (AI descriptions of diagrams, off when empty), `DEEPSEEK_MODEL`, `GRAPH_BUILDER` (`free` builds the graph with text rules and never calls DeepSeek; default `ai`), and `GRAPH_LLM` and `LLM_PROVIDERS` ([models and keys](#models-and-keys)).
 
 The workflow's logs are public. They contain counts and kinds of error only, never titles or book text.
 
 **The page reader.** The first run with a book also installs MinerU and downloads about 840 MB of models from Hugging Face. GitHub keeps both in its cache for later runs, and drops them after a week without use. If that step fails, the book is still processed, with plain text for its equations. The next hourly runs try those pages again, up to three times. After that they are read when a run with a working reader comes along, or when you press *Read again*.
-
-### 6. Keep-alive
-
-Ping `https://<your-site>/graph/data` every 10 minutes with UptimeRobot or cron-job.org. The request wakes Render and runs a database query, which keeps Supabase from pausing. `/health` would never touch the database. Check Render's terms before relying on any keep-alive.
 
 ## Adding a book
 
@@ -169,9 +184,14 @@ With only `GEMINI_API_KEY` and `DEEPSEEK_API_KEY` set, guests get Gemini, and yo
 - The mark belongs to the key, not the model. If one key reaches both free and paid models, as on OpenRouter, add it as two providers and mark only the one with free models. Do not name a paid model behind a free mark.
 - `GUESTS_MAY_USE_PAID_MODELS=yes` lifts the rule.
 
-**Several keys for one provider.** `GEMINI_API_KEY_2` to `_9` (and the same for the others) are backups, for example a separate project that you pay for. They are used only when the key before them fails. **They are not a way to get more free quota.** Gemini's limits [apply per project, not per key](https://aistudio.google.com/docs/rate-limits), Groq's [per organisation](https://console.groq.com/docs/rate-limits), and OpenRouter says [more accounts or keys change nothing](https://openrouter.ai/docs/api-reference/limits). [Google's API terms](https://developers.google.com/terms) forbid getting around its limits, and other providers' terms may forbid extra accounts too.
+<a id="several-keys"></a>**Several keys for one provider.** `GEMINI_API_KEY_2` to `_9` (and the same for the others) work next to the first.
 
-**The graph** is built on GitHub Actions, so its settings go there: the repository variables `GRAPH_LLM` and `LLM_PROVIDERS`, and the secrets `GEMINI_API_KEY` or `DEEPSEEK_API_KEY_2` if the list needs them. A provider you added also needs its `LLM_<NAME>_…` lines in the last step of `ingest.yml`, because a workflow only sees the secrets it names.
+- **Free keys take turns**, one call each. A question uses about five calls, so they are spread over the keys. A key that is out of quota rests for a minute, and the others go on.
+- **Paid keys do not take turns.** A paid key is a backup: it is used only when the ones before it fail.
+- **More keys do not always mean more quota.** Gemini's limits [apply per project, not per key](https://aistudio.google.com/docs/rate-limits), so four keys of one project share one allowance. Groq counts [per organisation](https://console.groq.com/docs/rate-limits), and OpenRouter says [more accounts or keys change nothing](https://openrouter.ai/docs/api-reference/limits).
+- **Know the rules before you spread them over projects or accounts.** [Google's API terms](https://developers.google.com/terms) forbid getting around its limits. Keys made for that purpose could be blocked, together with the project or account behind them.
+
+**The graph** is built on GitHub Actions, so its settings go there: the repository variables `GRAPH_LLM` and `LLM_PROVIDERS`, and the secrets `GEMINI_API_KEY` (to `_4`) or `DEEPSEEK_API_KEY_2` if the list needs them. A provider you added also needs its `LLM_<NAME>_…` lines in the last step of `ingest.yml`, because a workflow only sees the secrets it names.
 
 Using Workers AI for chat spends the same 10,000 neurons a day as the embeddings, and the app does not count that part.
 
@@ -229,7 +249,7 @@ Done in code, but not yet tried on the real services:
 
 - [ ] Integration tests pass against Postgres (`make test-integration`)
 - [ ] `API_ORIGIN` in `frontend/wrangler.jsonc` points at Render
-- [ ] `ENVIRONMENT=production`, a strong `SECRET_KEY`, and the same `PROXY_SECRET` on Render and Cloudflare
+- [ ] `ENVIRONMENT=production`, a generated `SECRET_KEY`, and the same `PROXY_SECRET` on Render and Cloudflare
 - [ ] Sign-in, `/graph/data` and a chat work through the Worker, as a guest (Gemini) and as the admin (DeepSeek)
 - [ ] Every provider you use answers a chat, a quiz and a tutor turn. Together these use tool calls and structured output
 - [ ] A small PDF uploads from the live site. The browser sends it straight to Supabase, so this also checks that Supabase accepts uploads from the site's address
@@ -245,7 +265,7 @@ Done in code, but not yet tried on the real services:
 ## Sources
 
 - Supabase: [pricing](https://supabase.com/pricing), [file size limits](https://supabase.com/docs/guides/storage/uploads/file-limits), [signed upload URLs](https://supabase.com/docs/reference/python/storage-from-createsigneduploadurl), [pooler connections](https://supabase.com/docs/guides/troubleshooting/supavisor-faq-YyP5tI) and [free-tier limits explained](https://park23.io/insights/supabase-free-tier-limits/)
-- Render: [Python version](https://render.com/docs/python-version). Sleep, hours and memory: [State of free hosting 2026](https://snapdeploy.dev/state-of-free-hosting) and [free-tier hosting: real limits](https://dev.to/octave_nkurunziza_afb0512/free-tier-hosting-for-side-projects-in-2026-real-limits-6ab)
+- Render: [blueprints](https://render.com/docs/blueprint-spec), [free plan](https://render.com/docs/free), [Python version](https://render.com/docs/python-version). Sleep, hours and memory: [State of free hosting 2026](https://snapdeploy.dev/state-of-free-hosting) and [free-tier hosting: real limits](https://dev.to/octave_nkurunziza_afb0512/free-tier-hosting-for-side-projects-in-2026-real-limits-6ab)
 - Cloudflare: [static assets](https://developers.cloudflare.com/workers/static-assets/), [`run_worker_first`](https://developers.cloudflare.com/workers/static-assets/routing/worker-script/), [single-page applications](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/), [asset billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations), [Workers limits](https://developers.cloudflare.com/workers/platform/limits), [Pages redirects](https://developers.cloudflare.com/pages/configuration/redirects/) and [visitor address headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/)
 - GitHub: [starting a workflow through the API](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event) and [when schedules are turned off](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
 - Workers AI: [the model](https://developers.cloudflare.com/workers-ai/models/bge-base-en-v1.5/) and its [input schema](https://developers.cloudflare.com/workers-ai/models/bge-base-en-v1.5/sync-input.json), [pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/), [limits](https://developers.cloudflare.com/workers-ai/platform/limits/), [errors](https://developers.cloudflare.com/workers-ai/platform/errors/), [token steps](https://developers.cloudflare.com/workers-ai/get-started/rest-api/) and [data usage](https://developers.cloudflare.com/workers-ai/platform/data-usage/). The [model card](https://huggingface.co/BAAI/bge-base-en-v1.5) by its authors

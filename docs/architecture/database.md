@@ -685,7 +685,7 @@ There are two connection pools. A pool keeps a few connections open and lends th
 | Main | psycopg | 4 | Nearly everything. It runs in a thread, so the server can keep answering others |
 | Second | asyncpg | 3 | `chat_usage` and flashcard signups |
 
-The limits are low because Supabase's free session pooler allows about 15 connections. Use its session pooler address, not the transaction one ([setup](../hosting.md#2-supabase)). `connect()` lends a connection for one `with` block, which is one transaction: it commits at the end, or undoes everything if there is an error.
+The limits are low because Supabase's free session pooler allows about 15 connections. Use its session pooler address, not the transaction one ([setup](../hosting.md#1-supabase-database-and-files)). `connect()` lends a connection for one `with` block, which is one transaction: it commits at the end, or undoes everything if there is an error.
 
 **When the database is away.** Both pools raise the same error, `DatabaseUnavailable`, and the API answers 503, "The database did not answer. Try again in a minute." It never switches to memory, because guest limits would start from zero and signups would be lost.
 

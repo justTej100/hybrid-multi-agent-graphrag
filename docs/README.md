@@ -155,6 +155,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `.env.example` | Lists every setting, to copy into your own `.env` |
 | `.gitignore` | Names the files Git must leave out, such as keys, uploads and builds |
 | `.python-version` | Tells Render to use Python 3.12 |
+| `render.yaml` | Sets up the backend on Render, and lets it generate the secret keys |
 | `docker-compose.test.yml` | Starts a throwaway Postgres for the integration tests |
 | `LICENSE` | Says how others may use the code |
 | `Makefile` | Holds the short commands, such as `make app` and `make test` |

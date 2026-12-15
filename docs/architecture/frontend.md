@@ -633,7 +633,7 @@ The API needs the address to limit concept lookups per visitor. Otherwise every 
 
 Redirects are passed back rather than followed (`redirect: 'manual'`). Google sign-in depends on this: the browser itself must go to Google.
 
-`API_ORIGIN` in `wrangler.jsonc` is a placeholder until you put your Render address there. Setup steps are in [hosting](../hosting.md#4-cloudflare).
+`API_ORIGIN` in `wrangler.jsonc` is a placeholder until you put your Render address there. Setup steps are in [hosting](../hosting.md#8-cloudflare-the-site).
 
 ## Development and builds
 

@@ -243,7 +243,7 @@ A second cookie, `session`, comes from Starlette's `SessionMiddleware`. It remem
 
 **Who is admin.** `is_admin_email` compares the cookie's email with `ADMIN_EMAIL` (separated by commas) on every request. The cookie does not store the role, so a change applies as soon as the server restarts with the new value. With `ADMIN_EMAIL` empty, nobody is admin.
 
-**A weak key.** If `SECRET_KEY` is missing or well known, such as `changeme`, `secret_key()` in [`config.py`](../../backend/config.py) makes a random one for this process. Everyone is then signed out at each restart. A fixed default would let anyone forge an admin cookie.
+**A weak key.** If `SECRET_KEY` is missing or well known, such as `changeme`, `secret_key()` in [`config.py`](../../backend/config.py) makes a random one. On your own computer it is kept in `.secret_key`, which git ignores, so a restart does not sign you out. In production it lasts only as long as the process, because Render wipes files at every restart; there [`render.yaml`](../../render.yaml) generates a lasting one. A fixed default would let anyone forge an admin cookie.
 
 **Other sites.** The site and API share one address, so CORS (permission for other sites to call us) is off. `CORS_ALLOWED_ORIGINS` can name exceptions. A `*` is ignored, because with cookies it would let any site act as the visitor. See [decision 16](../design-decisions.md#16-frontend-and-api-share-one-origin).
 
@@ -336,7 +336,8 @@ flowchart TD
 - A refused key (401 or 403) does not move on. That would hide the mistake, and could move the bill to another provider.
 - When another model is waiting, a call gets 45 seconds and one attempt.
 - A resting model moves to the end of the list. It is still used if the others fail.
-- The rests are kept in memory, so a restart forgets them.
+- Free keys for the same model take turns, one call each. Paid keys do not: they are used in order, and only after a failure. `in_order()` in [`llm_fallback.py`](../../backend/llm_fallback.py) decides this for every call.
+- The rests and the turns are kept in memory, so a restart forgets them.
 
 [Decision 25](../design-decisions.md#25-a-model-per-agent-with-backups-that-cannot-cost-guests-money) has the reasons.
 
