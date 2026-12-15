@@ -32,8 +32,8 @@ export default function PracticeTab() {
 
   return (
     <div className="study-grid">
-      <div className="study-col">
-        {error && <p className="login-error" role="alert">{error}</p>}
+      <div>
+        {error && <p className="error-text" role="alert">{error}</p>}
         {!exercises && !error && <p className="loading">Loading…</p>}
         {exercises?.length === 0 && <p className="empty">No exercises yet. They appear when a book has exercises with printed solutions.</p>}
         {books.length > 0 && (
@@ -59,15 +59,13 @@ export default function PracticeTab() {
             </ExerciseCard>
           ))}
       </div>
-      <div className="study-col">
-        <div className="panel pdf-panel">
-          <div className="section-label">{pdf?.title || 'Textbook'}</div>
-          {pdf ? (
-            <PdfViewer documentId={pdf.id} page={pdf.page} onPageChange={(page) => setPdf({ ...pdf, page })} />
-          ) : (
-            <p className="empty">Pages open here.</p>
-          )}
-        </div>
+      <div className="study-page">
+        <div className="section-label">{pdf?.title || 'Textbook'}</div>
+        {pdf ? (
+          <PdfViewer documentId={pdf.id} page={pdf.page} onPageChange={(page) => setPdf({ ...pdf, page })} />
+        ) : (
+          <p className="empty">Pages open here.</p>
+        )}
       </div>
     </div>
   );

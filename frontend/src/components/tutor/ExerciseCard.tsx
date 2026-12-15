@@ -41,12 +41,12 @@ export default function ExerciseCard({ exercise, canOpen, onOpenPage, children }
     );
 
   return (
-    <article className="flashcard exercise" aria-label={`Exercise ${exercise.chapter}.${exercise.number}`}>
+    <article className="exercise" aria-label={`Exercise ${exercise.chapter}.${exercise.number}`}>
       <div className="exercise-head">
         <span>Exercise {exercise.chapter}.{exercise.number}</span>
         {page('Question', exercise.document_id, exercise.page_number, exercise.document_title, canOpen)}
       </div>
-      <p className="exercise-text exercise-question"><MathText text={flow(exercise.question)} /></p>
+      <p className="exercise-text"><MathText text={flow(exercise.question)} /></p>
       {shown && solution && (
         <div className="exercise-solution">
           <div className="exercise-head">
@@ -56,9 +56,9 @@ export default function ExerciseCard({ exercise, canOpen, onOpenPage, children }
           <p className="exercise-text"><MathText text={flow(solution.solution)} /></p>
         </div>
       )}
-      {error && <p className="login-error" role="alert">{error}</p>}
+      {error && <p className="error-text" role="alert">{error}</p>}
       <div className="exercise-actions">
-        <button type="button" className="btn btn-ghost" disabled={busy} aria-expanded={shown} onClick={() => void toggle()}>
+        <button type="button" className="btn" disabled={busy} aria-expanded={shown} onClick={() => void toggle()}>
           {busy ? 'Loading…' : shown ? 'Hide solution' : 'Show solution'}
         </button>
         {children}
