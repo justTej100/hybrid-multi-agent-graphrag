@@ -2,7 +2,7 @@
 
 Pieces the pages are built from. They do not own routes.
 
-`Layout.tsx` wraps every screen. It loads the current user and draws the nav, with no logo: the page links centred (Home and Graph for everyone, Tutor once signed in, Admin for the admin), and at the right edge the signed-in email (admin) or a rate-limit label (guest) with Logout, or Sign in for a visitor, which goes straight to Google. With `full` the page fills the window under the nav, which the Graph uses.
+`Layout.tsx` wraps every screen. It loads the current user and draws the menu on the left: the site's name, the pages (Home and Graph for everyone, Tutor once signed in, Admin for the admin), the books from `Contents.tsx`, the switch for the night colours, and the signed-in email (admin) or a rate-limit label (guest) with Logout, or Sign in for a visitor, which goes straight to Google. With `full` the page fills the window beside the menu, which the Graph uses. `PageHead.tsx` draws the chapter line and title at the top of a page.
 
 `ProtectedRoute.tsx` calls the session check before rendering the Tutor or a book page. A missing session sends the person to Home, where they can sign in and are then brought back. If the check itself fails, it offers *Try again*.
 

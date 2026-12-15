@@ -1,6 +1,8 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import { MeProvider, useMe, useMeLoaded } from '../me';
 import { signInUrl } from '../signIn';
+import { useTheme } from '../theme';
+import Contents from './Contents';
 import Waking from './Waking';
 
 /** Until the server has said who is signed in. */
@@ -12,10 +14,12 @@ function NavBar() {
   const me = useMe();
   const loaded = useMeLoaded();
   const location = useLocation();
+  const [dark, toggleTheme] = useTheme();
   const link = ({ isActive }: { isActive: boolean }) => (isActive ? 'active' : '');
 
   return (
     <nav className="nav">
+      <p className="nav-logo">OpenBook</p>
       <div className="nav-links">
         <NavLink to="/" end className={link}>
           Home
@@ -34,7 +38,11 @@ function NavBar() {
           </NavLink>
         )}
       </div>
+      <Contents />
       <div className="nav-account">
+        <button type="button" onClick={toggleTheme}>
+          {dark ? 'Day colours' : 'Night colours'}
+        </button>
         {me && (
           <span className="nav-user" title={me.email}>
             {me.is_admin ? me.email : 'Guest (rate limited)'}
@@ -49,7 +57,7 @@ function NavBar() {
 
 type Props = {
   children: React.ReactNode;
-  /** Let the page fill the whole window under the nav, with no padding or width limit (the graph). */
+  /** Let the page fill the whole window beside the menu, with no padding or width limit (the graph). */
   full?: boolean;
 };
 
@@ -58,8 +66,10 @@ export default function Layout({ children, full = false }: Props) {
     <MeProvider>
       <div className={full ? 'app-shell app-shell-full' : 'app-shell'}>
         <NavBar />
-        <WakingNotice />
-        <main className={full ? 'main main-full' : 'main'}>{children}</main>
+        <main className={full ? 'main main-full' : 'main'}>
+          <WakingNotice />
+          {children}
+        </main>
       </div>
     </MeProvider>
   );

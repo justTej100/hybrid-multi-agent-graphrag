@@ -16,7 +16,7 @@ function screen(page: ReactNode) {
   );
 }
 
-/** Pages anyone can open, signed in or not. `full` fills the window under the nav. */
+/** Pages anyone can open, signed in or not. `full` fills the window beside the menu. */
 function publicScreen(page: ReactNode, full = false) {
   return <Layout full={full}>{page}</Layout>;
 }
