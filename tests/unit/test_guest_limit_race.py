@@ -6,7 +6,6 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from fastapi import HTTPException
 
 from api.routers.rate_limit import check_and_record_chat
 from data import connection, memory

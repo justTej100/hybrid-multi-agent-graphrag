@@ -27,8 +27,6 @@ def test_missing_or_public_secrets_are_replaced_with_a_random_one(monkeypatch, w
 def test_a_cookie_signed_with_the_old_public_default_is_rejected(monkeypatch) -> None:
     from itsdangerous import TimestampSigner
 
-    from api.routers.auth import COOKIE_NAME  # noqa: F401
-
     monkeypatch.setenv('SECRET_KEY', '')
     forged = TimestampSigner('dev-openbook-secret').sign(b'openbook:admin@test.com:1').decode()
     from api.routers import auth
