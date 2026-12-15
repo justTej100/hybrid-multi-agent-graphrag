@@ -99,9 +99,10 @@ export default function FlashcardsTab() {
 
   return (
     <div className="study-grid">
-      <div className="study-col">
-        <form className="home-search home-search-inline" onSubmit={submit}>
+      <div>
+        <form className="ask" onSubmit={submit}>
           <input
+            className="line-input"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Make flashcards about…"
@@ -112,19 +113,19 @@ export default function FlashcardsTab() {
           </button>
         </form>
         {cards.length > 0 && (
-          <div className="composer-actions">
-            <button type="button" className="btn btn-ghost" onClick={() => void emailMe()}>
+          <div className="toolbar">
+            <button type="button" className="btn" onClick={() => void emailMe()}>
               Email me
             </button>
             {me?.is_admin && (
-              <button type="button" className="btn btn-ghost" onClick={() => void sendToSubscribers()}>
+              <button type="button" className="btn" onClick={() => void sendToSubscribers()}>
                 Send to subscribers
               </button>
             )}
           </div>
         )}
         {notice && <p className="upload-msg">{notice}</p>}
-        {error && <p className="upload-msg" style={{ color: 'var(--danger)' }}>{error}</p>}
+        {error && <p className="error-text">{error}</p>}
         {message && <p className="empty" role="status">{message}</p>}
         {unsure && cards.length > 0 && <p className="upload-msg">{UNSURE}</p>}
         {cards.map((card, index) => {
@@ -134,7 +135,7 @@ export default function FlashcardsTab() {
           return (
             <div key={index} className="flashcard">
               <button type="button" className="flashcard-flip" onClick={() => toggle(index)}>
-                <div className="flashcard-front"><MathText text={showBack ? card.back : card.front} /></div>
+                <div><MathText text={showBack ? card.back : card.front} /></div>
                 <div className="flashcard-hint">{showBack ? 'Front' : 'Click to flip'}</div>
               </button>
               {citations.length > 0 && (
@@ -155,11 +156,9 @@ export default function FlashcardsTab() {
           );
         })}
       </div>
-      <div className="study-col">
-        <div className="panel pdf-panel">
-          <div className="section-label">Textbook</div>
-          {pdfDocId ? <PdfViewer documentId={pdfDocId} page={pdfPage} onPageChange={setPdfPage} /> : <p className="empty">Citations open the page here.</p>}
-        </div>
+      <div className="study-page">
+        <div className="section-label">Textbook</div>
+        {pdfDocId ? <PdfViewer documentId={pdfDocId} page={pdfPage} onPageChange={setPdfPage} /> : <p className="empty">Citations open the page here.</p>}
       </div>
     </div>
   );

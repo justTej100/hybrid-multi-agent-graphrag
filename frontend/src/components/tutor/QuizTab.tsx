@@ -66,9 +66,10 @@ export default function QuizTab() {
 
   return (
     <div className="study-grid">
-      <div className="study-col">
-        <form className="home-search home-search-inline" onSubmit={submit}>
+      <div>
+        <form className="ask" onSubmit={submit}>
           <input
+            className="line-input"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Quiz me on…"
@@ -78,7 +79,7 @@ export default function QuizTab() {
             {busy ? 'Writing…' : 'Quiz'}
           </button>
         </form>
-        {error && <p className="upload-msg" style={{ color: 'var(--danger)' }}>{error}</p>}
+        {error && <p className="error-text">{error}</p>}
         {message && <p className="empty" role="status">{message}</p>}
         {unsure && questions.length > 0 && <p className="upload-msg">{UNSURE}</p>}
         {questions.map((item, index) => {
@@ -86,7 +87,7 @@ export default function QuizTab() {
           const citations = extractCitations([item.question, ...item.choices, ...(item.citations ?? [])].join(' '));
           return (
             <div key={index} className="panel quiz-card">
-              <p className="quiz-question"><MathText text={item.question} /></p>
+              <p className="quiz-question"><b>Question {index + 1}.</b> <MathText text={item.question} /></p>
               <div className="quiz-choices">
                 {item.choices.map((choice, choiceIndex) => {
                   const revealed = picked !== undefined;
@@ -129,11 +130,9 @@ export default function QuizTab() {
           );
         })}
       </div>
-      <div className="study-col">
-        <div className="panel pdf-panel">
-          <div className="section-label">Textbook</div>
-          {pdfDocId ? <PdfViewer documentId={pdfDocId} page={pdfPage} onPageChange={setPdfPage} /> : <p className="empty">Citations open the page here.</p>}
-        </div>
+      <div className="study-page">
+        <div className="section-label">Textbook</div>
+        {pdfDocId ? <PdfViewer documentId={pdfDocId} page={pdfPage} onPageChange={setPdfPage} /> : <p className="empty">Citations open the page here.</p>}
       </div>
     </div>
   );
