@@ -41,24 +41,10 @@ services:
       - key: CLOUDFLARE_AI_TOKEN
         sync: false
 
-      # Free Gemini keys take turns. If billing is on for one, set its _FREE to "no" here,
-      # or guests can spend money.
+      # As many free keys as you like, separated by commas. They take turns.
+      # Only keys from projects without billing, or guests can spend money.
       - key: GEMINI_API_KEY
         sync: false
-      - key: GEMINI_API_KEY_2
-        sync: false
-      - key: GEMINI_API_KEY_3
-        sync: false
-      - key: GEMINI_API_KEY_4
-        sync: false
-      - key: GEMINI_API_KEY_FREE
-        value: "yes"
-      - key: GEMINI_API_KEY_2_FREE
-        value: "yes"
-      - key: GEMINI_API_KEY_3_FREE
-        value: "yes"
-      - key: GEMINI_API_KEY_4_FREE
-        value: "yes"
       - key: DEEPSEEK_API_KEY  # optional
         sync: false
 

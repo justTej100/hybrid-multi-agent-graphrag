@@ -16,6 +16,7 @@ from pydantic import BaseModel
 
 import llm_fallback
 import llm_providers
+from agents import models as agent_models
 from agents.models import AgentModel
 from agents.QueryAgent import TOOLS
 from ingestion.errors import ServiceBlocked
@@ -235,23 +236,109 @@ def _used_keys(services) -> list[str]:
     return [key.removeprefix(f'{SECRET}-') for _, key, _ in services.requests]
 
 
-def test_free_keys_take_turns_and_one_out_of_quota_is_passed_over(services, monkeypatch) -> None:
-    for number in (2, 3, 4):
-        monkeypatch.setenv(f'LLM_SPARE_API_KEY_{number}', f'{SECRET}-{number}')
-        monkeypatch.setenv(f'LLM_SPARE_API_KEY_{number}_FREE', 'yes')
+def _spare_keys(monkeypatch, count: int) -> list[str]:
+    """Give "spare" this many free keys in one setting, and use it for the eval agent."""
+    names = [str(number) for number in range(1, count + 1)]
+    monkeypatch.setenv('LLM_SPARE_API_KEY', ', '.join(f'{SECRET}-{name}' for name in names))
     monkeypatch.setenv('EVAL_LLM', 'spare')
+    return names
+
+
+def test_any_number_of_free_keys_take_turns_and_one_out_of_quota_is_passed_over(services, monkeypatch) -> None:
+    names = _spare_keys(monkeypatch, 25)
     choices = models_for('eval', is_admin=False)
-    assert len(choices) == 4
     # A new AgentModel for every question, as in the app: the turns go on.
-    for _ in range(8):
+    for _ in range(50):
         AgentModel('eval', choices).invoke('hi')
-    assert _used_keys(services) == ['spare', '2', '3', '4'] * 2
+    used = _used_keys(services)
+    assert sorted(used[:25], key=int) == names and used[25:] == used[:25]
 
     services.requests.clear()
     monkeypatch.setitem(llm_fallback._resting, llm_fallback._id(choices[1]), float('inf'))
-    for _ in range(6):
+    for _ in range(24):
         AgentModel('eval', choices).invoke('hi')
-    assert _used_keys(services) == ['spare', '3', '4'] * 2
+    assert sorted(_used_keys(services), key=int) == [name for name in names if name != '2']
+
+
+def test_a_restart_does_not_always_begin_with_the_first_key(services, monkeypatch) -> None:
+    _spare_keys(monkeypatch, 5)
+    for _ in range(40):
+        llm_fallback.forget_failures()
+        AgentModel('eval', models_for('eval', is_admin=False)).invoke('hi')
+    assert len(set(_used_keys(services))) > 1
+
+
+def test_every_key_is_tried_for_a_quota_but_only_two_when_the_service_is_down(services, monkeypatch) -> None:
+    names = _spare_keys(monkeypatch, 6)
+    for status, tried, code in ((429, 6, 429), (503, 2, 503)):
+        llm_fallback.forget_failures()
+        services.requests.clear()
+        services.answers = {'spare': status}
+        # Without the client's own retries, which only the last key gets.
+        monkeypatch.setattr('agents.models.open_client', _without_retries)
+        with pytest.raises(ModelError) as caught:
+            AgentModel('eval', models_for('eval', is_admin=False)).invoke('hi')
+        assert caught.value.status_code == code
+        assert len(services.requests) == tried and set(_used_keys(services)) <= set(names)
+    # Another provider still gets its chance after two.
+    llm_fallback.forget_failures()
+    services.requests.clear()
+    monkeypatch.setenv('EVAL_LLM', 'spare,gold')
+    AgentModel('eval', models_for('eval', is_admin=True)).invoke('hi')
+    assert services.asked() == ['spare', 'spare', 'gold']
+
+
+def _without_retries(choice, hurry=False, real=agent_models.open_client):
+    return real(choice, hurry=True)
+
+
+@pytest.mark.parametrize('status', [401, 403])
+def test_a_refused_free_key_is_replaced_by_another_and_then_left_alone(services, monkeypatch, caplog, status) -> None:
+    names = _spare_keys(monkeypatch, 4)
+    monkeypatch.setattr(
+        services, 'reply', lambda provider, body, real=services.reply: (status, {'error': {'message': f'no {SECRET}'}})
+        if services.requests[-1][1].endswith('-2') else real(provider, body)
+    )
+    for _ in range(8):
+        assert AgentModel('eval', models_for('eval', is_admin=False)).invoke('hi').content == 'hello from spare'
+    used = _used_keys(services)
+    assert used.count('2') == 1 and set(used) == set(names)
+    assert 'key 2) refused its key' in caplog.text and SECRET not in caplog.text
+
+
+def test_when_every_free_key_is_refused_no_paid_model_steps_in(services, monkeypatch) -> None:
+    _spare_keys(monkeypatch, 3)
+    monkeypatch.setenv('LLM_SPARE_API_KEY_2', f'{SECRET}-paid')
+    monkeypatch.setenv('EVAL_LLM', 'spare,gold')
+    services.answers = {'spare': 401}
+    with pytest.raises(ModelError) as caught:
+        AgentModel('eval', models_for('eval', is_admin=True)).invoke('hi')
+    assert sorted(_used_keys(services)) == ['1', '2', '3']
+    assert 'refused its key' in caught.value.detail
+
+
+def test_gemini_says_400_for_a_bad_key() -> None:
+    wrapped = RuntimeError('Error calling model')
+    wrapped.__cause__ = ValueError('400 INVALID_ARGUMENT: API key not valid. Please pass a valid API key.')
+    assert llm_fallback._key_refused(wrapped)
+    assert not llm_fallback._key_refused(ValueError('400 INVALID_ARGUMENT: the request is too long'))
+
+
+def test_keys_in_one_setting_share_its_mark_and_numbered_settings_have_no_limit(monkeypatch) -> None:
+    monkeypatch.setenv('GEMINI_API_KEY', ' a,b\n c, ,a')
+    monkeypatch.setenv('GEMINI_API_KEY_2', 'paid')
+    monkeypatch.setenv('GEMINI_API_KEY_12', 'd')
+    monkeypatch.setenv('GEMINI_API_KEY_12_FREE', 'yes')
+    keys = llm_providers.providers()['gemini'].keys
+    assert [(key.number, key.value, key.free) for key in keys] == [
+        (1, 'a', True), (2, 'b', True), (3, 'c', True), (4, 'paid', False), (5, 'd', True)
+    ]
+    # One key marked both ways is treated as paid.
+    monkeypatch.setenv('GEMINI_API_KEY_2', 'b')
+    assert [key.free for key in llm_providers.providers()['gemini'].keys] == [True, False, True, True]
+    import config
+
+    assert config.gemini_api_key() == 'a'
 
 
 def test_a_paid_backup_key_never_takes_a_turn(services, monkeypatch) -> None:

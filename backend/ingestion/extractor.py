@@ -11,7 +11,7 @@ from openai import OpenAI
 from config import DEEPSEEK_EXTRA_BODY
 from ingestion.errors import as_blocked
 from knowledge_graph.relationships import RELATIONSHIPS
-from llm_fallback import in_order, move_on
+from llm_fallback import Attempts
 from llm_providers import Choice
 
 TIMEOUT_SECONDS = 120
@@ -107,13 +107,12 @@ class GraphExtractor:
             return self._clients[choice, more]
 
     def extract(self, text: str, title: str = '') -> dict:
-        order = in_order(self.choices)
-        for position, choice in enumerate(order, start=1):
-            more = position < len(order)
+        attempts = Attempts('graph', self.choices)
+        for choice, more in attempts:
             try:
                 content = self._ask(choice, more, text, title)
             except Exception as exc:
-                if move_on('graph', choice, exc, more):
+                if attempts.failed(choice, exc):
                     continue
                 # Named after the provider that failed last, so the Admin page says who to look at.
                 raise as_blocked(choice.provider.name, exc) or exc

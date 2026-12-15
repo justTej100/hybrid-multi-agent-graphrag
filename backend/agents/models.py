@@ -9,7 +9,7 @@ from langchain_core.runnables import Runnable
 from pydantic import ValidationError
 
 import config
-from llm_fallback import HURRY_SECONDS, ModelError, NoStructuredAnswer, explain, in_order, move_on
+from llm_fallback import HURRY_SECONDS, Attempts, ModelError, NoStructuredAnswer, explain
 from llm_providers import GEMINI, Choice
 
 
@@ -57,11 +57,8 @@ class AgentModel(Runnable):
 
         return AgentModel(self.role, self.choices, self.used, prepare, structured=True)
 
-    def _attempts(self):
-        order = in_order(self.choices)
-        for position, choice in enumerate(order, start=1):
-            more = position < len(order)
-            yield choice, more, self._prepare(open_client(choice, hurry=more), choice)
+    def _client(self, choice: Choice, more: bool):
+        return self._prepare(open_client(choice, hurry=more), choice)
 
     def _accept(self, choice: Choice, answer):
         if self._structured and answer is None:
@@ -71,23 +68,27 @@ class AgentModel(Runnable):
             used.append(choice.label)
         return answer
 
-    def _stop_unless_next(self, choice: Choice, exc: Exception, more: bool) -> None:
+    def _stop_unless_next(self, attempts: Attempts, choice: Choice, exc: Exception) -> None:
         if isinstance(exc, (OutputParserException, ValidationError)):
             exc = NoStructuredAnswer()
-        if not move_on(self.role, choice, exc, more):
+        if not attempts.failed(choice, exc):
             # Without the original error: its text can hold part of a key or the book.
             raise explain(self.role, choice, exc) from None
 
     def invoke(self, input, config=None, **kwargs):
-        for choice, more, client in self._attempts():
+        attempts = Attempts(self.role, self.choices)
+        for choice, more in attempts:
+            client = self._client(choice, more)
             try:
                 return self._accept(choice, client.invoke(input, config, **kwargs))
             except Exception as exc:
-                self._stop_unless_next(choice, exc, more)
+                self._stop_unless_next(attempts, choice, exc)
 
     async def ainvoke(self, input, config=None, **kwargs):
-        for choice, more, client in self._attempts():
+        attempts = Attempts(self.role, self.choices)
+        for choice, more in attempts:
+            client = self._client(choice, more)
             try:
                 return self._accept(choice, await client.ainvoke(input, config, **kwargs))
             except Exception as exc:
-                self._stop_unless_next(choice, exc, more)
+                self._stop_unless_next(attempts, choice, exc)

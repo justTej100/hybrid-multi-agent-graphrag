@@ -83,8 +83,18 @@ def database_url() -> str:
     return os.environ.get('DATABASE_URL', '').strip()
 
 
+def split_keys(value: str) -> list[str]:
+    """One setting can hold any number of keys, separated by commas, spaces or new lines."""
+    return value.replace(',', ' ').split()
+
+
+def gemini_api_keys() -> list[str]:
+    return split_keys(os.environ.get('GEMINI_API_KEY', '')) or split_keys(os.environ.get('GOOGLE_API_KEY', ''))
+
+
 def gemini_api_key() -> str:
-    return os.environ.get('GEMINI_API_KEY', '').strip() or os.environ.get('GOOGLE_API_KEY', '').strip()
+    """The first one, for tools that need only one."""
+    return next(iter(gemini_api_keys()), '')
 
 
 def cloudflare_account_id() -> str:
@@ -94,10 +104,6 @@ def cloudflare_account_id() -> str:
 def cloudflare_ai_token() -> str:
     """A token that may only use Workers AI, for embeddings."""
     return os.environ.get('CLOUDFLARE_AI_TOKEN', '').strip()
-
-
-def deepseek_api_key() -> str:
-    return os.environ.get('DEEPSEEK_API_KEY', '').strip()
 
 
 def _whole_number(name: str, default: int, minimum: int = 0) -> int:

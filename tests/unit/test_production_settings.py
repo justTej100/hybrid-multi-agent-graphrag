@@ -87,23 +87,15 @@ def test_render_is_set_up_without_a_secret_in_the_file() -> None:
     assert variables['ENVIRONMENT']['value'] == 'production'
     assert variables['SECRET_KEY'] == {'key': 'SECRET_KEY', 'generateValue': True}
     assert variables['PROXY_SECRET'] == {'key': 'PROXY_SECRET', 'generateValue': True}
-    public = {'ENVIRONMENT', 'GITHUB_DISPATCH_REPO', *(name for name in variables if name.endswith('_FREE'))}
-    assert {name for name, item in variables.items() if 'value' in item} == public
+    assert {name for name, item in variables.items() if 'value' in item} == {'ENVIRONMENT', 'GITHUB_DISPATCH_REPO'}
     from api.main import app
 
     assert service['healthCheckPath'] in app.openapi()['paths']
 
 
-def test_the_example_env_file_has_four_gemini_keys_that_take_turns(monkeypatch) -> None:
+def test_the_example_env_file_holds_no_keys() -> None:
     from dotenv import dotenv_values
 
-    from llm_policy import models_for
-
     example = dotenv_values(ROOT / '.env.example')
-    names = [name for name in example if re.fullmatch(r'GEMINI_API_KEY(_\d)?', name)]
-    assert names == ['GEMINI_API_KEY', 'GEMINI_API_KEY_2', 'GEMINI_API_KEY_3', 'GEMINI_API_KEY_4']
-    for name in names:
-        assert example[name] == ''  # the file is public
-        monkeypatch.setenv(name, f'made-up-{name}')
-        monkeypatch.setenv(f'{name}_FREE', example[f'{name}_FREE'])
-    assert [choice.key.number for choice in models_for('tutor', is_admin=False)] == [1, 2, 3, 4]
+    assert 'GEMINI_API_KEY' in example
+    assert not {name: value for name, value in example.items() if value and re.search('KEY|SECRET|TOKEN|PASSWORD', name)}

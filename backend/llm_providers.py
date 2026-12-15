@@ -12,8 +12,9 @@ be added with variables alone (here "groq"; the name is yours to choose):
     LLM_GROQ_TOOLS=yes             can the model call tools? (default yes)
     LLM_GROQ_STRUCTURED=tools      how it returns structured data: tools, schema or no (default tools)
 
-Backup keys end in _2 to _9 (GEMINI_API_KEY_2). A key counts as paid unless
-<key name>_FREE=yes says otherwise. Only the first Gemini key is free by default.
+A key setting can hold any number of keys, separated by commas. They share one mark:
+<setting>_FREE says yes or no. GEMINI_API_KEY is free by default, everything else is paid.
+Keys that need another mark go in a setting that ends in a number, such as GEMINI_API_KEY_2.
 
 Each agent can have its own list, tried in order: REFINER_LLM, QUERY_LLM,
 RESPONSE_LLM, EVAL_LLM, TUTOR_LLM, GRAPH_LLM, FIGURE_LLM. For example
@@ -38,7 +39,6 @@ NEEDS_STRUCTURED = {'response', 'eval', 'tutor', GRAPH}  # quizzes and cards, ve
 GEMINI, DEEPSEEK = 'gemini', 'deepseek'
 # https://aistudio.google.com/docs/openai. The agents use Google's own client; only the graph uses this.
 GEMINI_OPENAI_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/'
-MOST_KEYS = 9
 
 _NAME = re.compile(r'[a-z][a-z0-9_]*')
 _YES, _NO = {'yes', 'true', '1', 'on'}, {'no', 'false', '0', 'off'}
@@ -50,7 +50,7 @@ class ConfigError(RuntimeError):
 
 @dataclass(frozen=True)
 class Key:
-    number: int  # 1 is the main key
+    number: int  # its place among the provider's keys, from 1
     value: str = field(repr=False)
     free: bool
 
@@ -94,13 +94,20 @@ def _yes(name: str, default: bool) -> bool:
     return value in _YES
 
 
-def _keys(name: str, first: str, first_is_free: bool = False) -> tuple[Key, ...]:
-    found = [(1, first)] + [(number, _env(f'{name}_{number}')) for number in range(2, MOST_KEYS + 1)]
-    return tuple(
-        Key(number, value, _yes(f'{name}_FREE' if number == 1 else f'{name}_{number}_FREE', first_is_free and number == 1))
-        for number, value in found
-        if value
-    )
+def _keys(name: str, first: list[str] | None = None, first_is_free: bool = False) -> tuple[Key, ...]:
+    """Every key in <name>, then in <name>_2, <name>_3 and so on. A key given twice counts once."""
+    numbered = [match for match in (re.fullmatch(rf'{name}_(\d+)', setting) for setting in os.environ) if match]
+    settings = [(name, config.split_keys(_env(name)) if first is None else first, first_is_free)]
+    settings += [
+        (match[0], config.split_keys(_env(match[0])), False) for match in sorted(numbered, key=lambda match: int(match[1]))
+    ]
+    free: dict[str, bool] = {}
+    for setting, values, by_default in settings:
+        if values:
+            mark = _yes(f'{setting}_FREE', by_default)
+            for value in values:
+                free[value] = free.get(value, True) and mark  # marked both ways: treated as paid
+    return tuple(Key(number, value, mark) for number, (value, mark) in enumerate(free.items(), start=1))
 
 
 def _added(name: str) -> Provider:
@@ -118,7 +125,7 @@ def _added(name: str) -> Provider:
     tools = _yes(prefix + 'TOOLS', True)
     if structured == 'tools' and not tools:
         structured = 'no'
-    keys = _keys(prefix + 'API_KEY', _env(prefix + 'API_KEY'))
+    keys = _keys(prefix + 'API_KEY')
     return Provider(name, base_url, model, keys, tools, structured)
 
 
@@ -129,7 +136,7 @@ def providers() -> dict[str, Provider]:
             GEMINI,
             GEMINI_OPENAI_URL,
             config.chat_model(),
-            _keys('GEMINI_API_KEY', config.gemini_api_key(), first_is_free=True),
+            _keys('GEMINI_API_KEY', config.gemini_api_keys(), first_is_free=True),
             structured='schema',
             json_mode=False,  # not documented for this address
         ),
@@ -138,7 +145,7 @@ def providers() -> dict[str, Provider]:
             DEEPSEEK,
             config.DEEPSEEK_BASE_URL,
             config.deepseek_model(),
-            _keys('DEEPSEEK_API_KEY', config.deepseek_api_key()),
+            _keys('DEEPSEEK_API_KEY'),
             thinking_off=True,
         ),
     }

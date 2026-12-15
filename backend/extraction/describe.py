@@ -12,7 +12,7 @@ import logging
 from openai import OpenAI
 
 from ingestion.errors import describe as describe_error
-from llm_fallback import in_order, move_on
+from llm_fallback import Attempts
 from llm_providers import FIGURE, Choice, listed
 
 logger = logging.getLogger(__name__)
@@ -47,12 +47,12 @@ def _ask(choice: Choice, image: bytes, caption: str) -> str:
 
 def describe_figure(image: bytes, caption: str, ask=_ask) -> str | None:
     """A short description, or None when it is turned off or no model answered. Never stops the page."""
-    order = in_order(listed(FIGURE))
-    for position, choice in enumerate(order, start=1):
+    attempts = Attempts(FIGURE, listed(FIGURE))
+    for choice, _ in attempts:
         try:
             return ask(choice, image, caption) or None
         except Exception as exc:
-            if not move_on(FIGURE, choice, exc, position < len(order)):
+            if not attempts.failed(choice, exc):
                 logger.info('A figure was not described (%s)', describe_error(exc))
                 return None
     return None
