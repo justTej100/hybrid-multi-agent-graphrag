@@ -922,6 +922,14 @@ button {
   margin-bottom: 0.35rem;
 }
 
+.waking {
+  margin: 0;
+  padding: 0.5rem 1rem;
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
 .warn-banner {
   font-size: 0.82rem;
   color: #fbbf24;

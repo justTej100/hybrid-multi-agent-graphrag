@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { isAuthenticated } from '../api';
+import Waking from './Waking';
 
 type Props = { children: ReactNode };
 
@@ -24,7 +25,12 @@ export default function ProtectedRoute({ children }: Props) {
   }, [attempt]);
 
   if (status === 'loading') {
-    return <div className="main loading">Checking session…</div>;
+    return (
+      <div className="main loading">
+        Checking session…
+        <Waking />
+      </div>
+    );
   }
   if (status === 'offline') {
     return (

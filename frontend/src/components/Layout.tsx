@@ -1,6 +1,12 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import { MeProvider, useMe, useMeLoaded } from '../me';
 import { signInUrl } from '../signIn';
+import Waking from './Waking';
+
+/** Until the server has said who is signed in. */
+function WakingNotice() {
+  return useMeLoaded() ? null : <Waking />;
+}
 
 function NavBar() {
   const me = useMe();
@@ -52,6 +58,7 @@ export default function Layout({ children, full = false }: Props) {
     <MeProvider>
       <div className={full ? 'app-shell app-shell-full' : 'app-shell'}>
         <NavBar />
+        <WakingNotice />
         <main className={full ? 'main main-full' : 'main'}>{children}</main>
       </div>
     </MeProvider>

@@ -127,6 +127,27 @@ test('a server that is away is not a sign-out, and "Try again" works', async () 
   assert.match(screen(), /Ask a question/);
 });
 
+test('a sleeping server is explained while the page waits, and not once it answers', async (t) => {
+  // The notice waits four seconds. Here it is told when they are over; all other timers run as usual.
+  const later = globalThis.setTimeout;
+  let slow = [];
+  t.mock.method(globalThis, 'setTimeout', (run, ms, ...rest) => (ms === 4000 ? slow.push(run) : later(run, ms, ...rest)));
+  for (const address of ['/', '/tutor']) {
+    slow = [];
+    let wake;
+    const awake = new Promise((done) => { wake = () => done(GUEST); });
+    await open(address, { 'GET /me': () => awake });
+    assert.doesNotMatch(screen(), /Waking up/);
+    await act(async () => slow.forEach((run) => run()));
+    assert.match(screen(), /Waking up the server/);
+    wake();
+    await settle();
+    assert.doesNotMatch(screen(), /Waking up/);
+    await act(async () => root.unmount());
+    root = null;
+  }
+});
+
 test('only the admin gets the Admin page', async () => {
   await open('/admin', { 'GET /me': GUEST });
   assert.match(screen(), /Learn your textbooks/);
