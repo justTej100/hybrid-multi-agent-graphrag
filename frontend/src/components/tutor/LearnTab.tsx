@@ -34,6 +34,8 @@ export default function LearnTab() {
   const [pdfTitle, setPdfTitle] = useState('');
   const sessionId = useRef<string | null>(null);
   const started = useRef<string | null>(null);
+  const lastQuestion = useRef<HTMLDivElement>(null);
+  const asked = useRef(false);
 
   useEffect(() => {
     listDocuments()
@@ -55,6 +57,11 @@ export default function LearnTab() {
       .catch((err) => setError(err instanceof Error ? err.message : 'The exercise could not be loaded'));
   }, [exerciseId]);
 
+  // Keep the newest question in view, and its answer under it. An old thread opens at its start.
+  useEffect(() => {
+    if (asked.current) lastQuestion.current?.scrollIntoView?.({ block: 'start' });
+  }, [messages]);
+
   function scope(): Scope {
     if (scopeType === 'document' && documentId) return { type: 'document', document_id: documentId };
     return { type: 'library' };
@@ -71,6 +78,7 @@ export default function LearnTab() {
     const trimmed = question.trim();
     if (!trimmed || busy || (exerciseId && !exercise)) return;
     const history: Turn[] = [...(prior ?? messages), { role: 'user', content: trimmed }];
+    asked.current = true;
     setMessages(history);
     setPrompt('');
     setBusy(true);
@@ -139,10 +147,10 @@ export default function LearnTab() {
 
   return (
     <div className="study-grid">
-      <div className="study-col">
+      <div>
         <div className="scope-row">
           {exerciseId ? (
-            <Link className="btn btn-ghost" to="/tutor?tab=practice">All exercises</Link>
+            <Link className="btn" to="/tutor?tab=practice">All exercises</Link>
           ) : (
           <>
           <select value={scopeType} onChange={(event) => setScopeType(event.target.value as 'library' | 'document')} aria-label="Where to search">
@@ -204,7 +212,7 @@ export default function LearnTab() {
           />
         )}
 
-        <div className="thread">
+        <div>
           {messages.length === 0 && !busy && (
             <p className="empty">
               {exerciseId
@@ -213,8 +221,12 @@ export default function LearnTab() {
             </p>
           )}
           {messages.map((message, index) => (
-            <div key={index} className={`bubble bubble-${message.role}`}>
-              <div className="bubble-label">{message.role === 'user' ? 'You' : 'OpenBook'}</div>
+            <div
+              key={index}
+              ref={message.role === 'user' ? lastQuestion : undefined}
+              className={message.role === 'user' ? 'turn turn-user' : 'turn'}
+            >
+              <span className="visually-hidden">{message.role === 'user' ? 'You:' : 'OpenBook:'}</span>
               {message.role === 'assistant' ? (
                 <AnswerBlock
                   text={message.content}
@@ -226,10 +238,10 @@ export default function LearnTab() {
                   }}
                 />
               ) : (
-                <p style={{ margin: 0 }}>{message.content}</p>
+                <p>{message.content}</p>
               )}
               {message.role === 'assistant' && (message.sources?.length ?? 0) > 0 && (
-                <div className="sources-list" style={{ marginTop: '0.75rem' }}>
+                <div className="sources-list">
                   {message.sources!.map((source, sourceIndex) => (
                     <button
                       key={`${source.document_id}-${source.page_number}-${sourceIndex}`}
@@ -238,7 +250,7 @@ export default function LearnTab() {
                       onClick={() => openPdf(source)}
                     >
                       <div className="source-item-title">
-                        {source.document_title || 'Source'} · p{source.page_number}
+                        {source.document_title || 'Source'}, p. {source.page_number}
                       </div>
                       <div className="source-excerpt"><MathText text={source.text} inline /></div>
                     </button>
@@ -248,12 +260,12 @@ export default function LearnTab() {
             </div>
           ))}
           {busy && <p className="loading">Searching the textbooks…</p>}
-          {error && <p className="upload-msg" style={{ color: 'var(--danger)' }}>{error}</p>}
+          {error && <p className="error-text">{error}</p>}
         </div>
 
         <form className="composer" onSubmit={submit}>
           <textarea
-            rows={3}
+            rows={2}
             value={prompt}
             onChange={(event) => setPrompt(event.target.value)}
             placeholder={exerciseId ? 'Your attempt, or ask for a hint' : 'Ask a follow-up'}
@@ -265,24 +277,19 @@ export default function LearnTab() {
               }
             }}
           />
-          <div className="composer-actions">
-            <span />
-            <button type="submit" className="btn btn-primary" disabled={busy || !prompt.trim() || Boolean(exerciseId && !exercise)}>
-              {busy ? 'Working…' : 'Ask'}
-            </button>
-          </div>
+          <button type="submit" className="btn btn-primary" disabled={busy || !prompt.trim() || Boolean(exerciseId && !exercise)}>
+            {busy ? 'Working…' : 'Ask'}
+          </button>
         </form>
       </div>
 
-      <div className="study-col">
-        <div className="panel pdf-panel">
-          <div className="section-label">{pdfTitle || 'Textbook'}</div>
-          {pdfDocId ? (
-            <PdfViewer documentId={pdfDocId} page={pdfPage} onPageChange={setPdfPage} />
-          ) : (
-            <p className="empty">The cited page opens here.</p>
-          )}
-        </div>
+      <div className="study-page">
+        <div className="section-label">{pdfTitle || 'Textbook'}</div>
+        {pdfDocId ? (
+          <PdfViewer documentId={pdfDocId} page={pdfPage} onPageChange={setPdfPage} />
+        ) : (
+          <p className="empty">The cited page opens here.</p>
+        )}
       </div>
     </div>
   );
