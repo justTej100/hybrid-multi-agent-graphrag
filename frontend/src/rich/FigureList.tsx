@@ -62,7 +62,7 @@ export default function FigureList({ figures, onOpenPage, canOpen = () => true }
         <FigureCard key={figure.id} figure={figure} onOpenPage={canOpen(figure.document_id) ? onOpenPage : undefined} />
       ))}
       {shown.length < figures.length && (
-        <button type="button" className="btn btn-ghost" onClick={() => setExpanded(true)}>
+        <button type="button" className="btn" onClick={() => setExpanded(true)}>
           Show {figures.length - shown.length} more
         </button>
       )}

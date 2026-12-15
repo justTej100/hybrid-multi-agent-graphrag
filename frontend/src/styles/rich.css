@@ -1,13 +1,7 @@
 /* Maths, tables and figures. KaTeX's own styles load with KaTeX. */
 
-/* Let the columns stay narrower than a wide equation or table, so it scrolls in its own box. */
-.study-grid > .study-col,
-.thread,
-.bubble,
-.answer-md { min-width: 0; }
-
 .math-inline .katex,
-.math-display .katex { font-size: 1.1em; }
+.math-display .katex { font-size: 1.03em; }
 .math-display {
   display: block;
   max-width: 100%;
@@ -24,17 +18,16 @@
   overflow-y: hidden;
   vertical-align: middle;
 }
-/* A white system scrollbar would shout on the black page. */
 .math-display,
 .math-wide,
 .table-scroll { scrollbar-width: thin; scrollbar-color: var(--text-muted) transparent; }
 .math-source { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .table-scroll { max-width: 100%; margin: 0 0 0.65rem; overflow-x: auto; }
-.table-scroll table { border-collapse: collapse; font-size: 0.92em; }
+.table-scroll table { border-collapse: collapse; border-top: 2px solid; border-bottom: 2px solid; font-size: 0.95em; }
 .table-scroll th,
-.table-scroll td { padding: 0.35rem 0.7rem; border: 1px solid var(--border); text-align: left; }
-.table-scroll th { font-weight: 600; background: var(--bg-elevated); }
+.table-scroll td { padding: 0.3rem 0.7rem; text-align: left; }
+.table-scroll th { border-bottom: 1px solid; }
 
 .figure-list { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.75rem; margin-top: 0.75rem; }
 .figure-card { flex: 0 1 auto; width: fit-content; max-width: min(100%, 26rem); margin: 0; }
@@ -44,7 +37,6 @@
   height: auto;
   background: #fff;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
 }
 .figure-card figcaption {
   display: flex;
@@ -52,14 +44,13 @@
   align-items: center;
   gap: 0.25rem 0.5rem;
   margin-top: 0.35rem;
-  font-size: 0.8rem;
+  font-size: 0.9rem;
   color: var(--text-muted);
 }
 .figure-missing {
   margin: 0;
   padding: 0.75rem;
   border: 1px dashed var(--border);
-  border-radius: var(--radius);
   color: var(--text-muted);
-  font-size: 0.85rem;
+  font-size: 0.9rem;
 }

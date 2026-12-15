@@ -2,8 +2,8 @@
 
 `global.css` is the main stylesheet. `main.tsx` imports it once, and it imports `rich.css`, which styles maths, tables and figures. There is no CSS framework.
 
-It sets the colours (pure black, with white as the second colour), the Inter type, the centred nav, the page width, form fields, buttons, the book list, and the admin stats. The search home is a centered column with a wide rounded field. The Tutor's tabs share a two-column grid. The Graph page fills the window under the nav, with the search, hint, zoom buttons and concept panel floating over the canvas. The answer or the cards sit on the left. The PDF pane stays tall on a desktop width so the cited page remains visible. Narrow widths stack the columns.
+The site looks like a page of a LaTeX textbook: black ink on white with a dark red accent, and a night version. The colours are at the top, each as `light-dark(light, night)`. After them come the menu on the left, buttons and fields, then one section for each part of the site, and the narrow windows last.
 
-Citation chips, source rows, quiz choice buttons, flipped flashcards, the Tutor tabs, and graph nodes and edges are styled here too. Pages add the right class names and do not ship their own stylesheets.
+Boxes have a thin line above and below and no fill. Pages add the class names and do not ship their own stylesheets. Several screens share a class, so check the others after changing one.
 
-Changing spacing or type for one screen usually means editing this file, then checking the other screens that reuse the same classes, especially the nav and the study grid.
+`fonts` holds Computer Modern (CMU Serif) in regular, italic and bold, cut down to Latin, Greek and punctuation. `OFL.txt` is its licence and has to stay with it.
