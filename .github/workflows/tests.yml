@@ -91,6 +91,7 @@ jobs:
               - frontend/**/*.mjs
               - frontend/**/*.css
               - frontend/**/*.woff2
+              - frontend/**/*.txt
               - frontend/**/*.html
               - frontend/**/*.json
               - frontend/**/*.jsonc
