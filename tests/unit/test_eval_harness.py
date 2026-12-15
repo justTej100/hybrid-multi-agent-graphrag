@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 
-from agents.LangGraphPipeline import PipelineState  # noqa: F401  (import check)
 from evaluation.__main__ import main
 from evaluation.dataset import Question, GoldRef, load_questions
 from evaluation.generate import generate_questions, review_questions
@@ -78,8 +77,8 @@ async def test_compare_counts_wins_losses_and_ties(demo_library) -> None:
     assert (result['wins'], result['losses'], result['ties'], result['n']) == (1, 1, 1, 3)
 
 
-def test_demo_command_runs_offline(capsys, monkeypatch) -> None:
-    monkeypatch.setenv('DATABASE_URL', '')
+def test_demo_command_leaves_the_real_database_alone(capsys, monkeypatch) -> None:
+    monkeypatch.setenv('DATABASE_URL', 'postgresql://nobody@127.0.0.1:1/real')
     assert main(['demo']) == 0
     out = capsys.readouterr().out
     assert 'DEMO' in out and '| hybrid |' in out

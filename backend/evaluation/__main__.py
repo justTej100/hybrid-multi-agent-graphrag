@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -203,6 +204,8 @@ def cmd_review(args: argparse.Namespace) -> int:
 
 
 def cmd_demo(args: argparse.Namespace) -> int:
+    os.environ['DATABASE_URL'] = ''  # the toy books stay in memory, whatever .env says
+
     from evaluation.demo import build_demo_library
 
     async def go() -> int:
