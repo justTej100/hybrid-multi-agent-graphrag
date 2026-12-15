@@ -46,18 +46,22 @@ export default function SignInCard() {
   const error = params.get('error');
 
   return (
-    <div className="panel login-card home-signin" id="sign-in">
-      <p>Sign in with Google to use the tutor, quizzes and flashcards.</p>
-      <p className="login-hint">Anyone can sign in as a guest (a few chats a day). The admin gets full access.</p>
-      {error && ERRORS[error] && <p className="login-error">{ERRORS[error]}</p>}
-      <a href={signInUrl(location)} className="btn btn-primary login-google">
-        <GoogleIcon />
-        Sign in with Google
-      </a>
-      <a href={REPO_URL} target="_blank" rel="noreferrer" className="login-repo">
-        <GitHubIcon />
-        View source on GitHub
-      </a>
+    <div className="panel sign-in" id="sign-in">
+      <p>
+        <b>Sign in</b> to use the tutor, quizzes and flashcards. Anyone can sign in as a guest, with a few chats a day.
+        The admin gets full access.
+      </p>
+      {error && ERRORS[error] && <p className="error-text">{ERRORS[error]}</p>}
+      <div className="sign-in-actions">
+        <a href={signInUrl(location)} className="btn btn-primary login-google">
+          <GoogleIcon />
+          Sign in with Google
+        </a>
+        <a href={REPO_URL} target="_blank" rel="noreferrer">
+          <GitHubIcon />
+          View source on GitHub
+        </a>
+      </div>
     </div>
   );
 }
