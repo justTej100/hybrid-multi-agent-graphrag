@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { getConcept, getGraph, type ConceptDetail, type GraphView } from '../api';
 import GraphCanvas from '../components/GraphCanvas';
+import PageHead from '../components/PageHead';
 import PdfViewer from '../components/PdfViewer';
 import { useMe } from '../me';
 import FigureList from '../rich/FigureList';
@@ -85,6 +86,7 @@ export default function GraphPage() {
       {shown > 0 && <GraphCanvas nodes={nodes} edges={edges} selected={selected} query={query} onSelect={setSelected} />}
 
       <div className="graph-top">
+        <PageHead chapter="Appendix" title="Map of concepts" />
         <div className="graph-search">
           <input
             value={query}
@@ -120,7 +122,7 @@ export default function GraphPage() {
 
       {(error || (graph && (!graph.enabled || shown === 0))) && (
         <div className="graph-message">
-          {error && <p className="upload-msg" style={{ color: 'var(--danger)' }}>{error}</p>}
+          {error && <p className="error-text">{error}</p>}
           {graph && !graph.enabled && <p className="empty">The graph needs a database. Set DATABASE_URL.</p>}
           {graph?.enabled && shown === 0 && <p className="empty">No concepts yet. They appear once a book is uploaded.</p>}
         </div>
@@ -144,10 +146,10 @@ export default function GraphPage() {
             ×
           </button>
           {loadingConcept && <p className="empty">Loading…</p>}
-          {conceptError && <p className="upload-msg" style={{ color: 'var(--danger)' }}>{conceptError}</p>}
+          {conceptError && <p className="error-text">{conceptError}</p>}
           {concept && !loadingConcept && (
-            <div className="concept">
-              <div className="section-label">{concept.type || 'concept'}</div>
+            <div>
+              <p className="chap">{concept.type || 'concept'}</p>
               <h2 className="concept-name">{concept.name}</h2>
               {concept.description && <p className="concept-description"><MathText text={concept.description} /></p>}
               <p className="concept-meta">
@@ -216,7 +218,7 @@ export default function GraphPage() {
                   Study this concept
                 </Link>
               ) : (
-                <p className="graph-cta">
+                <p>
                   <a href={signIn}>Sign in</a> to be quizzed on {concept.name}.
                 </p>
               )}
