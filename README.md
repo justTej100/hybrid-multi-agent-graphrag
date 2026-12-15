@@ -102,7 +102,7 @@ The graph now lives in Postgres (Supabase) next to the documents: `kg_entities`,
 
 The next steps, in order:
 
-1. **Deploy for free:** Render (API), Cloudflare Workers static assets (frontend), Supabase (Postgres, vectors, graph and PDFs), GitHub Actions (book processing), with a scheduled ping so nothing sleeps. The code is ready; [hosting](docs/hosting.md) has the steps.
+1. **Deploy for free:** Render (API), Cloudflare Workers static assets (frontend), Supabase (Postgres, vectors, graph and PDFs), GitHub Actions (book processing), kept awake only while someone uses the site. The code is ready; [hosting](docs/hosting.md) has the steps.
 2. **Mastery on the graph:** every tutor exchange updates a per-concept mastery score, and the graph is coloured by it.
 3. **Spaced review, teach-back and a daily plan:** a scheduler picks the concepts that are due, the tutor writes questions on them, and a teach-back mode marks your own explanations against the book. See [Research and sources](#research-and-sources) for why.
 4. **Equations and figures in exercises and solutions**, which are plain text for now.
@@ -237,7 +237,7 @@ Copy `.env.example` to `.env`. Full key setup is below.
 | `GOOGLE_CLIENT_SECRET` | Yes | Google OAuth secret |
 | `APP_BASE_URL` | Yes | The address of the site: `http://localhost:8000` on your computer. Sign-in returns there, and emails link to it |
 | `GOOGLE_REDIRECT_URI` | Optional | Only if Google must return somewhere other than `<APP_BASE_URL>/auth/google/callback` |
-| `GEMINI_API_KEY`, `_2` to `_9` | Yes (one) | Tutor answers for guests. Several free keys take turns |
+| `GEMINI_API_KEY` | Yes | Tutor answers for guests. One key, or any number separated by commas, which take turns |
 | `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_AI_TOKEN` | With a database | Embeddings for search, on Workers AI. The token needs Workers AI rights only |
 | `DATABASE_URL` | Recommended | Supabase Postgres URI — vectors + document metadata |
 | `SUPABASE_URL` | Recommended | Project URL for Storage + dashboard links |
@@ -255,7 +255,7 @@ Copy `.env.example` to `.env`. Full key setup is below.
 | `DEEPSEEK_MODEL` | Optional | DeepSeek model (default `deepseek-flash`, with thinking turned off) |
 | `LLM_PROVIDERS`, `LLM_<NAME>_…` | Optional | Add OpenAI-compatible services. See [models and keys](docs/hosting.md#models-and-keys) |
 | `REFINER_LLM`, `QUERY_LLM`, `RESPONSE_LLM`, `EVAL_LLM`, `TUTOR_LLM`, `GRAPH_LLM` | Optional | Models for one agent, in order, such as `gemini,groq` |
-| `<KEY>_2` to `<KEY>_9`, `<KEY>_FREE` | Optional | More keys, and whether a key is free (`yes`) or paid (`no`). Free ones take turns, paid ones are backups |
+| `<KEY>_FREE`, `<KEY>_2` and up | Optional | Whether the keys in a setting are free (`yes`) or paid (`no`), and more settings for keys with another mark. Free keys take turns, paid ones are backups |
 | `GUESTS_MAY_USE_PAID_MODELS` | Optional | `yes` lets guests' questions reach paid models (default `no`) |
 | `INGEST_RUNNER` | Optional | Who processes books: `local` (inside the API) or `github`. Default `local`, or `github` in production |
 | `INGEST_CONCURRENCY` | Optional | Pages sent to DeepSeek at once (default `8`, at most `32`) |
@@ -302,7 +302,7 @@ Guest defaults: 1 chat every 5 minutes and 10 chats/day (`GUEST_CHAT_COOLDOWN_SE
 
 1. Go to [Google AI Studio → API keys](https://aistudio.google.com/apikey)
 2. **Create API key** (use an existing Google Cloud project or create one)
-3. Paste into `.env` as `GEMINI_API_KEY`
+3. Paste into `.env` as `GEMINI_API_KEY`. Several free keys go in the same line, separated by commas, and take turns
 
 Used for **chat**: `gemini-3.5-flash-lite` by default (override with `GEMINI_MODEL`).
 
@@ -483,7 +483,7 @@ uvicorn api.main:app --app-dir backend --host 0.0.0.0 --port $PORT
 
 ### Free hosting plan
 
-The target is Cloudflare Workers (static assets plus a small proxy Worker) for the frontend, Render's free tier for the API and Supabase for the database, graph and PDFs, with a keep-alive ping and books processed on GitHub Actions. [docs/hosting.md](docs/hosting.md) has the full plan: why this split, the free-tier limits, setup steps for every service and key, how to add a book, a capacity estimate and a pre-launch checklist.
+The target is Cloudflare Workers (static assets plus a small proxy Worker) for the frontend, Render's free tier for the API and Supabase for the database, graph and PDFs, kept awake by the site only while it is in use, and books processed on GitHub Actions. [docs/hosting.md](docs/hosting.md) has the full plan: why this split, the free-tier limits, setup steps for every service and key, how to add a book, a capacity estimate and a pre-launch checklist.
 
 ---
 

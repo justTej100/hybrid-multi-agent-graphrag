@@ -295,9 +295,9 @@ The choices that shape Argus, why each was made, what it costs, and when to look
 
 **Decision.** `llm_providers.py` reads every provider from environment variables: Gemini, DeepSeek and any OpenAI-compatible service. Each agent and the graph can have its own ordered list. With nothing set, it works as before.
 
-- **The next model is tried only for quota, timeouts and outages.** A refused key or request stops and is logged. Moving on would hide a mistake, and might quietly move the bill to another provider.
+- **The next model is tried only for quota, timeouts and outages.** A refused request stops and is logged, and so does a refused key unless the same model has another free one. Moving on would hide a mistake, and might quietly move the bill to another provider.
 - **Free or paid is marked per key, and unknown means paid.** A backup key is often the paid one, so a mark per provider would let guests through. The list is filtered before the first call, so a guest cannot fall back to a paid model.
-- **Free keys take turns, paid ones wait.** The owner has several free Gemini keys and wants them used evenly, so consecutive calls go to different keys. A paid key is still only a backup. *This replaced "no rotation".* Google counts limits per project and forbids getting around them, so this evens out the load; it is not promised to give more. See [several keys](hosting.md#several-keys).
+- **Free keys take turns, paid ones wait.** The owner has several free Gemini keys, does not know how many there will be, and wants them used evenly. So one setting takes any number of keys, and consecutive calls go to different ones. A paid key is still only a backup. *This replaced "no rotation".* Google counts limits per project and forbids getting around them, so this evens out the load; it is not promised to give more. See [several keys](hosting.md#several-keys).
 - **Wrong settings stop the start.** What the settings cannot show, such as a model that does not really support tool calls, gives an error on first use that names the agent and the model.
 - **Provider error texts are dropped.** They can quote part of a key or the book. Logs hold the agent, model, type of error and status. Only the admin sees which model answered.
 
@@ -426,3 +426,15 @@ The rules were adjusted on some of these pages, and one book is not all books. N
 **Cost.** Processing takes longer. The checks do not catch everything: a wrong sign or a swapped index has the same letters. A paragraph with a formula loses its original line breaks, and sometimes the hyphen of a word that was split over two lines. MinerU's licence asks online services to say that they use it (the README does) and needs a commercial licence for very large companies.
 
 **Revisit when** books with scanned pages should work, or a run on GitHub turns out to be too slow.
+
+### 33. Keep the server awake only while someone is using the site
+
+**Context.** Render's free server sleeps after 15 quiet minutes and needs about a minute to wake. The plan was an outside service that pings it day and night.
+
+**Decision.** The site does it. A tab that is in view and was used in the last half hour sends one small request every 10 minutes. When nobody is there, the server sleeps.
+
+**Why.** No extra account to keep, no use of the 750 free hours at night, and no traffic made only to look busy.
+
+**Cost.** The first visitor after a quiet spell waits about a minute, and the page says why. The server also forgets which key had the last turn, so turns start in any order after a restart. Supabase no longer gets a ping; the hourly GitHub run is its activity.
+
+**Revisit when** visitors leave during that first minute. A paid Render service does not sleep.

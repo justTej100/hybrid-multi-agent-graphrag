@@ -592,6 +592,12 @@ flowchart LR
     R -- "answer, cookie or redirect" --> B
 ```
 
+### Keeping the server awake
+
+Render's free server sleeps after 15 minutes without a request. [`keepAwake.ts`](../../frontend/src/keepAwake.ts) sends a small request to `/health` every 10 minutes, but only while the tab is in view and was used in the last half hour. Coming back to the tab after a while sends one at once, so the server starts waking before the first click. It runs only in the built site, not in development or the demo.
+
+If the server is asleep on a first visit, [`Waking.tsx`](../../frontend/src/components/Waking.tsx) explains the wait after four seconds.
+
 ### Why the login cookie needs it
 
 After Google sign-in, the server sets a cookie called `argus_session`. The browser sends it with every request, which is how the API knows you. It is set with:
@@ -668,7 +674,8 @@ A new API address needs a line here as well as in the Worker's two lists.
 | [`worker/index.test.mjs`](../../frontend/worker/index.test.mjs) | 5 | Which addresses are forwarded, methods and bodies, redirects with cookies, and that a browser cannot fake its address |
 | [`tests/pagePicker.test.mjs`](../../frontend/tests/pagePicker.test.mjs) | 15 | The skip and solution rules on invented books, 1000 pages in under a second, and reading ranges |
 | [`tests/richText.test.mjs`](../../frontend/tests/richText.test.mjs) | 14 | Formulas, tables and figures, and that text can never become HTML |
-| [`tests/screens.test.mjs`](../../frontend/tests/screens.test.mjs) | 13 | The real app clicked through as a visitor, a guest and the admin: signing in, who sees which page, asking, quizzes, empty decks, solutions and deleting a book |
+| [`tests/keepAwake.test.mjs`](../../frontend/tests/keepAwake.test.mjs) | 4 | When the site keeps the server awake: only while someone is using it |
+| [`tests/screens.test.mjs`](../../frontend/tests/screens.test.mjs) | 14 | The real app clicked through as a visitor, a guest and the admin: signing in, who sees which page, asking, quizzes, empty decks, solutions and deleting a book |
 | [`tests/api.test.mjs`](../../frontend/tests/api.test.mjs) | 4 | Errors always have a message, only a 401 means signed out, and the sign-in link from Home and from the graph |
 | [`tests/books.test.mjs`](../../frontend/tests/books.test.mjs) | 1 | Which books can be studied |
 | [`tests/resumeSession.test.mjs`](../../frontend/tests/resumeSession.test.mjs) | 2 | Which saved session is opened again |

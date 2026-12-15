@@ -333,10 +333,11 @@ flowchart TD
     N -- "no" --> E["429 or 503 for the person"]
 ```
 
-- A refused key (401 or 403) does not move on. That would hide the mistake, and could move the bill to another provider.
-- When another model is waiting, a call gets 45 seconds and one attempt.
+- A refused key (401 or 403) is logged as an error. It only moves on to another **free** key of the same model, and is then left alone for an hour. It never moves on to another provider, which could move the bill.
+- When the service itself is down (5xx or a timeout), its other keys cannot help. After two of them the call goes to the next model, or stops.
+- When another model or key is waiting, a call gets 45 seconds and one attempt.
 - A resting model moves to the end of the list. It is still used if the others fail.
-- Free keys for the same model take turns, one call each. Paid keys do not: they are used in order, and only after a failure. `in_order()` in [`llm_fallback.py`](../../backend/llm_fallback.py) decides this for every call.
+- Free keys for the same model take turns, one call each, however many there are. After a restart they begin in any order, so the first key is not worn out. Paid keys do not: they are used in order, and only after a failure. `in_order()` in [`llm_fallback.py`](../../backend/llm_fallback.py) decides this for every call.
 - The rests and the turns are kept in memory, so a restart forgets them.
 
 [Decision 25](../design-decisions.md#25-a-model-per-agent-with-backups-that-cannot-cost-guests-money) has the reasons.

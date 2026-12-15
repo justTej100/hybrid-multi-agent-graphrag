@@ -356,6 +356,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `tests/books.test.mjs` | Tests which books can be studied |
 | `tests/deck.test.mjs` | Tests what an empty deck says |
 | `tests/devProxy.test.mjs` | Tests which addresses the dev server sends to the API |
+| `tests/keepAwake.test.mjs` | Tests that the server is only kept awake while someone uses the site |
 | `tests/exerciseText.test.mjs` | Tests joining the broken lines of a PDF |
 | `tests/pagePicker.test.mjs` | Tests the page suggestions and page ranges |
 | `tests/quizAnswer.test.mjs` | Tests quiz marking |
@@ -374,6 +375,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `exerciseText.ts` | Joins the lines of an exercise that the PDF broke up |
 | `main.tsx` | Starts the site |
 | `me.tsx` | Shares who is signed in with every page |
+| `keepAwake.ts` | Keeps the server awake while someone uses the site |
 | `pdfWorker.ts` | Tells the PDF reader where its background script is |
 | `signIn.ts` | Builds the Google sign-in link, which remembers the page the visitor wanted |
 | `types.ts` | Describes the data the API returns |
@@ -399,6 +401,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `Layout.tsx` | Draws the menu bar around each page |
 | `PdfViewer.tsx` | Opens a book at a page |
 | `ProtectedRoute.tsx` | Sends visitors who aren't signed in back to Home |
+| `Waking.tsx` | Says that the server is waking up when the first answer takes long |
 | `SignInCard.tsx` | Shows the Google sign-in button and any sign-in error |
 | `admin/BookManager.tsx` | Lists, uploads, shares and deletes books, and handles flashcard email signups |
 | `admin/ReadAgainModal.tsx` | Says what reading a book again does, and starts it |

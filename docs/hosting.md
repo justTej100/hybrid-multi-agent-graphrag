@@ -19,7 +19,7 @@ flowchart LR
     A -->|takes pages from the queue| S
     A -->|embeds pages| W
     A --> D
-    P[Uptime pinger, every ~10 min] --> C
+    B -->|a ping every 10 min, only while in use| C
 ```
 
 | Piece | Service | What it holds or does |
@@ -30,14 +30,14 @@ flowchart LR
 | Ingestion | **GitHub Actions**, free for public repositories | Embeds uploaded pages and builds the graph. Starts after an upload, and every hour in case something was missed |
 | Embeddings | **Cloudflare Workers AI**, free daily allowance | Turns pages and questions into vectors with `bge-base-en-v1.5` |
 | Models | **Gemini** free tier, **DeepSeek** pay-as-you-go | Gemini answers guests. DeepSeek answers the admin and builds the graph |
-| Keep-alive | An uptime pinger (UptimeRobot or cron-job.org) | Stops Render from sleeping and Supabase from pausing |
+| Keep-alive | The site itself, [`keepAwake.ts`](../frontend/src/keepAwake.ts) | Keeps Render awake while someone uses the site. No other service is involved |
 
 ## Limits that shape the plan
 
 | Service | Limit | What it means for Argus |
 |---|---|---|
-| Render free | Sleeps after 15 minutes without requests; waking takes about 30–60 s. 750 instance hours a month. 512 MB RAM | A pinger keeps it awake. One service running all month uses about 744 hours, so there is room for exactly one free service. Books are processed elsewhere |
-| Supabase free | 500 MB database, 1 GB file storage, **50 MB per file**, 2 free projects. Pauses after 7 days without database activity. The session pooler allows 15 connections by default | A PDF over 50 MB is refused. The pinger must reach the database, not just the API. The API uses at most 7 connections and an ingestion run at most 4, so both fit |
+| Render free | Sleeps after 15 minutes without requests; waking takes about 30–60 s. 750 instance hours a month. 512 MB RAM | The site keeps it awake only while someone is using it, and says so when the first visitor has to wait. Books are processed elsewhere |
+| Supabase free | 500 MB database, 1 GB file storage, **50 MB per file**, 2 free projects. Pauses after 7 days without database activity. The session pooler allows 15 connections by default | A PDF over 50 MB is refused. The hourly GitHub run looks into the queue, which counts as activity. The API uses at most 7 connections and an ingestion run at most 4, so both fit |
 | Cloudflare Workers free | Static files are free and unlimited. Requests that run the Worker count toward 100,000 a day. 10 ms of CPU per request, not counting time spent waiting | Only API calls run the Worker. PDFs upload straight to Supabase, so they never pass through it |
 | GitHub Actions | A job may run for 6 hours. Scheduled runs can be late, and in a public repository GitHub turns schedules off after 60 days without repository activity | A run stops taking pages after 5 hours and the next one carries on. If the schedule is turned off, uploads still start a run themselves |
 | Workers AI free | 10,000 neurons a day, 3,000 embedding requests a minute, 100 texts per request. The model reads 512 tokens of each text and ignores the rest | Two or three books a day. See [Embedding limits](#embedding-limits). Chunks that may be too long are split first |
@@ -68,7 +68,7 @@ There is no table or bucket to create. The API runs `database/schema.sql` when i
 
 ### 3. Gemini, and DeepSeek if you want it
 
-1. In [Google AI Studio](https://aistudio.google.com/apikey) press *Create API key*. Copy your keys to `GEMINI_API_KEY`, `GEMINI_API_KEY_2`, `_3` and `_4`. One is enough to start. See [several keys](#several-keys) for what more of them do.
+1. In [Google AI Studio](https://aistudio.google.com/apikey) press *Create API key*. Put it in `GEMINI_API_KEY`. That one setting takes as many keys as you like, separated by commas: `first,second,third`. One is enough to start, and you can add more at any time. Use only keys from projects without billing, or guests can spend money. See [several keys](#several-keys) for what more of them do.
 2. On the free tier Google may use what you send to improve its products. That includes the book excerpts an answer is based on.
 3. Optional: a key from [platform.deepseek.com](https://platform.deepseek.com) with a few dollars on it (`DEEPSEEK_API_KEY`) builds the concept graph and answers the admin. Without it, set the GitHub variable `GRAPH_BUILDER` to `free` in step 7, which builds a simpler graph for nothing.
 
@@ -126,9 +126,15 @@ What the Worker (`frontend/worker/index.js`) does:
 - **Redirects** go back to the browser, so Google sign-in works.
 - **The visitor's address** is passed along with `PROXY_SECRET`. The API needs it to limit public concept lookups per visitor (60 a minute). It ignores an address that comes without the right secret, because anyone can call Render directly.
 
-### 9. Keep it awake
+### 9. Sleeping and waking
 
-Ping `https://<your-site>/graph/data` every 10 minutes with UptimeRobot or cron-job.org. The request wakes Render and runs a database query, which keeps Supabase from pausing. `/health` would never touch the database. Check Render's terms before relying on any keep-alive.
+There is nothing to set up. Render's free server falls asleep after 15 minutes without a request, and the site only keeps it awake while someone is there:
+
+- While a tab is in view and was used in the last half hour, it sends one small request to `/health` every 10 minutes.
+- A tab in the background, or one that was left open, sends nothing. The server can then sleep.
+- The first visitor after a quiet spell waits about a minute. After four seconds the page says *Waking up the server*.
+
+**Supabase** pauses a free project after 7 days without database activity. The hourly run on GitHub looks into the queue, so that does not happen while the schedule is on. GitHub turns schedules off in a public repository after 60 days without a commit or other activity. If you stop working on the project for that long, turn the schedule on again under *Actions → Ingest books*. A paused project has to be resumed by hand in Supabase; the data is kept.
 
 Then go through [before going live](#before-going-live).
 
@@ -176,22 +182,23 @@ With only `GEMINI_API_KEY` and `DEEPSEEK_API_KEY` set, guests get Gemini, and yo
 
 **Choose models per agent.** `REFINER_LLM`, `QUERY_LLM`, `RESPONSE_LLM`, `EVAL_LLM`, `TUTOR_LLM` and `GRAPH_LLM` each take a list such as `gemini,groq` or `deepseek,groq:some-model`. The first one is used, and the others stand in for it. A model picked on the Tutor page goes before the list.
 
-**When a model fails.** If it is out of quota or credit, too slow (45 s) or down, the next one is tried, and the failed one is tried last for a minute. A refused key or a refused request does not move on: it is a mistake to fix, so it is logged and you see which agent and model it was. A misspelt name, a missing key or a model marked as unable to do the job stops the server from starting, with the variable named in the log. Render then keeps the previous version running.
+**When a model fails.** If it is out of quota or credit, too slow (45 s) or down, the next one is tried, and the failed one is tried last for a minute. A refused request does not move on: it is a mistake to fix, so it is logged and you see which agent and model it was. A refused key only moves on to another free key of the same model. A misspelt name, a missing key or a model marked as unable to do the job stops the server from starting, with the variable named in the log. Render then keeps the previous version running.
 
 **Free and paid.** Guests only ever reach keys that count as free. The first Gemini key does; every other key is paid unless you set `<key name>_FREE=yes`, for example `LLM_GROQ_API_KEY_FREE=yes`.
 
-- If billing is on for the Gemini project, set `GEMINI_API_KEY_FREE=no`, or guests can spend money.
+- Keep a Gemini key with billing out of `GEMINI_API_KEY`, or guests can spend money. Put it in `GEMINI_API_KEY_2`, which counts as paid. If all your keys have billing, set `GEMINI_API_KEY_FREE=no`.
 - The mark belongs to the key, not the model. If one key reaches both free and paid models, as on OpenRouter, add it as two providers and mark only the one with free models. Do not name a paid model behind a free mark.
 - `GUESTS_MAY_USE_PAID_MODELS=yes` lifts the rule.
 
-<a id="several-keys"></a>**Several keys for one provider.** `GEMINI_API_KEY_2` to `_9` (and the same for the others) work next to the first.
+<a id="several-keys"></a>**Several keys for one provider.** Every key setting takes any number of keys, separated by commas. All keys in one setting are free, or all are paid. For a different mark use a second setting that ends in a number, such as `GEMINI_API_KEY_2`; there is no limit on those either. A key that is listed twice counts once.
 
-- **Free keys take turns**, one call each. A question uses about five calls, so they are spread over the keys. A key that is out of quota rests for a minute, and the others go on.
+- **Free keys take turns**, one call each. A question uses about five calls, so they are spread over the keys. A key that is out of quota rests for a minute, and the others go on. A key that is refused, for example because you deleted it, is logged and left alone for an hour.
+- **Keys do not help when the service itself is down**, so then only two are tried and you get an answer or an error quickly.
 - **Paid keys do not take turns.** A paid key is a backup: it is used only when the ones before it fail.
-- **More keys do not always mean more quota.** Gemini's limits [apply per project, not per key](https://aistudio.google.com/docs/rate-limits), so four keys of one project share one allowance. Groq counts [per organisation](https://console.groq.com/docs/rate-limits), and OpenRouter says [more accounts or keys change nothing](https://openrouter.ai/docs/api-reference/limits).
+- **More keys do not always mean more quota.** Gemini's limits [apply per project, not per key](https://aistudio.google.com/docs/rate-limits), so ten keys of one project share one allowance. Groq counts [per organisation](https://console.groq.com/docs/rate-limits), and OpenRouter says [more accounts or keys change nothing](https://openrouter.ai/docs/api-reference/limits).
 - **Know the rules before you spread them over projects or accounts.** [Google's API terms](https://developers.google.com/terms) forbid getting around its limits. Keys made for that purpose could be blocked, together with the project or account behind them.
 
-**The graph** is built on GitHub Actions, so its settings go there: the repository variables `GRAPH_LLM` and `LLM_PROVIDERS`, and the secrets `GEMINI_API_KEY` (to `_4`) or `DEEPSEEK_API_KEY_2` if the list needs them. A provider you added also needs its `LLM_<NAME>_…` lines in the last step of `ingest.yml`, because a workflow only sees the secrets it names.
+**The graph** is built on GitHub Actions, so its settings go there: the repository variables `GRAPH_LLM` and `LLM_PROVIDERS`, and the secret `GEMINI_API_KEY` if the list needs it. It takes several keys there too, and so does `DEEPSEEK_API_KEY`. A provider you added also needs its `LLM_<NAME>_…` lines in the last step of `ingest.yml`, because a workflow only sees the secrets it names.
 
 Using Workers AI for chat spends the same 10,000 neurons a day as the embeddings, and the app does not count that part.
 
@@ -259,7 +266,7 @@ Done in code, but not yet tried on the real services:
 - [ ] Search gives sensible pages. To check it properly, [compare embedding models](../backend/evaluation/README.md#comparing-embedding-models)
 - [ ] After the first book with equations, the Admin page shows most of its pages with equations, figures and tables as read, and a figure opens beside an answer
 - [ ] The storage buckets are private
-- [ ] The keep-alive is on, and Render stays awake
+- [ ] With the site closed for 20 minutes, the first visit wakes Render and shows *Waking up the server*. With the site in use, Render stays awake
 - [ ] A reminder is set for the GitHub token's expiry date
 
 ## Sources
