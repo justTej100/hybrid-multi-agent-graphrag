@@ -45,7 +45,7 @@ export default function DemoPdfViewer({ documentId, file, page, onPageChange }: 
   }
 
   return (
-    <div className="pdf-panel">
+    <div>
       <div className="pdf-toolbar">
         <span>
           Page <input type="number" min={1} max={total} value={current} onChange={(e) => go(Number(e.target.value) || 1)} /> / {total}

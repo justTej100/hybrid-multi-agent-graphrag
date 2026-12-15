@@ -15,9 +15,8 @@ body {
   align-items: center;
   gap: 0.5rem 1.25rem;
   padding: 0.55rem 1rem;
-  background: #1a1405;
-  border-top: 1px solid #a16207;
-  color: #fde68a;
+  background: #222222;
+  color: #eeeeee;
   font-size: 0.8rem;
 }
 
@@ -29,27 +28,27 @@ body {
 }
 
 .demo-chip {
+  color: inherit;
   padding: 0.2rem 0.55rem;
-  border: 1px solid #a16207;
-  border-radius: 999px;
+  border: 1px solid #777777;
+  border-radius: 3px;
   background: transparent;
-  color: #fde68a;
   font: inherit;
   text-decoration: none;
   cursor: pointer;
 }
 
 .demo-chip:hover {
-  background: rgba(250, 204, 21, 0.12);
+  background: #3a3a3a;
 }
 
 .demo-chip.active {
-  background: #facc15;
-  color: #1a1405;
+  background: #eeeeee;
+  color: #111111;
 }
 
 .demo-tip {
-  color: #d6b45a;
+  color: #bbbbbb;
 }
 
 .demo-page {
@@ -57,10 +56,8 @@ body {
   max-width: 560px;
   min-height: 520px;
   padding: 1.5rem 1.75rem;
-  background: #f8f7f2;
+  background: #ffffff;
   color: #1f2328;
-  border-radius: 4px;
-  font-family: Georgia, 'Times New Roman', serif;
 }
 
 .demo-page-head {
@@ -68,7 +65,7 @@ body {
   justify-content: space-between;
   padding-bottom: 0.5rem;
   margin-bottom: 1rem;
-  border-bottom: 1px solid #d0d0c8;
+  border-bottom: 1px solid #cccccc;
   font-size: 0.8rem;
   color: #5b6068;
 }
@@ -82,12 +79,11 @@ body {
   height: 0.6rem;
   margin: 0.6rem 0;
   border-radius: 3px;
-  background: #e3e2db;
+  background: #e4e4e4;
 }
 
 .demo-page-note {
   margin-top: 1.5rem;
-  font-family: var(--font);
   font-size: 0.75rem;
   color: #6b6f76;
 }
