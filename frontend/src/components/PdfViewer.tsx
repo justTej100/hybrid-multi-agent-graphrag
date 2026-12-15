@@ -219,7 +219,7 @@ export default function PdfViewer({ documentId, file, page, onPageChange }: Prop
         : documentId ?? 'buffer';
 
   return (
-    <div className="pdf-panel">
+    <div>
       <div className="pdf-toolbar">
         <span>
           Page{' '}

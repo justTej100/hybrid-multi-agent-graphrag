@@ -3,6 +3,7 @@ import FlashcardsTab from '../components/tutor/FlashcardsTab';
 import LearnTab from '../components/tutor/LearnTab';
 import PracticeTab from '../components/tutor/PracticeTab';
 import QuizTab from '../components/tutor/QuizTab';
+import PageHead from '../components/PageHead';
 import BookManager from '../components/admin/BookManager';
 
 const TABS = [
@@ -24,7 +25,8 @@ export default function TutorPage() {
   const [params, setParams] = useSearchParams();
   const requested = params.get('tab');
   const tab: TabId = isTab(requested) ? requested : 'learn';
-  const current = TABS.find((item) => item.id === tab)!;
+  const index = TABS.findIndex((item) => item.id === tab);
+  const current = TABS[index];
 
   function choose(id: TabId) {
     // Changing tab drops the one-off ?q= and ?document= so the Learn tab does not ask again.
@@ -32,7 +34,8 @@ export default function TutorPage() {
   }
 
   return (
-    <div className="tutor-page">
+    <div>
+      <PageHead chapter={`Chapter ${index + 1}`} title={current.label} />
       <div className="tutor-tabs" role="tablist" aria-label="Study mode">
         {TABS.map((item) => (
           <button
@@ -46,8 +49,8 @@ export default function TutorPage() {
             {item.label}
           </button>
         ))}
-        <span className="tutor-tab-hint">{current.hint}</span>
       </div>
+      <p className="tutor-tab-hint">{current.hint}.</p>
       <div role="tabpanel">
         {tab === 'learn' && <LearnTab key={params.get('exercise') ?? ''} />}
         {tab === 'practice' && <PracticeTab />}
