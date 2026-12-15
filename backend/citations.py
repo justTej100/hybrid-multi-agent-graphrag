@@ -82,31 +82,19 @@ def extract_citation_refs(text: str) -> list[tuple[str | None, int]]:
     return refs
 
 
-def extract_page_citations(text: str) -> list[int]:
-    """Return ordered unique page numbers from every tag form."""
-    pages: list[int] = []
-    seen: set[int] = set()
-    for _, page in extract_citation_refs(text):
-        if page not in seen:
-            seen.add(page)
-            pages.append(page)
-    return pages
-
-
 def parse_citation_tag(tag: str) -> tuple[str | None, int] | None:
     """Parse one tag such as '[p3]', '[b2 p3]' or '[p3:s1]'."""
     refs = extract_citation_refs(tag)
     return refs[0] if refs else None
 
 
-def resolve_document_id(page: int, sources: list[dict], sentence: int = 0, label: str | None = None) -> str | None:
+def resolve_document_id(page: int, sources: list[dict], label: str | None = None) -> str | None:
     """Pick the document a citation points to among the retrieved sources.
 
     With a book label the match is exact. Without one, a page found in a single
     book resolves to it; a page found in several books falls back to the first,
     which is why labelled tags exist.
     """
-    del sentence  # page-level citations only
     if label:
         for source in sources:
             if str(source.get('book_label') or '').lower() == label.lower():

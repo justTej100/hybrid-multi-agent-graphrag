@@ -16,11 +16,6 @@ def missing(page_number: int, what: str = 'equation') -> str:
     return f'[{what}, see page {page_number}]'
 
 
-def without_maths(text: str) -> str:
-    """The text with formulas taken out, for rules that only understand words."""
-    return SPAN.sub(' ', text)
-
-
 def window(text: str, start: int, end: int) -> tuple[int, int]:
     """The same range, made smaller where it would start or end inside a formula."""
     for match in SPAN.finditer(text):

@@ -8,7 +8,7 @@ from api.routers.graph import excerpt
 from extraction.latex import doubt, problem, tidy, without_stop
 from ingestion.chunking import MAX_CHUNK_TOKENS, chunk_pages
 from ingestion.tokens import estimate_tokens
-from maths import RULE, SPAN, mend, shorten, without_maths
+from maths import RULE, SPAN, mend, shorten
 
 INLINE = r'\(\frac{a}{b}\)'
 DISPLAY = r'\[\sum_{i=1}^{n} x_{i}^{2} + \sqrt{y}\]'
@@ -50,7 +50,7 @@ def test_chunks_never_cut_a_formula(position) -> None:
     text = words[:position] + DISPLAY + ' ' + words[position:] + INLINE + ' ' + words
     chunks = _chunks(text, chunk_size=300, chunk_overlap=60)
     for chunk in chunks:
-        assert '\\' not in without_maths(chunk)
+        assert '\\' not in SPAN.sub('', chunk)
         assert len(chunk) <= 300 and estimate_tokens(chunk) <= MAX_CHUNK_TOKENS
     assert any(DISPLAY in chunk for chunk in chunks) and any(INLINE in chunk for chunk in chunks)
 
@@ -75,7 +75,7 @@ def test_shortening_and_excerpts_stop_before_a_formula() -> None:
     assert shorten(text, 18) == 'The area is '
     assert shorten(text, 999) == text
     for limit in range(20, 300, 7):
-        assert '\\' not in without_maths(excerpt(('word ' * 20 + DISPLAY + ' ') * 5, 'word', limit))
+        assert '\\' not in SPAN.sub('', excerpt(('word ' * 20 + DISPLAY + ' ') * 5, 'word', limit))
 
 
 def test_backslashes_that_json_swallowed_come_back_only_in_formulas() -> None:

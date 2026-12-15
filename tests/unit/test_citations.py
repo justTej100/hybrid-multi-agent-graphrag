@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from citations import (
-    extract_page_citations,
     is_citation_only,
     resolve_document_id,
     strip_citation_tags,
@@ -14,10 +13,6 @@ def test_resolve_document_id_by_page():
         {'document_id': 'doc-b', 'page_number': 5},
     ]
     assert resolve_document_id(3, sources) == 'doc-a'
-
-
-def test_extract_page_citations_dedupes():
-    assert extract_page_citations('[p1] text [p1] [p2]') == [1, 2]
 
 
 def test_is_citation_only_detects_page_tags_without_prose():

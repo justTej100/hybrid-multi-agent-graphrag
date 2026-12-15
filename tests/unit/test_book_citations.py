@@ -5,7 +5,6 @@ from agents.ResponseAgent import _format_context
 from citations import (
     assign_book_labels,
     extract_citation_refs,
-    extract_page_citations,
     is_citation_only,
     parse_citation_tag,
     resolve_document_id,
@@ -40,7 +39,6 @@ def test_several_books_get_book_tags_so_page_42_is_not_ambiguous() -> None:
 def test_parsing_every_tag_form() -> None:
     text = 'See [p3], [b2 p42], [B1 p5] and the old [p9:s2]. Again [p3].'
     assert extract_citation_refs(text) == [(None, 3), ('b2', 42), ('b1', 5), (None, 9)]
-    assert extract_page_citations(text) == [3, 42, 5, 9]
     assert parse_citation_tag('[b2 p42]') == ('b2', 42)
     assert parse_citation_tag('no tag') is None
 
