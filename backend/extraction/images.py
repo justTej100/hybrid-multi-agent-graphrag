@@ -22,12 +22,7 @@ def _bucket():
     client = storage._client().storage
     global _bucket_checked
     if not _bucket_checked:
-        try:
-            client.get_bucket(name)
-        except Exception:
-            client.create_bucket(
-                name, options={'public': False, 'file_size_limit': MAX_IMAGE_BYTES, 'allowed_mime_types': ['image/webp']}
-            )
+        storage.ensure_private_bucket(client, name, MAX_IMAGE_BYTES, 'image/webp')
         _bucket_checked = True
     return client.from_(name)
 

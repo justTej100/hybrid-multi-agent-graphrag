@@ -74,3 +74,30 @@ def test_upload_requires_service_key_when_supabase_backend(monkeypatch: pytest.M
 
     with pytest.raises(storage.StorageError, match='SUPABASE_SERVICE_KEY'):
         storage.upload_pdf('doc-1', 'book.pdf', b'%PDF-1.4')
+
+
+def test_a_bucket_that_was_made_public_is_made_private_again() -> None:
+    from types import SimpleNamespace
+
+    import storage
+
+    changed: list = []
+
+    class Buckets:
+        def __init__(self, public: bool | None):
+            self.public = public
+
+        def get_bucket(self, name):
+            if self.public is None:
+                raise RuntimeError('not found')
+            return SimpleNamespace(public=self.public)
+
+        def create_bucket(self, name, options):
+            changed.append(('create', options['public']))
+
+        def update_bucket(self, name, options):
+            changed.append(('update', options['public']))
+
+    for public in (None, False, True):
+        storage.ensure_private_bucket(Buckets(public), 'books', 10, 'application/pdf')
+    assert changed == [('create', False), ('update', False)]

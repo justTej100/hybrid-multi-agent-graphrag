@@ -99,16 +99,21 @@ def _client():
     return create_client(os.environ['SUPABASE_URL'], supabase_write_key() or '')
 
 
-def _ensure_bucket() -> None:
-    """Create the storage bucket if it does not exist yet: private, PDFs only, with a size limit."""
-    storage = _client().storage
+def ensure_private_bucket(storage, name: str, max_bytes: int, mime_type: str) -> None:
+    """Create a bucket if it does not exist yet. One that was made public by hand is made private again."""
+    options = {'public': False, 'file_size_limit': max_bytes, 'allowed_mime_types': [mime_type]}
     try:
-        storage.get_bucket(_bucket_name())
+        bucket = storage.get_bucket(name)
     except Exception:
-        storage.create_bucket(
-            _bucket_name(),
-            options={'public': False, 'file_size_limit': MAX_PDF_BYTES, 'allowed_mime_types': ['application/pdf']},
-        )
+        storage.create_bucket(name, options=options)
+        return
+    if getattr(bucket, 'public', False) is True:
+        logger.warning('The storage bucket %s was public. Making it private.', name)
+        storage.update_bucket(name, options)
+
+
+def _ensure_bucket() -> None:
+    ensure_private_bucket(_client().storage, _bucket_name(), MAX_PDF_BYTES, 'application/pdf')
 
 
 def _upload_local(document_id: str, data: bytes) -> str:
