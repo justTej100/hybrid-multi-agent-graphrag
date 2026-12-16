@@ -1,13 +1,19 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { getGraph, listDocuments } from '../api';
 import { studyBooks } from '../books';
 import PageHead from '../components/PageHead';
-import SignInCard from '../components/SignInCard';
 import type { Document } from '../types';
 import { useMe, useMeLoaded } from '../me';
 
+const SIGN_IN_ERRORS: Record<string, string> = {
+  unauthorized: 'Your Google account is not authorized.',
+  oauth_failed: 'Google sign-in failed. Please try again.',
+};
+
 export default function HomePage() {
+  const [params] = useSearchParams();
+  const signInError = SIGN_IN_ERRORS[params.get('error') ?? ''];
   const navigate = useNavigate();
   const me = useMe();
   const loaded = useMeLoaded();
@@ -38,6 +44,7 @@ export default function HomePage() {
     <div className="home">
       <div>
         <PageHead chapter="Preface" title="Learn your textbooks by thinking, not reading answers" />
+        {signInError && <p className="error-text" role="alert">{signInError}</p>}
         <p className="home-lede">
           OpenBook maps the concepts in a set of textbooks into a knowledge graph, then tutors you through them
           Socratically: it asks, hints and checks your reasoning instead of handing over the answer, and every
@@ -62,7 +69,6 @@ export default function HomePage() {
             </form>
           </div>
         )}
-        {loaded && !me && <SignInCard />}
 
         <div className="home-actions">
           <Link to="/graph" className="btn">
@@ -106,6 +112,9 @@ export default function HomePage() {
           {bookLine}
           {concepts ? `, ${concepts} concepts mapped` : ''}.
         </p>
+        {loaded && !me && (
+          <p>Sign in with Google to use the tutor, quizzes and flashcards. Anyone can sign in as a guest, with a few chats a day.</p>
+        )}
         {me && !me.is_admin && <p>Guests can ask {me.chat.daily_limit} questions a day.</p>}
       </aside>
     </div>

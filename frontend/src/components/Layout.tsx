@@ -3,7 +3,10 @@ import { MeProvider, useMe, useMeLoaded } from '../me';
 import { signInUrl } from '../signIn';
 import { useTheme } from '../theme';
 import Contents from './Contents';
+import { ColoursIcon, GitHubIcon, GoogleIcon } from './MenuIcons';
 import Waking from './Waking';
+
+const REPO_URL = 'https://github.com/justTej100/hybrid-multi-agent-graphrag';
 
 /** Until the server has said who is signed in. */
 function WakingNotice() {
@@ -41,15 +44,25 @@ function NavBar() {
       <Contents />
       <div className="nav-account">
         <button type="button" onClick={toggleTheme}>
+          <ColoursIcon />
           {dark ? 'Day colours' : 'Night colours'}
         </button>
+        <a href={REPO_URL} target="_blank" rel="noreferrer">
+          <GitHubIcon />
+          View source on GitHub
+        </a>
+        {loaded && !me && (
+          <a href={signInUrl(location)}>
+            <GoogleIcon />
+            Sign in with Google
+          </a>
+        )}
         {me && (
           <span className="nav-user" title={me.email}>
             {me.is_admin ? me.email : 'Guest (rate limited)'}
           </span>
         )}
         {me && <a href="/logout">Logout</a>}
-        {loaded && !me && <a href={signInUrl(location)}>Sign in</a>}
       </div>
     </nav>
   );

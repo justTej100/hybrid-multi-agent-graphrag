@@ -606,7 +606,7 @@ def test_guests_still_list_every_book_and_can_study_from_unshared_ones(admin_and
 
 def test_failed_google_sign_in_returns_home_with_an_error(client: TestClient) -> None:
     """A callback Google did not start (no OAuth state) fails, and the person lands on Home,
-    which shows the sign-in card with the error."""
+    which shows the error."""
     response = client.get('/auth/google/callback', follow_redirects=False)
     assert response.status_code == 302
     assert response.headers['location'] == '/?error=oauth_failed'

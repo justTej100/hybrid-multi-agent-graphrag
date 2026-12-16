@@ -91,7 +91,11 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .nav-contents li::before { content: counter(book); position: absolute; left: 0; font-weight: 700; }
 .nav-contents .current, .nav-contents .current a { color: var(--accent); font-weight: 700; }
 
-.nav-account { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; margin-top: auto; font-size: 0.9rem; }
+.nav-account { display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem; margin-top: auto; font-size: 0.9rem; }
+.nav-account a, .nav-account button { display: inline-flex; gap: 0.5rem; align-items: center; }
+.menu-icon { flex-shrink: 0; width: 1.05rem; height: 1.05rem; }
+/* Google's four colours need white behind them. */
+.menu-icon.google { padding: 1px; border-radius: 50%; background: #ffffff; }
 .nav-user { max-width: 100%; overflow: hidden; color: var(--text-muted); font-style: italic; text-overflow: ellipsis; white-space: nowrap; }
 .nav-account button:hover { color: var(--accent); }
 
@@ -165,14 +169,6 @@ input[type='checkbox'] { accent-color: var(--accent); }
 .home-actions { display: flex; flex-wrap: wrap; gap: 0.7rem; margin: 1.3rem 0; }
 .home-library { margin-top: 2rem; }
 .margin-notes { padding-top: 9.5rem; color: var(--text-muted); font-size: 0.9rem; line-height: 1.4; }
-
-.sign-in { margin: 1.3rem 0; }
-.sign-in p { margin: 0 0 0.7rem; }
-.sign-in-actions { display: flex; flex-wrap: wrap; gap: 0.7rem 1.4rem; align-items: center; margin-bottom: 0.3rem; }
-.sign-in-actions a { display: inline-flex; gap: 0.5rem; align-items: center; }
-.login-icon { flex-shrink: 0; width: 1.15rem; height: 1.15rem; }
-/* Google's four colours need white behind them. */
-.login-google .login-icon { padding: 1px; border-radius: 50%; background: #ffffff; }
 
 /* ------------------------------------------------------------ tables: rules above, below and under the heading */
 
