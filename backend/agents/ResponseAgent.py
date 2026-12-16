@@ -15,6 +15,8 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
 
+from agents.safety import RULE as SAFETY_RULE
+from agents.safety import material
 from agents.TutorAgent import feedback_block, make_tutor_writer
 from citations import NOT_COVERED, assign_book_labels, citation_tag, extract_citation_refs
 from maths import RULE as MATHS_RULE
@@ -63,7 +65,7 @@ ANSWER_SYSTEM = (
     '(bK names the book when excerpts come from more than one). '
     'Put 1-3 page refs at the end on a "References:" line — never make the whole reply '
     'just page tags. Never invent page numbers not shown in the excerpts. '
-    + NOT_COVERED_RULE + ' ' + MATHS_RULE + '\n\n'
+    + NOT_COVERED_RULE + ' ' + MATHS_RULE + ' ' + SAFETY_RULE + '\n\n'
     'Context:\n{context}'
 )
 
@@ -91,7 +93,7 @@ SUMMARY_PROMPT = ChatPromptTemplate.from_messages(
             'Write a clear study summary of the material in the context. '
             'Explain the ideas in your own words. Cite pages with [pN] and end with a References line. '
             'Never invent page numbers that are not in the excerpts. '
-            + NOT_COVERED_RULE + ' ' + MATHS_RULE + '\n\n'
+            + NOT_COVERED_RULE + ' ' + MATHS_RULE + ' ' + SAFETY_RULE + '\n\n'
             'Context:\n{context}',
         ),
         ('human', '{feedback}Summarize this topic: {user_input}'),
@@ -104,7 +106,7 @@ QUIZ_PROMPT = ChatPromptTemplate.from_messages(
             'system',
             'Using ONLY the context below, write up to 3 multiple-choice quiz questions '
             'testing understanding of the material. '
-            + ITEMS_RULE.format(items='questions', item='question') + ' ' + MATHS_RULE + '\n\nContext:\n{context}',
+            + ITEMS_RULE.format(items='questions', item='question') + ' ' + MATHS_RULE + ' ' + SAFETY_RULE + '\n\nContext:\n{context}',
         ),
         ('human', '{feedback}Write the quiz on this topic: {user_input}'),
     ]
@@ -116,7 +118,7 @@ FLASHCARD_PROMPT = ChatPromptTemplate.from_messages(
             'system',
             'Using ONLY the context below, write up to 4 flashcards. Each card needs a front question, '
             'a back answer, and citations. '
-            + ITEMS_RULE.format(items='cards', item='card') + ' ' + MATHS_RULE + '\n\nContext:\n{context}',
+            + ITEMS_RULE.format(items='cards', item='card') + ' ' + MATHS_RULE + ' ' + SAFETY_RULE + '\n\nContext:\n{context}',
         ),
         ('human', '{feedback}Write the flashcards on this topic: {user_input}'),
     ]
@@ -134,7 +136,7 @@ def _format_context(chunks: list[dict] | None, graph_facts: list[str] | None) ->
         label = label_of.get(str(chunk.get('document_id') or '')) if multiple else None
         lines.append(f"{citation_tag(label, chunk['page_number'])} {text}")
     lines.extend(graph_facts or [])
-    return '\n\n'.join(lines)
+    return material('\n\n'.join(lines))
 
 
 def _mended(value):

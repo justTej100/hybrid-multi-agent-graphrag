@@ -26,7 +26,7 @@ def test_labels_follow_first_appearance() -> None:
 
 def test_a_single_book_keeps_the_plain_page_tag() -> None:
     context = _format_context([_chunk('doc-a', 3, 'x')], [])
-    assert context.startswith('[p3] x')
+    assert '\n[p3] x\n' in context
 
 
 def test_several_books_get_book_tags_so_page_42_is_not_ambiguous() -> None:
