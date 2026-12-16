@@ -55,6 +55,8 @@ jobs:
               - frontend/src/rich/figureUrl.ts
               - frontend/worker/index.js
               - frontend/wrangler.jsonc
+              - frontend/public/_headers
+              - frontend/index.html
             integration:
               # Only what stores or reads data: the schema, the SQL, the routes, processing books,
               # search and the figures. Prompts, equation rules, model settings and readmes are left
@@ -92,6 +94,7 @@ jobs:
               - frontend/**/*.css
               - frontend/**/*.woff2
               - frontend/**/*.txt
+              - frontend/public/_headers
               - frontend/**/*.html
               - frontend/**/*.json
               - frontend/**/*.jsonc

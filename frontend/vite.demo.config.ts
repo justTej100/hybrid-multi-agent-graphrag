@@ -61,6 +61,7 @@ function singleFile(): Plugin {
 export default defineConfig({
   plugins: [demoStandIns(), katexWoff2Only(), react(), singleFile()],
   base: './',
+  publicDir: false, // _headers is for Cloudflare
   build: {
     outDir: '../docs/ui',
     emptyOutDir: false,

@@ -1,0 +1,11 @@
+# Sent by Cloudflare with every page and file of the site. API answers get theirs from backend/api/guard.py.
+# The sha256 is that of the small script in index.html. tests/unit/test_site_headers.py says when it is out of date.
+# supabase.co is where the admin's browser sends a PDF.
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'sha256-p1nQtt3Ei4tGhZMYIvnVBBhAnAX/JEZBZaj8c9EdSy4='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co; manifest-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cross-Origin-Opener-Policy: same-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
