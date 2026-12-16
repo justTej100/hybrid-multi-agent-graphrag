@@ -13,11 +13,11 @@
   --text: light-dark(#111111, #e6e3dc);
   --text-muted: light-dark(#636363, #a3a19b);
   --border: light-dark(#c9c9c9, #45464a);
-  --accent: light-dark(#7b1e22, #e8938c);
-  --accent-strong: light-dark(#5c1418, #f2b0aa);
+  --accent: light-dark(#5a0f13, #dc6059);
+  --accent-strong: light-dark(#3a090c, #ee8a84);
   --on-accent: light-dark(#ffffff, #191a1c);
   --hover: light-dark(#f3f3f3, #26272a);
-  --danger: light-dark(#b3261e, #ff8f85);
+  --danger: light-dark(#a31d17, #f0807a);
   --font: 'CMU Serif', 'Latin Modern Roman', Georgia, serif;
 }
 

@@ -158,9 +158,9 @@ A page from a LaTeX textbook: black ink on white, one dark red, thin rules, and 
 | `--text` | `#111111` | `#e6e3dc` | Text and rules |
 | `--text-muted` | `#636363` | `#a3a19b` | Captions, hints, margin notes, empty states |
 | `--border` | `#c9c9c9` | `#45464a` | Lighter lines between rows |
-| `--accent` | `#7b1e22` | `#e8938c` | Links, buttons, the chapter line, the selected concept |
+| `--accent` | `#5a0f13` | `#dc6059` | Links, buttons, the chapter line, the selected concept |
 | `--on-accent` | `#ffffff` | `#191a1c` | Text on a filled button |
-| `--danger` | `#b3261e` | `#ff8f85` | Errors, a wrong answer, Delete |
+| `--danger` | `#a31d17` | `#f0807a` | Errors, a wrong answer, Delete |
 
 - **Type.** Computer Modern, the typeface of LaTeX, served with the site. Body 17 px with 1.5 line height. Graph labels 16 px. Formulas are set by KaTeX, whose fonts are the same design.
 - **Page openings.** An italic red line (*Preface*, *Chapter 3*, *Appendix*, *Back matter*), the title in bold, and a rule. The tutor's five tabs are chapters 1 to 5.
@@ -199,7 +199,7 @@ Done:
 - Concepts on the graph are focusable buttons with names like *variance, mentioned on 14 pages*. Enter and Space open them.
 - Tabs use `role="tablist"`, `role="tab"` and `aria-selected`.
 - Form controls have labels or `aria-label`s, and keyboard focus is visible everywhere.
-- Every text colour meets WCAG AA contrast (4.5:1). In light and in night: body text 18.9:1 and 13.6:1, muted text 6.0:1 and 6.7:1, the accent 10.2:1 and 7.4:1, errors 6.5:1 and 7.9:1.
+- Every text colour meets WCAG AA contrast (4.5:1). In light and in night: body text 18.9:1 and 13.6:1, muted text 6.0:1 and 6.7:1, the accent 13.9:1 and 4.9:1, errors 7.7:1 and 6.7:1.
 - A quiz marks answers with ✓ and ✗, bold and strikethrough, so nobody has to tell colours apart.
 - Pages in the page chooser are buttons whose names say what the page is used for, like *Page 62, skipped. Looks like: Index*. Progress bars have `role="progressbar"` with their counts.
 - Formulas carry MathML for screen readers, and figures use their caption as alt text.
