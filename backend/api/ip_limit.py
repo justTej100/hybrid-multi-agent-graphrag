@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-"""Per-visitor limit for the public graph pages, kept in memory.
+"""Limits per visitor and per account, kept in memory.
 
 One API instance runs, so memory is enough. The table is bounded: past
 MAX_VISITORS the visitor seen longest ago is forgotten.
@@ -33,11 +33,15 @@ MAX_VISITORS = 10_000
 
 
 def limit_per_minute() -> int:
-    """Requests one visitor may make per minute (GRAPH_RATE_LIMIT_PER_MINUTE, 0 turns the limit off)."""
+    """Concept lookups one visitor may make per minute (GRAPH_RATE_LIMIT_PER_MINUTE, 0 turns the limit off)."""
+    return _limit('GRAPH_RATE_LIMIT_PER_MINUTE', 60)
+
+
+def _limit(name: str, default: int) -> int:
     try:
-        return max(0, int(os.environ.get('GRAPH_RATE_LIMIT_PER_MINUTE', '60').strip()))
+        return max(0, int(os.environ.get(name, '').strip() or default))
     except ValueError:
-        return 60
+        return default
 
 
 def _group(address: str) -> str | None:
@@ -53,11 +57,15 @@ def _group(address: str) -> str | None:
     return str(ip)
 
 
-def visitor_key(request: Request) -> str:
-    """Who to count this request against. See the module docstring for what is trusted and why."""
+def came_through_worker(request: Request) -> bool:
     secret = os.environ.get('PROXY_SECRET', '').strip()
     given = request.headers.get(PROXY_SECRET_HEADER, '')
-    if secret and hmac.compare_digest(given.encode(), secret.encode()):
+    return bool(secret) and hmac.compare_digest(given.encode(), secret.encode())
+
+
+def visitor_key(request: Request) -> str:
+    """Who to count this request against. See the module docstring for what is trusted and why."""
+    if came_through_worker(request):
         visitor = _group(request.headers.get(CLIENT_IP_HEADER, ''))
         if visitor:
             return f'visitor:{visitor}'
@@ -96,22 +104,45 @@ class SlidingWindow:
 
 
 _window = SlidingWindow()
+_requests = SlidingWindow()
+_sign_ins = SlidingWindow()
+_emails = SlidingWindow(window=60 * 60)
+_all_emails = SlidingWindow(window=24 * 60 * 60)
+
+SIGN_INS_PER_MINUTE = 30  # a sign-in is two requests
+EMAILS_PER_HOUR = 5  # for one guest
+EMAILS_PER_DAY = 100  # for all guests together, so that they cannot use up what Gmail lets one account send
 
 
 def reset_ip_limits() -> None:
     """Forget every visitor (tests)."""
-    _window.clear()
+    for window in (_window, _requests, _sign_ins, _emails, _all_emails):
+        window.clear()
 
 
-async def limit_public_graph(request: Request) -> None:
-    """Route dependency: 429 once a visitor passes the limit."""
-    limit = limit_per_minute()
-    if not limit:
-        return
-    wait = _window.hit(visitor_key(request), limit)
+def _refuse_over(window: SlidingWindow, key: str, limit: int) -> None:
+    wait = window.hit(key, limit) if limit else 0
     if wait:
         raise HTTPException(
             status_code=429,
             detail=f'Too many requests. Try again in {wait} seconds.',
             headers={'Retry-After': str(wait)},
         )
+
+
+def limit_all_requests(request: Request) -> None:
+    """429 once a visitor passes API_RATE_LIMIT_PER_MINUTE, or the lower limit on sign-ins."""
+    key = visitor_key(request)
+    _refuse_over(_requests, key, _limit('API_RATE_LIMIT_PER_MINUTE', 300))
+    if request.url.path.startswith('/auth/'):
+        _refuse_over(_sign_ins, key, SIGN_INS_PER_MINUTE)
+
+
+def may_email(email: str) -> bool:
+    """Count one email to a guest. False when this guest, or all guests together, had enough."""
+    return not _emails.hit(email.strip().lower(), EMAILS_PER_HOUR) and not _all_emails.hit('all', EMAILS_PER_DAY)
+
+
+async def limit_public_graph(request: Request) -> None:
+    """Route dependency: 429 once a visitor passes the limit."""
+    _refuse_over(_window, visitor_key(request), limit_per_minute())

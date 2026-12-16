@@ -222,7 +222,7 @@ export function chat(
   return request<StudyResponse>('/chat', {
     method: 'POST',
     body: JSON.stringify({
-      messages,
+      messages: messages.slice(-7), // the question and what the server reads of the conversation
       mode,
       scope,
       email_flashcards: emailFlashcards,

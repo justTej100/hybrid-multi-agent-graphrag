@@ -116,7 +116,7 @@ def send_flashcards_email(
         raise ValueError('Recipient email is required.')
 
     message = MIMEMultipart('alternative')
-    message['Subject'] = f'OpenBook flashcards — {topic[:80]}'
+    message['Subject'] = f'OpenBook flashcards — {' '.join(topic.split())[:80]}'
     message['From'] = sender
     message['To'] = recipient
 
