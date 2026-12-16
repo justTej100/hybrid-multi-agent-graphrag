@@ -21,7 +21,7 @@ Taken from the demo at 1440 × 900, in the light colours except where it says ni
 
 | Screen | As | |
 |---|---|---|
-| Home, with the sign-in card | Visitor | [![Home, signed out](screenshots/01-home-visitor.png)](screenshots/01-home-visitor.png) |
+| Home, signed out | Visitor | [![Home, signed out](screenshots/01-home-visitor.png)](screenshots/01-home-visitor.png) |
 | Home | Guest | [![Home, signed in](screenshots/02-home-signed-in.png)](screenshots/02-home-signed-in.png) |
 | Home in the night colours | Guest | [![Home, night](screenshots/14-home-night.png)](screenshots/14-home-night.png) |
 | Graph in the night colours | Guest | [![Graph, night](screenshots/15-graph-night.png)](screenshots/15-graph-night.png) |
