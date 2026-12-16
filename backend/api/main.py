@@ -15,6 +15,7 @@ from starlette.middleware.sessions import SessionMiddleware
 import config  # loads the repo-root .env
 import llm_providers
 from api.routers import admin, auth, chat, documents, exercises, figures, flashcards, graph
+from api.guard import Guard
 from data.connection import DatabaseUnavailable, init_schema, shutdown
 from ingestion.runner import resume_unfinished, stop_local_worker
 
@@ -31,7 +32,9 @@ async def lifespan(_app: FastAPI):
     await shutdown()
 
 
-app = FastAPI(title='OpenBook Study Buddy', version='3.0.0', lifespan=lifespan)
+# The list of all routes is handy while developing and helps nobody but attackers on the live site.
+_docs = {'docs_url': None, 'redoc_url': None, 'openapi_url': None} if config.is_production() else {}
+app = FastAPI(title='OpenBook Study Buddy', version='3.0.0', lifespan=lifespan, **_docs)
 # The browser only ever sees one origin (the Cloudflare Worker, or Vite's proxy in
 # development), so no other site needs access unless CORS_ALLOWED_ORIGINS names it.
 if config.cors_origins():
@@ -42,8 +45,9 @@ if config.cors_origins():
         allow_headers=['*'],
         allow_credentials=True,
     )
-# This cookie only holds the state of a Google sign-in on its way back.
-app.add_middleware(SessionMiddleware, secret_key=config.secret_key(), https_only=auth._secure_cookie())
+# This cookie only holds the state of a Google sign-in on its way back, for a quarter of an hour.
+app.add_middleware(SessionMiddleware, secret_key=config.secret_key(), https_only=auth._secure_cookie(), max_age=15 * 60)
+app.add_middleware(Guard)  # added last, so it runs first
 
 app.include_router(auth.router)
 app.include_router(documents.router)
