@@ -451,7 +451,7 @@ The first job lists the changed files with `dorny/paths-filter` and writes a tab
 | GET | `/admin/stats` | Admin | Document + vector counts, and what still needs embedding |
 | GET | `/admin/documents/{id}/chunks` | Admin | Sample chunks |
 
-React pages: public `/` (Home, with the sign-in card for visitors and a question box when signed in) and `/graph`; signed in `/tutor` (`?tab=learn|quiz|flashcards|books`) and `/pdf/{id}?page=N` (one book's PDF, linked from flashcard emails); admin only `/admin`. `/study`, `/quiz`, `/flashcards` and `/library` redirect to the matching Tutor tab, and `/login` to Home.
+React pages: public `/` (Home, with a question box when signed in) and `/graph`; signed in `/tutor` (`?tab=learn|quiz|flashcards|books`) and `/pdf/{id}?page=N` (one book's PDF, linked from flashcard emails); admin only `/admin`. `/study`, `/quiz`, `/flashcards` and `/library` redirect to the matching Tutor tab, and `/login` to Home.
 
 ---
 

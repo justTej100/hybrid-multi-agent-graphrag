@@ -9,7 +9,7 @@ To see the pages rather than read about them, open the [UI demo](ui/index.html) 
 1. **The graph comes first.** Anyone can open the site and explore the knowledge graph without an account. That is the part that shows what OpenBook knows.
 2. **Thinking over reading.** The tutor asks before it tells, so the Socratic mode is the default, and plain answers are one checkbox away.
 3. **Every claim is checkable.** Anything the tutor says links to the page it came from, and the page opens beside the answer.
-4. **Few pages.** Three screens for everyone, plus an Admin page only the admin sees, so nothing is more than one click from the nav. There is no separate sign-in page: Home is where a visitor signs in.
+4. **Few pages.** Three screens for everyone, plus an Admin page only the admin sees, so nothing is more than one click from the nav. There is no separate sign-in page: the sign-in is in the menu of every page.
 
 ## Who sees what
 
@@ -17,7 +17,7 @@ To see the pages rather than read about them, open the [UI demo](ui/index.html) 
 flowchart LR
     V[Visitor] --> H[Home]
     V --> G[Graph]
-    V -. Sign in with Google, on Home .-> U[Signed-in guest]
+    V -. Sign in with Google, in the menu .-> U[Signed-in guest]
     V -. same button .-> A[Admin]
     U --> H & G & T[Tutor]
     A --> H & G & T
@@ -26,12 +26,12 @@ flowchart LR
 
 | Screen | Visitor | Signed-in guest | Admin |
 |---|---|---|---|
-| Home | Pitch, counts, sign-in card, book titles | Pitch, counts, question box, links to the graph and the tutor | Same as a guest |
+| Home | Pitch, counts, book titles, a note about signing in | Pitch, counts, question box, links to the graph and the tutor | Same as a guest |
 | Graph | Full graph, concept panel, excerpts | + "Study this concept", Open page for shared books | + Open page for every book |
 | Tutor | Sent to Home to sign in, then back to where they were going | Learn, Practice, Quiz, Flashcards on Gemini, rate-limited; Books: Study, Preview (shared PDFs), flashcard signup | + model picker (every model with a key), saved threads, send flashcards to subscribers, Preview for every book |
 | Admin | Sent to Home | Sent to Home | Upload, delete, share PDF, open/close flashcard signup, Models panel (which model each agent uses, whether keys are set), Database panel |
 
-The menu runs down the left side: the site's name, then **Home** and **Graph** always, **Tutor** after sign-in and **Admin** for the admin, with the current page underlined. Under them, *Contents* lists the books, numbered like chapters. Signed in, a book opens the tutor on it. At the bottom are the switch between day and night colours, the signed-in email (admin) or *Guest (rate limited)*, and Logout, or Sign in for a visitor, which goes straight to Google. Below 760 px the menu moves to the top and leaves out Contents. Sign in appears only once the `/me` check has finished, so a signed-in person never sees it flash.
+The menu runs down the left side: the site's name, then **Home** and **Graph** always, **Tutor** after sign-in and **Admin** for the admin, with the current page underlined. Under them, *Contents* lists the books, numbered like chapters. Signed in, a book opens the tutor on it. At the bottom are the switch between day and night colours, *View source on GitHub*, and either *Sign in with Google* or, once signed in, the email (admin) or *Guest (rate limited)* and Logout. Below 760 px the menu moves to the top and leaves out Contents. Sign in appears only once the `/me` check has finished, so a signed-in person never sees it flash.
 
 ## Pages
 
@@ -49,11 +49,11 @@ The menu runs down the left side: the site's name, then **Home** and **Graph** a
                  ─────────────────────────────────────
                  [Explore the graph] [Open the tutor]
  Night colours
- Guest           In this library
+ GitHub          In this library
  Logout          Book                            Pages
 ```
 
-A visitor sees the sign-in box where the question is. The table lists the books for everyone, and the margin holds the counts and a guest's daily limit. There is no separate login page: `/login` redirects here, and a failed Google sign-in comes back to Home with `?error=`, which the box shows. Studying and managing books happens elsewhere: on the Tutor page's Books tab and the Admin page.
+A visitor sees no question box. The table lists the books for everyone, and the margin holds the counts and either a note about signing in or a guest's daily limit. There is no separate login page: `/login` redirects here, and a failed Google sign-in comes back to Home with `?error=`, which Home turns into a sentence under the title. Studying and managing books happens elsewhere: on the Tutor page's Books tab and the Admin page.
 
 ### Graph (`/graph`, public)
 

@@ -76,7 +76,7 @@ The query string (the part after `?`) carries choices worth linking to:
 | `document` | Learn tab | Study this one book |
 | `exercise` | Learn tab | Work on this printed exercise |
 | `page` | `/pdf/...` | The page to open at. Page 1 if it is missing |
-| `error` | Home's sign-in card | Why sign-in failed |
+| `error` | Home | Why sign-in failed |
 | `next` | Sign-in links on Home | After a failed sign-in, the page to return to once it works |
 
 [`PdfPage`](../../frontend/src/pages/PdfPage.tsx) shows one book's PDF and a link to study it with the tutor. Page links in flashcard emails lead here.
@@ -86,8 +86,8 @@ The query string (the part after `?`) carries choices worth linking to:
 | | Visitor | Guest (signed in) | Admin |
 |---|---|---|---|
 | Nav links | Home, Graph | + Tutor | + Admin |
-| Right of the nav | Sign in | *Guest (rate limited)*, Logout | Email, Logout |
-| Home | Sign-in card, book titles | Question box, tutor link | Same as a guest |
+| Bottom of the menu | Colour switch, GitHub link, *Sign in with Google* | Colour switch, GitHub link, *Guest (rate limited)*, Logout | The same, with the email |
+| Home | Book titles, a note about signing in | Question box, tutor link | Same as a guest |
 | Graph | Concepts and excerpts | + *Study this concept*, *Open page* for shared books | + *Open page* for every book |
 | Tutor | Sent to Home | All five tabs | + saved session, *Send to subscribers*, preview of every book |
 | One PDF | Sent to Home | Shared books only | Every book |
@@ -192,7 +192,8 @@ To avoid showing old data, effects that load something set a `cancelled` flag wh
 [`HomePage`](../../frontend/src/pages/HomePage.tsx) loads two things: the books and the graph. From the books it keeps those you can study, using `studyBooks()` in [`books.ts`](../../frontend/src/books.ts): ready, and not a solution manual. Only the admin's list has manuals at all. The Learn tab uses the same function for its list. From the graph, Home uses only the total number of concepts. If either call fails, it shows zero books or leaves the concept count out, because a landing page should still open when the API is down.
 
 - **Signed in:** a question box. Sending it opens `/tutor?q=...`, and the Learn tab asks it.
-- **Visitor:** [`SignInCard`](../../frontend/src/components/SignInCard.tsx) and the list of ready books. The card turns a known `?error=` code into a sentence and ignores unknown codes, so nobody can put their own text on the page with a link.
+- **Visitor:** a note in the margin about signing in. The sign-in itself is in the menu.
+- **After a failed sign-in:** Home turns a known `?error=` code into a sentence and ignores unknown codes, so nobody can put their own text on the page with a link.
 
 ## Graph
 

@@ -2,7 +2,7 @@
 
 This folder is the React application. `main.tsx` starts it. `App.tsx` chooses the screen. `api.ts` talks to FastAPI. The pages and components folders do the rest, and `styles/global.css` is the main stylesheet.
 
-There are three screens: Home and Graph, which anyone can open, and Tutor, which needs a Google sign-in. Home also holds the sign-in card. A fourth screen, Admin, is for the admin only. Every screen sits inside `Layout`, which loads the current user from `/me` and draws the nav.
+There are three screens: Home and Graph, which anyone can open, and Tutor, which needs a Google sign-in. The sign-in is in the menu. A fourth screen, Admin, is for the admin only. Every screen sits inside `Layout`, which loads the current user from `/me` and draws the nav.
 
 ## Files
 

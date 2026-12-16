@@ -397,11 +397,13 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `AnswerBlock.tsx` | Shows an answer with its page links and any figures |
 | `ConfirmDeleteModal.tsx` | Asks before deleting a book |
 | `GraphCanvas.tsx` | Draws the graph and handles zoom and dragging |
-| `Layout.tsx` | Draws the menu bar around each page |
+| `Layout.tsx` | Draws the menu beside each page, with the sign-in |
+| `Contents.tsx` | Lists the books in the menu |
+| `PageHead.tsx` | Draws the chapter line and title of each page |
 | `PdfViewer.tsx` | Opens a book at a page |
 | `ProtectedRoute.tsx` | Sends visitors who aren't signed in back to Home |
 | `Waking.tsx` | Says that the server is waking up when the first answer takes long |
-| `SignInCard.tsx` | Shows the Google sign-in button and any sign-in error |
+| `MenuIcons.tsx` | Draws the Google, GitHub and colour switch icons in the menu |
 | `admin/BookManager.tsx` | Lists, uploads, shares and deletes books, and handles flashcard email signups |
 | `admin/ReadAgainModal.tsx` | Says what reading a book again does, and starts it |
 | `admin/readAgain.ts` | Decides which books can be read again and puts the page counts into words |
