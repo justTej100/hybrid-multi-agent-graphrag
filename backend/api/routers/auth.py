@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from itsdangerous import BadSignature, SignatureExpired, TimestampSigner
 
+from config import is_production
 from api.routers.rate_limit import get_chat_usage, usage_status
 from llm_policy import allowed_providers, default_provider
 
@@ -35,7 +36,7 @@ def _signer() -> TimestampSigner:
 
 def _secure_cookie() -> bool:
     """Return True when cookies should be marked secure in production."""
-    return os.environ.get('ENVIRONMENT', '').lower() in {'prod', 'production'}
+    return is_production()
 
 
 def _session_payload(email: str) -> str:
@@ -96,6 +97,13 @@ def normalize_login_email(email: str | None) -> str:
     if not email or not str(email).strip():
         raise HTTPException(status_code=400, detail='Google account did not provide an email.')
     return str(email).strip()
+
+
+def verified_email(userinfo: dict | None) -> str:
+    """The email Google vouches for. An unverified one could be somebody else's, even the admin's."""
+    if not userinfo or str(userinfo.get('email_verified')).lower() != 'true':
+        raise HTTPException(status_code=400, detail='Google has not verified this email address.')
+    return normalize_login_email(userinfo.get('email'))
 
 
 def session_is_valid(request: Request) -> bool:
@@ -193,7 +201,7 @@ async def auth_google_callback(request: Request):
         userinfo = token.get('userinfo')
         if not userinfo:
             userinfo = await oauth.google.parse_id_token(request, token)
-        email = normalize_login_email(userinfo.get('email') if userinfo else None)
+        email = verified_email(userinfo)
         response = RedirectResponse(url=next_path, status_code=302)
         set_session_cookie(response, email)
         return response

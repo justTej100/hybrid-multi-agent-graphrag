@@ -35,7 +35,7 @@ def google(monkeypatch: pytest.MonkeyPatch):
     from api.routers import auth
 
     monkeypatch.setenv('GOOGLE_REDIRECT_URI', 'http://testserver/auth/google/callback')
-    outcome: dict = {'userinfo': {'email': 'guest@example.com'}}
+    outcome: dict = {'userinfo': {'email': 'guest@example.com', 'email_verified': True}}
 
     async def leave(request, redirect_uri):
         return RedirectResponse('https://accounts.google.com/o', status_code=302)
@@ -65,6 +65,13 @@ def test_signing_in_returns_to_the_page_from_the_email(client, google) -> None:
 
 def test_signing_in_never_leads_to_another_site(client, google) -> None:
     assert _sign_in(client, '//evil.example').headers['location'] == '/'
+
+
+@pytest.mark.parametrize('claims', [{}, {'email_verified': False}, {'email_verified': 'false'}, {'email_verified': None}])
+def test_an_email_google_has_not_verified_signs_nobody_in(client, google, claims) -> None:
+    google['userinfo'] = {'email': 'admin@test.com', **claims}
+    response = _sign_in(client, None)
+    assert response.headers['location'] == '/?error=oauth_failed' and COOKIE_NAME not in response.cookies
 
 
 def test_a_failed_sign_in_remembers_the_page(client, google) -> None:

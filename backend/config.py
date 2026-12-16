@@ -31,6 +31,10 @@ _generated_secret: str | None = None
 _KNOWN_WEAK_SECRETS = {'changeme', 'change-me', 'secret'}
 
 
+def is_production() -> bool:
+    return os.environ.get('ENVIRONMENT', '').strip().lower() in {'prod', 'production'}
+
+
 def secret_key() -> str:
     """The key that signs session cookies.
 
@@ -58,8 +62,7 @@ def secret_key() -> str:
 
 def _own_computer() -> bool:
     """Not in production and not in a test or CI run."""
-    production = os.environ.get('ENVIRONMENT', '').strip().lower() in {'prod', 'production'}
-    return not production and os.environ.get('OPENBOOK_SKIP_DOTENV') != '1'
+    return not is_production() and os.environ.get('OPENBOOK_SKIP_DOTENV') != '1'
 
 
 def _saved_secret(file: Path) -> str | None:
@@ -158,8 +161,7 @@ def ingest_runner() -> str:
     value = os.environ.get('INGEST_RUNNER', '').strip().lower()
     if value in {'local', 'github'}:
         return value
-    production = os.environ.get('ENVIRONMENT', '').strip().lower() in {'prod', 'production'}
-    return 'github' if production else 'local'
+    return 'github' if is_production() else 'local'
 
 
 def chat_model() -> str:
