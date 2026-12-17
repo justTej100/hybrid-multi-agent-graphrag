@@ -80,14 +80,14 @@ jobs:
             echo "work=yes" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          pip install --quiet "psycopg[binary,pool]>=3.2.0"
+          pip install --quiet --require-hashes --only-binary :all: -r requirements-queue.txt
           work="$(python -m ingestion pending)"
           echo "Queued pages: $work"
           echo "work=$work" >> "$GITHUB_OUTPUT"
 
       - name: Install
         if: steps.queue.outputs.work == 'yes'
-        run: pip install --quiet -r backend/requirements.txt
+        run: 'pip install --quiet --require-hashes --only-binary :all: -r backend/requirements-lock.txt'
 
       # The reader for equations, figures and tables: about 840 MB of models and a large environment,
       # kept between runs. When any of this fails, those pages keep their plain text and the run goes on.
@@ -112,7 +112,7 @@ jobs:
           MINERU_TELEMETRY_DISABLED: "1"
         run: |
           python -m venv --clear ~/reader
-          ~/reader/bin/pip install --quiet -r backend/requirements-extract.txt
+          ~/reader/bin/pip install --quiet --require-hashes --only-binary :all: --no-binary jieba -r backend/requirements-extract.txt
           ~/reader/bin/mineru-kit models download --tier basic --small-backend onnx --source huggingface > /dev/null
 
       - name: Run

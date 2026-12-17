@@ -237,7 +237,7 @@ The three jobs in the middle run at the same time, each on its own new machine.
 
 A change to `tests.yml`, or a run started by hand, runs all three. A change to docs or readmes alone runs none.
 
-**2. Fast tests.** Python 3.12, install `backend/requirements.txt`, `pytest -q`.
+**2. Fast tests.** Python 3.12, install `backend/requirements-lock.txt`, `pytest -q`.
 
 **3. Integration tests.** The same setup, then start Postgres and wait until it is healthy, run the tests, and stop the container even if they failed.
 
@@ -277,7 +277,7 @@ flowchart TD
 1. **Check the secrets.** The database address, two Cloudflare values and two Supabase values. Without them the run ends as a success with a notice, so a copy of the repo does not fail twice a day.
 2. **Check out the code and set up Python 3.12.**
 3. **Look for queued pages.** `python -m ingestion pending` prints `yes` or `no`. It counts waiting pages, books not opened yet, books whose exercises need matching, and concepts without a vector. Only psycopg is installed at this point, so a scheduled run with nothing to do ends quickly. The two reembed tasks skip this check.
-4. **Install** everything in `requirements.txt`, only if there is work.
+4. **Install** everything in `requirements-lock.txt`, only if there is work.
 5. **Prepare the page reader**, for `ingest` only. MinerU reads equations, figures and tables. It gets a Python environment of its own from `requirements-extract.txt`, and about 840 MB of models. GitHub's cache keeps both for later runs. If this step fails or takes more than 20 minutes, the run goes on, those pages keep their plain text for now, and a later run reads them.
 6. **Run** the chosen command with the keys and settings it needs.
 
@@ -294,6 +294,7 @@ flowchart TD
 | Only the schedule or a manual or API start can run it, never a pull request | A stranger's pull request must not run code next to the secrets |
 | It can only read the repository | A stolen token could not change code |
 | Actions are pinned to an exact commit | A version tag can be moved to different code later |
+| Every package has an exact version and fingerprint | A hacked new release, or a changed file, is refused instead of running next to the secrets |
 | No `${{ }}` inside shell scripts | Pasted text could run as a command. Values arrive as environment variables instead |
 | It cannot outlast GitHub's limit | GitHub would cut it off without a clean stop |
 

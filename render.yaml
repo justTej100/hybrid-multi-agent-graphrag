@@ -6,7 +6,7 @@ services:
     name: openbook-api
     runtime: python
     plan: free
-    buildCommand: pip install -r backend/requirements.txt
+    buildCommand: 'pip install --require-hashes --only-binary :all: -r backend/requirements-lock.txt'
     startCommand: uvicorn api.main:app --app-dir backend --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     autoDeployTrigger: checksPass  # a new version only goes live when the tests on GitHub pass

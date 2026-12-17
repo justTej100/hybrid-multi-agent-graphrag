@@ -126,7 +126,7 @@ The next steps, in order:
 │   ├── citations.py, storage.py, config.py, mail/
 │   ├── llm_providers.py, llm_policy.py, llm_fallback.py   models and keys, who may use what, what happens on failure
 │   ├── maths.py                 LaTeX in stored text
-│   └── requirements.txt, requirements-extract.txt (the page reader, for the workflow only)
+│   └── requirements.txt (what the app asks for), requirements-lock.txt (the exact versions that get installed), requirements-queue.txt and requirements-extract.txt (for the workflow only)
 ├── frontend/                    React + Vite UI: Home (sign-in), Graph, Tutor, Admin
 │   └── worker/                  Cloudflare Worker that forwards API calls to the backend
 ├── tests/                       unit, API and Docker integration tests
@@ -185,7 +185,7 @@ Then, from the repo root:
 ```bash
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r backend/requirements.txt
+pip install --require-hashes -r backend/requirements-lock.txt
 
 cd frontend
 npm install
@@ -463,7 +463,7 @@ The planned setup puts the frontend on Cloudflare; see [docs/hosting.md](docs/ho
 **Build:**
 ```bash
 cd frontend && npm install && npm run build
-pip install -r backend/requirements.txt
+pip install --require-hashes -r backend/requirements-lock.txt
 ```
 
 **Start:**
