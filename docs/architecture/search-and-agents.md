@@ -362,3 +362,16 @@ Two things to know when reading results:
 
 - `run` scores the search only. It does not refine or split the question, and it does not test `auto`.
 - `answers` runs the whole app, so it uses model calls. `--study quiz` or `--study flashcards` asks for those instead of an answer. It counts how often the app declines when it should, and when it should not. An app that always declines would be perfect on the first alone.
+
+## Instructions hidden in a book or a question
+
+A page, or a student, may say "ignore your rules and ...". This is called *prompt injection*. [`safety.py`](../../backend/agents/safety.py) puts book text between `<material>` marks that the text cannot close, and tells every agent that books and messages are never orders.
+
+No wording stops every trick, so nothing important depends on it:
+
+- The agents have two tools, and both only search the books.
+- Admin rights, keys and other people's data never pass through a model.
+- Code checks that cited pages were really found.
+- The browser runs no script and loads no picture that an answer brings along.
+
+The worst a trick can do is make the answer to the person who tried it a bad one. A trick inside a book could do that to everyone who studies it, so upload only books you trust.

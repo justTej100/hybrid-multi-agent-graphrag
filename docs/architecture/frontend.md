@@ -638,7 +638,9 @@ The last rule is what makes `/tutor` work when opened directly: there is no file
 | `X-OpenBook-Proxy-Secret` | Removes whatever the browser sent, then sets the secret shared with the API |
 | Everything else, cookies included | Passes through |
 
-The API needs the address to limit concept lookups per visitor. Otherwise every visitor would seem to be the same machine. The secret proves the address came from the Worker, because anyone can call Render directly and invent a header. If `PROXY_SECRET` is not set, the Worker sends neither header.
+The API needs the address to limit requests per visitor. Otherwise every visitor would seem to be the same machine. The secret proves that the request came through the Worker. In production the API refuses everything else, so the site does not work until `PROXY_SECRET` is set on both sides.
+
+Cloudflare adds the headers in [`_headers`](../../frontend/public/_headers) to every page and file. The most important is the *Content Security Policy*, the list of what a page may load. Only the site's own scripts run, and data goes only to the site and to Supabase. So a script that slips into a page through a book or an answer is not run, and a picture from elsewhere is not loaded. The policy names the small script in `index.html` by its hash; [a test](../../tests/unit/test_site_headers.py) fails if one changes without the other.
 
 Redirects are passed back rather than followed (`redirect: 'manual'`). Google sign-in depends on this: the browser itself must go to Google.
 

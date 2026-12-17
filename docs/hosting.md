@@ -116,7 +116,7 @@ In the repository open *Settings → Secrets and variables → Actions* and add 
    | Build command | `npm ci && npm run build` |
    | Deploy command | `npx wrangler deploy` |
 
-3. On Render, copy the value of `PROXY_SECRET` from *Environment*. On Cloudflare open the Worker's *Settings → Variables and Secrets → Add*, type **Secret**, name `PROXY_SECRET`, paste it, and press *Deploy*. This is the only value you carry over by hand. Skipping it breaks nothing, but then all visitors share one limit on concept lookups.
+3. On Render, copy the value of `PROXY_SECRET` from *Environment*. On Cloudflare open the Worker's *Settings → Variables and Secrets → Add*, type **Secret**, name `PROXY_SECRET`, paste it, and press *Deploy*. This is the only value you carry over by hand, and the site needs it: the API refuses every request that comes without it. If the site says *Open the site at its own address*, the two values differ.
 4. Open your site and sign in. If its address is not the one from step 2, correct `APP_BASE_URL` on Render and the redirect address at Google.
 
 What the Worker (`frontend/worker/index.js`) does:
@@ -124,7 +124,7 @@ What the Worker (`frontend/worker/index.js`) does:
 - **Pages and files** never run it. A path with no file gets `index.html`, and React Router takes over.
 - **API calls** go to Render with the same method, headers and body. `/graph`, `/flashcards` and `/admin` on their own are pages; only their sub-paths are API calls.
 - **Redirects** go back to the browser, so Google sign-in works.
-- **The visitor's address** is passed along with `PROXY_SECRET`. The API needs it to limit public concept lookups per visitor (60 a minute). It ignores an address that comes without the right secret, because anyone can call Render directly.
+- **The visitor's address** is passed along with `PROXY_SECRET`. The API needs it to limit requests per visitor. In production it refuses anything that comes without the right secret, so nobody can go around the site and call Render directly.
 
 ### 9. Sleeping and waking
 
@@ -248,7 +248,7 @@ Reading those pages used up to 1.2 GB of memory, and 3 GB with what was swapped 
 
 ## Fallback: everything on Render
 
-FastAPI serves the built frontend if it exists. Building it on Render (`cd frontend && npm ci && npm run build && cd .. && pip install -r backend/requirements.txt`) gives a one-service deploy with no Cloudflare. The cost: the whole site takes 30–60 s to load whenever Render has gone to sleep.
+FastAPI serves the built frontend if it exists. Building it on Render (`cd frontend && npm ci && npm run build && cd .. && pip install -r backend/requirements.txt`) gives a one-service deploy with no Cloudflare. Delete `PROXY_SECRET` on Render in that case, because no Worker sends it. The cost: the whole site takes 30–60 s to load whenever Render has gone to sleep, and all visitors share one limit on requests.
 
 ## Before going live
 
@@ -265,7 +265,10 @@ Done in code, but not yet tried on the real services:
 - [ ] After the first book, compare *Workers AI* usage in the Cloudflare dashboard with the `embedding_usage` table. The table should be the higher one
 - [ ] Search gives sensible pages. To check it properly, [compare embedding models](../backend/evaluation/README.md#comparing-embedding-models)
 - [ ] After the first book with equations, the Admin page shows most of its pages with equations, figures and tables as read, and a figure opens beside an answer
-- [ ] The storage buckets are private
+- [ ] The storage buckets are private. The app makes them so, also when one was set to public by hand
+- [ ] `https://<service>.onrender.com/documents` answers 403, and the site itself works
+- [ ] On the live site the browser's console shows no *Content Security Policy* errors, also while a PDF uploads
+- [ ] On GitHub, *Settings → Advanced Security → Dependabot alerts* is on, so you hear about unsafe packages
 - [ ] With the site closed for 20 minutes, the first visit wakes Render and shows *Waking up the server*. With the site in use, Render stays awake
 - [ ] A reminder is set for the GitHub token's expiry date
 

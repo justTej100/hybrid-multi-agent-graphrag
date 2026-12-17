@@ -200,6 +200,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `RefinerAgent.py` | Rewrites the question so it searches better |
 | `ResponseAgent.py` | Writes the answer, summary, quiz or flashcards |
 | `service.py` | Runs the whole pipeline for one request |
+| `safety.py` | Marks book text as material, so that instructions hidden in it are not followed |
 | `steps.py` | Handles questions split into up to three smaller searches |
 | `TutorAgent.py` | Plans and writes the Socratic replies |
 
@@ -207,7 +208,8 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 
 | File | What it does |
 |---|---|
-| `ip_limit.py` | Limits how often one visitor can open concepts in the public graph |
+| `guard.py` | Checks every request first: where it comes from, its size and how many there are |
+| `ip_limit.py` | Counts requests and emails per visitor |
 | `main.py` | Creates the app, connects the routes and serves the site in development |
 | `schemas.py` | Defines what each request must contain and what a chat reply looks like |
 

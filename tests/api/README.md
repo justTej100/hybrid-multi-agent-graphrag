@@ -6,6 +6,8 @@ The file walks the product the UI depends on. Health. Anonymous chat is rejected
 
 `test_uploads.py` covers the two-step upload, choosing and changing pages, and retry and resume. `test_sign_in_return.py` covers returning to a page after sign-in, `test_email_failures.py` cards whose email cannot be sent, `test_unknown_ids.py` ids that do not exist, `test_blocking_calls.py` that storage and mail do not hold up other requests, `test_concept_books.py` which books of a concept may be opened, and `test_database_away.py` the 503 when the database cannot be reached.
 
+`test_guard.py` covers what every request must get past: the Worker's secret, requests from other sites, sizes, and the limits on requests and email.
+
 `test_exercises_api.py` covers practice, the match report and the tutor on an exercise. It checks that no response holds a solution before it is asked for.
 
 `test_figures_api.py` checks who may see figures, that the public concept page lists none a reader cannot open, and that skipping pages or deleting a book removes them.

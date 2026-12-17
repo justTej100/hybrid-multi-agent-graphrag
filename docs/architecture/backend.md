@@ -206,7 +206,7 @@ The whole router requires the admin.
 | `GET /login`, `/study`, `/quiz`, `/flashcards`, `/library` | Anyone | Old addresses. They return the site, which redirects |
 | `/assets/...` | Anyone | The site's scripts and styles, if it has been built |
 
-Serving `/admin` and `/pdf/...` to anyone is safe, because their data comes from routes that check. FastAPI also adds its own `/docs`, `/redoc` and `/openapi.json`. They are not turned off, but the Worker does not forward them.
+Serving `/admin` and `/pdf/...` to anyone is safe, because their data comes from routes that check. FastAPI also adds its own `/docs`, `/redoc` and `/openapi.json`. They are turned off in production.
 
 ## Sign-in and cookies
 
@@ -220,7 +220,7 @@ sequenceDiagram
     B->>G: sign in
     G-->>B: redirect to the callback, with a code
     B->>A: GET /auth/google/callback
-    A->>G: swap the code for the email address
+    A->>G: swap the code for the email address, and check that Google has verified it
     A-->>B: set openbook_session, redirect to the page they came from
 ```
 
@@ -235,11 +235,13 @@ This is OAuth: Google confirms who someone is, and we never see their password. 
 | `Secure` | Only with `ENVIRONMENT=production` | Local development has no HTTPS |
 | `SameSite` | `lax` | Other sites cannot send it along with a POST |
 
-A second cookie, `session`, comes from Starlette's `SessionMiddleware`. It remembers the state of a sign-in, and the page to return to, while the browser is away at Google. It is `Secure` in production too.
+A second cookie, `session`, comes from Starlette's `SessionMiddleware`. It remembers the state of a sign-in, and the page to return to, while the browser is away at Google. It lasts 15 minutes. It is `Secure` in production too.
 
 **Returning after sign-in.** `safe_next` accepts only a list of the site's own pages, such as `/tutor` or `/pdf/<id>`. Anything else becomes Home. Otherwise a link to our sign-in could send people on to a harmful site.
 
 **What this design cannot do.** Signing out removes the cookie from that browser. A copied cookie would work until it expires. To end every session at once, change `SECRET_KEY`.
+
+**Only verified addresses.** `verified_email` refuses a sign-in unless Google says the address is verified. Otherwise someone could claim another person's address, even the admin's.
 
 **Who is admin.** `is_admin_email` compares the cookie's email with `ADMIN_EMAIL` (separated by commas) on every request. The cookie does not store the role, so a change applies as soon as the server restarts with the new value. With `ADMIN_EMAIL` empty, nobody is admin.
 
@@ -247,7 +249,30 @@ A second cookie, `session`, comes from Starlette's `SessionMiddleware`. It remem
 
 **Other sites.** The site and API share one address, so CORS (permission for other sites to call us) is off. `CORS_ALLOWED_ORIGINS` can name exceptions. A `*` is ignored, because with cookies it would let any site act as the visitor. See [decision 16](../design-decisions.md#16-frontend-and-api-share-one-origin).
 
+## The guard in front of every route
+
+[`guard.py`](../../backend/api/guard.py) runs before any route:
+
+| Check | Refusal |
+|---|---|
+| In production, the request came through the Worker, which proves itself with `PROXY_SECRET`. Nobody can go around the site and call Render | 403 |
+| A request that changes something did not start on another website (the browser's own `Sec-Fetch-Site` header) | 403 |
+| The visitor is under 300 requests a minute, and 30 for sign-in | 429 |
+| The body is at most 512 KB. Only a PDF with local storage may be larger | 413 |
+
+`/health` skips the first and third, because Render calls it directly. If `PROXY_SECRET` is not set at all, the first check is off and the log says so.
+
+Every answer also gets headers that stop browsers from guessing file types or showing the site inside another page. The site's own pages have [stricter ones](frontend.md#headers).
+
 ## Limits
+
+### Sizes
+
+A question has at most 4,000 characters. Earlier messages are cut to 8,000 each, and only the last six are read. Control characters are removed. An emailed deck has at most 50 cards. The limits are in [`schemas.py`](../../backend/api/schemas.py).
+
+### Email
+
+A guest can send 5 emails an hour, and all guests together 100 a day, so nobody can use up the mailbox. The counts are in memory, so they start again when the server restarts. The admin has no limit.
 
 ### Guest limits
 
@@ -264,7 +289,7 @@ Every mode counts as one question. A refusal is a 429 with `retry_after_seconds`
 
 ### Per-visitor limit
 
-Visitors have no email, so [`ip_limit.py`](../../backend/api/ip_limit.py) counts by network address. It applies to **one route only**, `GET /graph/concepts/{key}`: 60 requests a minute (`GRAPH_RATE_LIMIT_PER_MINUTE`, `0` turns it off).
+Visitors have no email, so [`ip_limit.py`](../../backend/api/ip_limit.py) counts by network address. All routes together allow 300 requests a minute (`API_RATE_LIMIT_PER_MINUTE`), sign-in 30, and `GET /graph/concepts/{key}` 60 (`GRAPH_RATE_LIMIT_PER_MINUTE`). `0` turns the first and last off.
 
 - It is a *sliding window*. It remembers the time of each request in the last 60 seconds, so there is no moment when all counts reset. Refused requests are not counted.
 - Counts are in memory, for at most 10,000 visitors. After that, the one seen longest ago is forgotten.
