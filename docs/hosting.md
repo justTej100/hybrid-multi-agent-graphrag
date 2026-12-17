@@ -46,6 +46,8 @@ flowchart LR
 
 ## Setting it up
 
+First turn on two-factor sign-in for GitHub, Render, Google, Supabase and Cloudflare. Whoever gets into one of these accounts gets the keys in it.
+
 About an hour, in this order. Keep a private note open, because you copy a few values from one site to the next. Every key belongs in a dashboard, never in the repository, which is public. The names in `CAPITALS` are where each value goes later.
 
 Checked against each service's own documentation in December 2026. Buttons may have moved since.
@@ -102,7 +104,9 @@ If it is missing or expired, uploads still work. They wait for the next schedule
 
 ### 7. GitHub: processing books
 
-In the repository open *Settings → Secrets and variables → Actions* and add these **repository secrets**, with the same values as on Render: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`, and `DEEPSEEK_API_KEY` if you have it. Until they exist the scheduled run stops after a few seconds and does nothing.
+In the repository open *Settings → Environments → ingest* and add these **environment secrets**. Do not add them as repository secrets, because any branch can use those. In a copy of this repository, first make an environment called `ingest`, and under *Deployment branches and tags* allow only `main`.
+
+Use the same values as on Render for the database and storage: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_TOKEN`, and `DEEPSEEK_API_KEY` if you have it. For Cloudflare, DeepSeek and Gemini, a second key made only for GitHub is better: you can then delete one without breaking the other. Until the secrets exist the scheduled run stops after a few seconds and does nothing.
 
 ### 8. Cloudflare: the site
 
@@ -248,7 +252,7 @@ Reading those pages used up to 1.2 GB of memory, and 3 GB with what was swapped 
 
 ## Fallback: everything on Render
 
-FastAPI serves the built frontend if it exists. Building it on Render (`cd frontend && npm ci && npm run build && cd .. && pip install -r backend/requirements.txt`) gives a one-service deploy with no Cloudflare. Delete `PROXY_SECRET` on Render in that case, because no Worker sends it. The cost: the whole site takes 30–60 s to load whenever Render has gone to sleep, and all visitors share one limit on requests.
+FastAPI serves the built frontend if it exists. Building it on Render (`cd frontend && npm ci && npm run build && cd .. && pip install --require-hashes -r backend/requirements-lock.txt`) gives a one-service deploy with no Cloudflare. Delete `PROXY_SECRET` on Render in that case, because no Worker sends it. The cost: the whole site takes 30–60 s to load whenever Render has gone to sleep, and all visitors share one limit on requests.
 
 ## Before going live
 

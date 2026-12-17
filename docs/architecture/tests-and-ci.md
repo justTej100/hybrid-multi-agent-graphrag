@@ -295,6 +295,7 @@ flowchart TD
 | It can only read the repository | A stolen token could not change code |
 | Actions are pinned to an exact commit | A version tag can be moved to different code later |
 | Every package has an exact version and fingerprint | A hacked new release, or a changed file, is refused instead of running next to the secrets |
+| The keys are in the `ingest` environment, which only `main` may use | A workflow on another branch cannot read them |
 | No `${{ }}` inside shell scripts | Pasted text could run as a command. Values arrive as environment variables instead |
 | It cannot outlast GitHub's limit | GitHub would cut it off without a clean stop |
 

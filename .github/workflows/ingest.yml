@@ -35,6 +35,10 @@ jobs:
   ingest:
     name: Ingest
     runs-on: ubuntu-latest
+    # The keys live in this environment, which only the main branch may use (docs/hosting.md, step 7).
+    environment:
+      name: ingest
+      deployment: false  # it deploys nothing, so no entry on the repository page for every run
     timeout-minutes: 330  # GitHub's own limit is 360. The command stops starting work after 300.
     env:
       OPENBOOK_SKIP_DOTENV: "1"
