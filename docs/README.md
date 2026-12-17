@@ -183,7 +183,9 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `llm_policy.py` | Decides which models a person may use, and keeps guests off paid ones |
 | `llm_providers.py` | Reads the list of AI providers, models and keys |
 | `maths.py` | Finds formulas in text, so nothing cuts one in half |
-| `requirements.txt` | Lists the Python packages |
+| `requirements.txt` | Lists the Python packages the app asks for |
+| `requirements-lock.txt` | The exact version and fingerprint of every package, made from the list above. This is what gets installed |
+| `requirements-queue.txt` | The same for the database driver alone, for the workflow's quick look at the queue |
 | `requirements-extract.txt` | Lists the packages of the page reader, which has a Python environment of its own |
 | `reranking.py` | Takes a second look at the best search results |
 | `retrieval.py` | Finds pages by vector, graph or hybrid search |

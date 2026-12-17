@@ -20,7 +20,9 @@ Nothing in this folder draws a page by itself, except that `api/main.py` returns
 
 `requirements-extract.txt` is for the page reader in `extraction/`. Only the ingestion workflow installs it, in an environment of its own.
 
-`requirements.txt` lists the Python packages the backend and its tests need.
+`requirements.txt` lists the Python packages the backend and its tests need. `requirements-lock.txt` is made from it and holds the exact version and fingerprint of every package. GitHub and Render install that one. After changing the first, make the second again; the command is at its top.
+
+`requirements-queue.txt` is the database driver alone, for the workflow's quick look at the queue.
 
 ## Folders
 
