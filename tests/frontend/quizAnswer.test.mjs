@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isCorrectChoice } from '../src/components/tutor/quizAnswer.ts';
-import { QUIZ } from '../src/demo/sampleData.ts';
+import { isCorrectChoice } from '../../frontend/src/components/tutor/quizAnswer.ts';
+import { QUIZ } from '../../frontend/src/demo/sampleData.ts';
 
 test('the right choice is found by its text, whatever spaces surround it', () => {
   const choices = ['spread', ' location ', 'color'];

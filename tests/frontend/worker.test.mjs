@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { after, before, beforeEach, test } from 'node:test';
-import worker from './index.js';
+import worker from '../../frontend/worker/index.js';
 
 let server;
 let env;

@@ -1,6 +1,6 @@
 # tests
 
-This folder proves the backend behaves as the product describes. The frontend has its own checks in `frontend`: `npm test` (the Worker, rules such as quiz marking, and the screens) and `npm run build`, which typechecks the screens.
+This folder holds all tests, for the backend and the frontend.
 
 `pytest.ini` at the repo root puts `backend` on the import path, runs async tests in auto mode, and skips anything marked integration unless you ask for it. `pytest` is the fast suite. `pytest -m integration -o addopts=` is the Docker suite.
 
@@ -9,6 +9,8 @@ This folder proves the backend behaves as the product describes. The frontend ha
 `fakes.py` holds the stand-ins. The fake chat model supports the LangChain calls the pipeline makes and returns scripted chat, quiz, flashcard, and summary payloads. The hash embedder stands in for Cloudflare. The fake graph extractor returns a small fixed entity and relationship. `make_pdf` builds a small PDF with PyMuPDF for upload tests, one page per text.
 
 ## Folders
+
+`frontend` checks the Cloudflare Worker, rules such as quiz marking, and the screens in an imitated browser. Run it with `npm test` in the `frontend` folder at the root, where its packages are installed; `resolve.mjs` makes the tests find them there. `npm run build` type-checks the site.
 
 `unit` checks single modules with no HTTP server. See its readme.
 

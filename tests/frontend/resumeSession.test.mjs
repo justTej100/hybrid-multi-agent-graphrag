@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { sessionToResume } from '../src/components/tutor/resumeSession.ts';
+import { sessionToResume } from '../../frontend/src/components/tutor/resumeSession.ts';
 
 const session = (id, scope) => ({ id, title: id, mode: 'tutor', updated_at: '', message_count: 2, scope });
 // As the API lists them: the latest first.

@@ -69,7 +69,7 @@ def test_every_file_but_the_readmes_starts_the_checks_of_its_side(folder: str, c
         ('tests/integration/test_queue.py', 'integration'),
         ('docker-compose.test.yml', 'integration'),
         ('frontend/src/App.tsx', 'frontend'),
-        ('frontend/tests/screens.test.mjs', 'frontend'),
+        ('tests/frontend/screens.test.mjs', 'frontend'),
         ('frontend/src/api.ts', 'python frontend'),  # a fast test compares its addresses with the routes
         ('.github/workflows/tests.yml', 'python integration frontend'),
         ('backend/data/README.md', ''),

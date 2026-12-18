@@ -4,7 +4,7 @@ import { after, before, test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
-import { splitMath } from '../src/rich/splitMath.ts';
+import { splitMath } from '../../frontend/src/rich/splitMath.ts';
 
 let vite;
 let RichText, MathText, FigureList, AnswerBlock, pickFigures, renderTex;

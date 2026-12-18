@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readDeck } from '../src/components/tutor/deck.ts';
+import { readDeck } from '../../frontend/src/components/tutor/deck.ts';
 
 const reply = (items, brief = '{"items": []}', passed = true) => ({ brief, eval: { passed }, structured: { items } });
 const hasFront = (card) => Boolean(card.front);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { studyBooks } from '../src/books.ts';
+import { studyBooks } from '../../frontend/src/books.ts';
 
 test('books to study are ready and are not solution manuals', () => {
   const docs = [

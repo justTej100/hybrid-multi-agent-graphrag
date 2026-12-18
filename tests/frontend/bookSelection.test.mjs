@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { booksToActOn, matchingBooks } from '../src/components/admin/bookSelection.ts';
+import { booksToActOn, matchingBooks } from '../../frontend/src/components/admin/bookSelection.ts';
 
 const docs = [
   { id: 'a', title: 'Plant Biology', status: 'ready' },

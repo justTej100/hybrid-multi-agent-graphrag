@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readAgain } from '../src/api.ts';
-import { canReadAgain, notRead, readingLines } from '../src/components/admin/readAgain.ts';
+import { readAgain } from '../../frontend/src/api.ts';
+import { canReadAgain, notRead, readingLines } from '../../frontend/src/components/admin/readAgain.ts';
 
 const counts = (changes) => ({ pages_read: 0, pages_waiting: 0, pages_missed: 0, pages_plain: 0, figures: 0, bytes: 0, ...changes });
 

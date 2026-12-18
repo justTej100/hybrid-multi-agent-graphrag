@@ -24,7 +24,7 @@ The [docs README](../README.md#tests) lists every test file in one sentence.
 | Unit | [`tests/unit/`](../../tests/unit/) | One module, or a few together | The rules in that module hold |
 | API | [`tests/api/`](../../tests/api/) | The whole FastAPI app, with data in memory | Routes, permissions and response shapes |
 | Integration | [`tests/integration/`](../../tests/integration/) | The app and a real Postgres in Docker | The SQL, locks, cascades and vector search |
-| Frontend | [`frontend/tests/`](../../frontend/tests/), [`frontend/worker/`](../../frontend/worker/) | The Cloudflare Worker, the site's rules, and its screens in an imitated browser | API calls are forwarded, the rules hold, and clicking through the pages does what it should |
+| Frontend | [`tests/frontend/`](../../tests/frontend/) | The Cloudflare Worker, the site's rules, and its screens in an imitated browser | API calls are forwarded, the rules hold, and clicking through the pages does what it should |
 | Type check | `npm run build` | The TypeScript compiler | The frontend's types fit together |
 
 Unit and API tests are the **fast suite**. They need no Docker, keys or internet, so they can run after every edit. The integration tests are slower and cover what memory cannot imitate.
@@ -161,7 +161,7 @@ Some tests check the shape of the project instead of one feature. They turn "ple
 | The scheduled queue check needs only psycopg | `test_ingest_workflow.py` | Imports it in a new process and looks for heavier packages |
 | Each group of tests starts for every file it covers, and only for those | `test_production_settings.py` | Reads the lists in `tests.yml`. Every backend and frontend file but the readmes must start its own side, and every module that imports `data`, `storage` or a database driver must start the integration tests. Sample files check that nothing extra starts |
 | Every address the site calls exists on the backend | `tests/api/test_frontend_contract.py` | Reads the calls from `api.ts` and compares address and method with the routes of the real app |
-| The dev server sends the same addresses to the API as the Worker | `tests/devProxy.test.mjs` | Tries sample addresses against the proxy settings in `vite.config.ts` |
+| The dev server sends the same addresses to the API as the Worker | `devProxy.test.mjs` | Tries sample addresses against the proxy settings in `vite.config.ts` |
 | Slow storage and email calls do not block the server | `test_blocking_calls.py` | Replaces each call with one that notes whether it ran on the event loop, the single thread that serves all requests |
 | An unreachable database gives a 503 on every kind of route, and a mistake in the SQL does not | `test_database_away.py` | Points the app at an address where nobody answers and calls 13 requests, then raises other errors |
 | A chunk never cuts a formula in half | `test_maths_text.py` | Moves a formula to different places in a text and cuts it into chunks |
@@ -176,7 +176,7 @@ Some tests check the shape of the project instead of one feature. They turn "ple
 | Keys stay out of logs, errors and responses | `test_providers.py` |
 | Book text, addresses and secrets stay out of the public ingestion logs | `test_public_logs.py` |
 | The workflow that holds the secrets keeps its safety rules | `test_ingest_workflow.py` |
-| The visitor's address is trusted only with the shared secret | `test_ip_limit.py`, `worker/index.test.mjs` |
+| The visitor's address is trusted only with the shared secret | `test_ip_limit.py`, `worker.test.mjs` |
 | No other website may call the API unless it is listed, and `*` is ignored | `test_routes.py` |
 | Guests cannot upload, delete, or open an unshared PDF | `test_routes.py`, `test_uploads.py` |
 | The browser cannot choose where a file is stored | `test_uploads.py` |
@@ -189,24 +189,24 @@ Some tests check the shape of the project instead of one feature. They turn "ple
 | The page reader's process gets none of the app's keys | `test_extraction.py` |
 | Quizzes and flashcards hold only items with a page that was really found | `test_honest_decks.py` |
 | Pages a broken reader left are read later, without endless runs or lost text | `test_unread_pages.py`, `test_figures_postgres.py` |
-| Text in an answer can never become HTML | `tests/richText.test.mjs` |
+| Text in an answer can never become HTML | `richText.test.mjs` |
 
 ## Frontend tests
 
 `npm test` uses Node's built-in test runner, so no test package is installed.
 
-- [`worker/index.test.mjs`](../../frontend/worker/index.test.mjs) runs the real Worker code against a small local server. It checks that pages come from the static files, that API calls keep their method, body, query and cookies, that redirects go back to the browser, and that a browser cannot fake its address.
-- [`tests/pagePicker.test.mjs`](../../frontend/tests/pagePicker.test.mjs) builds made-up books and checks which pages are suggested for skipping or as solutions, plus reading and writing ranges like `1-12, 498-512`. It also checks that a thousand pages take well under a second.
-- [`tests/richText.test.mjs`](../../frontend/tests/richText.test.mjs) turns text into HTML with the real components and KaTeX, the package that draws maths. It checks formulas, tables and figures, that dollar signs and code are left alone, and that HTML in the text stays text.
-- [`tests/quizAnswer.test.mjs`](../../frontend/tests/quizAnswer.test.mjs) checks that the right choice is found by its text, as the backend sends it.
-- [`tests/deck.test.mjs`](../../frontend/tests/deck.test.mjs) checks what is shown when there are no questions or cards.
-- [`tests/readAgain.test.mjs`](../../frontend/tests/readAgain.test.mjs) checks which books can be read again and how the page counts are worded.
-- [`tests/api.test.mjs`](../../frontend/tests/api.test.mjs) checks that errors always have a message, that only a 401 means signed out, and that sign-in remembers the page, also the open concept on the graph.
-- [`tests/books.test.mjs`](../../frontend/tests/books.test.mjs) checks that solution manuals and unfinished books are not offered for study.
-- [`tests/resumeSession.test.mjs`](../../frontend/tests/resumeSession.test.mjs) checks that studying a book continues that book's own latest session.
-- [`tests/bookSelection.test.mjs`](../../frontend/tests/bookSelection.test.mjs) checks that a bulk action leaves out ticked books that the search hides.
-- [`tests/exerciseText.test.mjs`](../../frontend/tests/exerciseText.test.mjs) checks how the broken lines of a PDF are joined.
-- [`tests/devProxy.test.mjs`](../../frontend/tests/devProxy.test.mjs) checks which addresses the dev server passes to the API.
+- [`worker.test.mjs`](../../tests/frontend/worker.test.mjs) runs the real Worker code against a small local server. It checks that pages come from the static files, that API calls keep their method, body, query and cookies, that redirects go back to the browser, and that a browser cannot fake its address.
+- [`pagePicker.test.mjs`](../../tests/frontend/pagePicker.test.mjs) builds made-up books and checks which pages are suggested for skipping or as solutions, plus reading and writing ranges like `1-12, 498-512`. It also checks that a thousand pages take well under a second.
+- [`richText.test.mjs`](../../tests/frontend/richText.test.mjs) turns text into HTML with the real components and KaTeX, the package that draws maths. It checks formulas, tables and figures, that dollar signs and code are left alone, and that HTML in the text stays text.
+- [`quizAnswer.test.mjs`](../../tests/frontend/quizAnswer.test.mjs) checks that the right choice is found by its text, as the backend sends it.
+- [`deck.test.mjs`](../../tests/frontend/deck.test.mjs) checks what is shown when there are no questions or cards.
+- [`readAgain.test.mjs`](../../tests/frontend/readAgain.test.mjs) checks which books can be read again and how the page counts are worded.
+- [`api.test.mjs`](../../tests/frontend/api.test.mjs) checks that errors always have a message, that only a 401 means signed out, and that sign-in remembers the page, also the open concept on the graph.
+- [`books.test.mjs`](../../tests/frontend/books.test.mjs) checks that solution manuals and unfinished books are not offered for study.
+- [`resumeSession.test.mjs`](../../tests/frontend/resumeSession.test.mjs) checks that studying a book continues that book's own latest session.
+- [`bookSelection.test.mjs`](../../tests/frontend/bookSelection.test.mjs) checks that a bulk action leaves out ticked books that the search hides.
+- [`exerciseText.test.mjs`](../../tests/frontend/exerciseText.test.mjs) checks how the broken lines of a PDF are joined.
+- [`devProxy.test.mjs`](../../tests/frontend/devProxy.test.mjs) checks which addresses the dev server passes to the API.
 
 The files in `tests/` import TypeScript directly, which needs a recent Node. The main [README](../../README.md) asks for 22.22.2 or newer.
 
@@ -233,7 +233,7 @@ The three jobs in the middle run at the same time, each on its own new machine.
 |---|---|
 | `python` | Everything in `backend/` but its readmes, `schema.sql`, the unit and API tests, `pytest.ini`, and the few other files these tests read: `ingest.yml`, the Worker with its settings, and the addresses the site calls (`api.ts`) |
 | `integration` | What stores or reads data: `schema.sql`, `data/`, `ingestion/`, `knowledge_graph/`, `api/`, search, storage, the other modules that use the database, and the integration tests with their setup. Not prompts, equation rules or model settings |
-| `frontend` | Everything in `frontend/` but its readmes |
+| `frontend` | Everything in `frontend/` but its readmes, and `tests/frontend/` |
 
 A change to `tests.yml`, or a run started by hand, runs all three. A change to docs or readmes alone runs none.
 
@@ -318,8 +318,8 @@ The logs are public too, so [`logs.py`](../../backend/ingestion/logs.py) prints 
 | A rule inside one module | `tests/unit/` |
 | A route, permission or response | `tests/api/` |
 | SQL, a lock, a cascade or the queue | `tests/integration/`, marked with `pytestmark = pytest.mark.integration` |
-| The Worker | `frontend/worker/index.test.mjs` |
-| A rule on the site | `frontend/tests/`. Put the rule in a small file without React, as `quizAnswer.ts` does, so Node can import it |
-| What a page shows or does on a click | `frontend/tests/screens.test.mjs`. `open()` takes an address and the answers of the server |
+| The Worker | `tests/frontend/worker.test.mjs` |
+| A rule on the site | `tests/frontend/`. Put the rule in a small file without React, as `quizAnswer.ts` does, so Node can import it |
+| What a page shows or does on a click | `tests/frontend/screens.test.mjs`. `open()` takes an address and the answers of the server |
 
 If a backend module starts using the database, add it to the `integration` list in `tests.yml`. A fast test fails until you do.

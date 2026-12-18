@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { isAuthenticated, listDocuments } from '../src/api.ts';
-import { signInUrl } from '../src/signIn.ts';
+import { isAuthenticated, listDocuments } from '../../frontend/src/api.ts';
+import { signInUrl } from '../../frontend/src/signIn.ts';
 
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });

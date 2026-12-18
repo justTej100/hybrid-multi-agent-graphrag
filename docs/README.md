@@ -348,25 +348,11 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `vite.demo.config.ts` | Builds the demo into one file |
 | `wrangler.jsonc` | Holds the Cloudflare settings |
 
-### `frontend/worker/` and `frontend/tests/`
+### `frontend/worker/`
 
 | File | What it does |
 |---|---|
-| `worker/index.js` | Sends API calls to the backend and everything else to the site |
-| `worker/index.test.mjs` | Tests the Worker against a fake backend |
-| `tests/api.test.mjs` | Tests error messages, the signed-in check and the sign-in link |
-| `tests/bookSelection.test.mjs` | Tests that a bulk action never touches a book the search hides |
-| `tests/books.test.mjs` | Tests which books can be studied |
-| `tests/deck.test.mjs` | Tests what an empty deck says |
-| `tests/devProxy.test.mjs` | Tests which addresses the dev server sends to the API |
-| `tests/keepAwake.test.mjs` | Tests that the server is only kept awake while someone uses the site |
-| `tests/exerciseText.test.mjs` | Tests joining the broken lines of a PDF |
-| `tests/pagePicker.test.mjs` | Tests the page suggestions and page ranges |
-| `tests/quizAnswer.test.mjs` | Tests quiz marking |
-| `tests/readAgain.test.mjs` | Tests which books can be read again and how the counts are worded |
-| `tests/resumeSession.test.mjs` | Tests which saved session is continued |
-| `tests/richText.test.mjs` | Tests maths, tables and figures, and that text never becomes HTML |
-| `tests/screens.test.mjs` | Clicks through the real pages in an imitated browser |
+| `index.js` | Sends API calls to the backend and everything else to the site |
 
 ### `frontend/src/`
 
@@ -495,6 +481,26 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `integration/test_queue.py` | Tests the page queue on real Postgres, including work done at the same time |
 | `integration/test_saved_data.py` | Tests saved sessions, sharing, signups and a lost connection on real Postgres |
 | `integration/test_search_and_ids.py` | Tests searching one book in a big library, chunk order and impossible ids |
+
+### `tests/frontend/`
+
+| File | What it does |
+|---|---|
+| `resolve.mjs` | Lets these tests use the packages installed in `frontend/` |
+| `api.test.mjs` | Tests error messages, the signed-in check and the sign-in link |
+| `bookSelection.test.mjs` | Tests that a bulk action never touches a book the search hides |
+| `books.test.mjs` | Tests which books can be studied |
+| `deck.test.mjs` | Tests what an empty deck says |
+| `devProxy.test.mjs` | Tests which addresses the dev server sends to the API |
+| `exerciseText.test.mjs` | Tests joining the broken lines of a PDF |
+| `keepAwake.test.mjs` | Tests that the server is only kept awake while someone uses the site |
+| `pagePicker.test.mjs` | Tests the page suggestions and page ranges |
+| `quizAnswer.test.mjs` | Tests quiz marking |
+| `readAgain.test.mjs` | Tests which books can be read again and how the counts are worded |
+| `resumeSession.test.mjs` | Tests which saved session is continued |
+| `richText.test.mjs` | Tests maths, tables and figures, and that text never becomes HTML |
+| `screens.test.mjs` | Clicks through the real pages in an imitated browser |
+| `worker.test.mjs` | Tests the Worker against a fake backend |
 
 ### `tests/unit/`
 

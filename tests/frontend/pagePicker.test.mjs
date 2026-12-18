@@ -1,8 +1,8 @@
 // Page suggestions and ranges. Every page here is made up.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatRanges, parseRanges } from '../src/pagePicker/ranges.ts';
-import { suggestSkips, suggestSolutions } from '../src/pagePicker/suggestions.ts';
+import { formatRanges, parseRanges } from '../../frontend/src/pagePicker/ranges.ts';
+import { suggestSkips, suggestSolutions } from '../../frontend/src/pagePicker/suggestions.ts';
 
 const WORDS = 'soil light water root leaf stem seed bloom frost shade'.split(' ');
 /** An ordinary page: running header, ten lines of prose, page number. */

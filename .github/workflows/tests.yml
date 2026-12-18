@@ -86,8 +86,9 @@ jobs:
               - docker-compose.test.yml
               - pytest.ini
             frontend:
-              # Everything in frontend/ but its readmes.
+              # Everything in frontend/ but its readmes, and its tests.
               - *ci
+              - tests/frontend/**/*.mjs
               - frontend/**/*.ts
               - frontend/**/*.tsx
               - frontend/**/*.js

@@ -1,7 +1,7 @@
 // Joining the lines of a PDF. The text is made up.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { flow } from '../src/exerciseText.ts';
+import { flow } from '../../frontend/src/exerciseText.ts';
 
 test('wrapped lines are joined and split words mended', () => {
   assert.equal(flow('Why do roots grow towards water even when the soil is al\u2010\nready wet, and what makes them stop at\nthe end?'),

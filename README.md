@@ -129,7 +129,7 @@ The next steps, in order:
 │   └── requirements.txt (what the app asks for), requirements-lock.txt (the exact versions that get installed), requirements-queue.txt and requirements-extract.txt (for the workflow only)
 ├── frontend/                    React + Vite UI: Home (sign-in), Graph, Tutor, Admin
 │   └── worker/                  Cloudflare Worker that forwards API calls to the backend
-├── tests/                       unit, API and Docker integration tests
+├── tests/                       unit, API, frontend and Docker integration tests
 ├── docs/                        UI design, design decisions, hosting plan, UI demo (docs/ui)
 ├── .github/workflows/           tests.yml (CI) and ingest.yml (book processing)
 └── docker-compose.test.yml      Postgres + pgvector for the integration tests

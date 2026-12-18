@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GONE_AFTER, PING_EVERY, keepAwake } from '../src/keepAwake.ts';
+import { GONE_AFTER, PING_EVERY, keepAwake } from '../../frontend/src/keepAwake.ts';
 
 const MINUTE = 60_000;
 
