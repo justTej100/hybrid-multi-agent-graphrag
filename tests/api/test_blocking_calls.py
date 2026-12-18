@@ -30,7 +30,6 @@ def slow_calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, bool]:
     watch(chat, 'send_flashcards_email')
     watch(flashcards, 'send_flashcards_email')
     watch(documents, 'delete_pdf')
-    watch(documents, 'download_pdf', b'%PDF')
     return seen
 
 
@@ -52,7 +51,6 @@ def test_slow_calls_leave_the_event_loop_free(authenticated_client, slow_calls) 
     assert client.post('/documents/bulk-delete', json={'document_ids': [second]}).json()['deleted'] == 1
     assert slow_calls == {
         'api.routers.documents.delete_pdf': False,
-        'api.routers.documents.download_pdf': False,
         'api.routers.chat.send_flashcards_email': False,
         'api.routers.flashcards.send_flashcards_email': False,
     }

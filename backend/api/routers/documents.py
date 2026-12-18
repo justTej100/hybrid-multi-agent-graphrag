@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import aclosing
 from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response as FastAPIResponse
+from fastapi.responses import StreamingResponse
 
+from api.ip_limit import may_download
 from api.routers.auth import get_session_email, is_admin_email, require_admin, require_session
 from api.schemas import (
     BulkDeleteRequest,
@@ -35,7 +38,7 @@ from storage import (
     StorageError,
     create_upload_url,
     delete_pdf,
-    download_pdf,
+    read_pdf,
     storage_backend,
     stored_size,
     upload_pdf,
@@ -301,8 +304,16 @@ async def get_document_file(document_id: str, request: Request) -> FastAPIRespon
     storage_path = document.get('storage_path') or ''
     if not storage_path:
         raise HTTPException(status_code=404, detail='PDF has not been stored yet.')
+    # The browser keeps its copy, but asks every time, because the owner can stop sharing a book.
+    tag = f'"{document['id']}"'
+    headers = {'Cache-Control': 'private, no-cache', 'ETag': tag}
+    if tag in request.headers.get('if-none-match', ''):
+        return FastAPIResponse(status_code=304, headers=headers)
+    if not _is_admin(request) and not may_download(get_session_email(request) or ''):
+        raise HTTPException(status_code=429, detail='That is enough books for now. Try again in an hour.')
+    pieces = read_pdf(storage_path)
     try:
-        blob = await asyncio.to_thread(download_pdf, storage_path)
+        first = await anext(pieces, b'')  # errors show up here, while there is still time to say so
     except FileNotFoundError:
         raise HTTPException(
             status_code=404,
@@ -310,7 +321,14 @@ async def get_document_file(document_id: str, request: Request) -> FastAPIRespon
         ) from None
     except StorageError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    return FastAPIResponse(content=blob, media_type='application/pdf')
+
+    async def everything():
+        async with aclosing(pieces):
+            yield first
+            async for piece in pieces:
+                yield piece
+
+    return StreamingResponse(everything(), media_type='application/pdf', headers=headers)
 
 
 @router.patch('/{document_id}/shared', dependencies=[Depends(require_admin)])

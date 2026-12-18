@@ -108,15 +108,19 @@ _requests = SlidingWindow()
 _sign_ins = SlidingWindow()
 _emails = SlidingWindow(window=60 * 60)
 _all_emails = SlidingWindow(window=24 * 60 * 60)
+_books = SlidingWindow(window=60 * 60)
+_all_books = SlidingWindow(window=24 * 60 * 60)
 
 SIGN_INS_PER_MINUTE = 30  # a sign-in is two requests
 EMAILS_PER_HOUR = 5  # for one guest
+BOOKS_PER_HOUR = 10  # PDFs one guest may load. A book the browser still has does not count
+BOOKS_PER_DAY = 100  # for all guests together, because Supabase's free plan limits what it sends in a month
 EMAILS_PER_DAY = 100  # for all guests together, so that they cannot use up what Gmail lets one account send
 
 
 def reset_ip_limits() -> None:
     """Forget every visitor (tests)."""
-    for window in (_window, _requests, _sign_ins, _emails, _all_emails):
+    for window in (_window, _requests, _sign_ins, _emails, _all_emails, _books, _all_books):
         window.clear()
 
 
@@ -141,6 +145,11 @@ def limit_all_requests(request: Request) -> None:
 def may_email(email: str) -> bool:
     """Count one email to a guest. False when this guest, or all guests together, had enough."""
     return not _emails.hit(email.strip().lower(), EMAILS_PER_HOUR) and not _all_emails.hit('all', EMAILS_PER_DAY)
+
+
+def may_download(email: str) -> bool:
+    """Count one PDF sent to a guest. False when this guest, or all guests together, had enough."""
+    return not _books.hit(email.strip().lower(), BOOKS_PER_HOUR) and not _all_books.hit('all', BOOKS_PER_DAY)
 
 
 async def limit_public_graph(request: Request) -> None:

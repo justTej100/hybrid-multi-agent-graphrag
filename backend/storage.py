@@ -6,9 +6,13 @@ Set STORAGE_BACKEND=supabase for cloud storage (requires SUPABASE_URL +
 SUPABASE_SERVICE_KEY). Production defaults to supabase when ENVIRONMENT=production.
 """
 
+import asyncio
 import logging
 import os
+from collections.abc import AsyncIterator
 from pathlib import Path
+
+import httpx
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +21,7 @@ DEFAULT_BUCKET = 'openbook-pdfs'
 # Supabase's free plan refuses larger files: https://supabase.com/docs/guides/storage/uploads/file-limits
 MAX_PDF_MB = 50
 MAX_PDF_BYTES = MAX_PDF_MB * 1024 * 1024
+_PIECE = 256 * 1024
 _PUBLISHABLE_KEY_WARNING_EMITTED = False
 
 
@@ -177,6 +182,42 @@ def download_pdf(storage_path: str) -> bytes:
         raise FileNotFoundError(storage_path)
 
     return _bucket().download(storage_path)
+
+
+def _private_address(storage_path: str) -> str:
+    """Where this server can fetch a PDF for the next minute. Never sent to a browser."""
+    try:
+        return _bucket().create_signed_url(storage_path, 60)['signedURL']
+    except StorageError:
+        raise
+    except Exception as exc:
+        if str(getattr(exc, 'status', '')) in {'400', '404'}:
+            raise FileNotFoundError(storage_path) from None
+        raise StorageError('Supabase Storage did not answer.') from exc
+
+
+async def read_pdf(storage_path: str) -> AsyncIterator[bytes]:
+    """A stored PDF piece by piece, so that many readers at once do not fill the server's memory."""
+    path = Path(storage_path)
+    if path.is_file():
+        with path.open('rb') as file:
+            while piece := await asyncio.to_thread(file.read, _PIECE):
+                yield piece
+        return
+    if storage_backend() == 'local' and not supabase_write_key():
+        raise FileNotFoundError(storage_path)
+    address = await asyncio.to_thread(_private_address, storage_path)
+    try:
+        async with httpx.AsyncClient(timeout=30) as client, client.stream('GET', address) as answer:
+            if answer.status_code in {400, 404}:
+                raise FileNotFoundError(storage_path)
+            if answer.status_code != 200:
+                raise StorageError('Supabase Storage did not answer.')
+            async for piece in answer.aiter_bytes(_PIECE):
+                yield piece
+    except httpx.HTTPError:
+        # The error itself would quote the address.
+        raise StorageError('Supabase Storage did not answer.') from None
 
 
 def delete_pdf(storage_path: str) -> None:
