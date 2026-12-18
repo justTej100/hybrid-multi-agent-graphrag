@@ -69,3 +69,14 @@ def test_emails_show_readable_maths_and_stay_escaped():
     assert 'What is a/b when a &lt; b?' in page
     assert '&lt;b&gt;Small&lt;/b&gt;, &lt;img src=x&gt;' in page
     assert '<img' not in page
+
+
+@pytest.mark.parametrize('bracket', ['\\(', '\\['])
+def test_hundreds_of_open_brackets_do_not_keep_the_server_busy(bracket):
+    from time import process_time
+
+    hostile = f'{bracket}a' * 1600
+    start = process_time()
+    for _ in range(50):
+        assert plain_math(hostile) == hostile
+    assert process_time() - start < 2  # it was 25 seconds

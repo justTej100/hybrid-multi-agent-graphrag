@@ -21,6 +21,7 @@ _MATHS = re.compile(
 _TOKEN = re.compile(r'\\[A-Za-z]+\*?|\\.|\s+|.', re.DOTALL)
 _MAX_LENGTH = 4000
 _MAX_DEPTH = 40
+_MAX_FORMULAS = 100
 
 _SYMBOLS = {
     'alpha': 'α', 'beta': 'β', 'gamma': 'γ', 'delta': 'δ', 'epsilon': 'ε', 'varepsilon': 'ε', 'zeta': 'ζ',
@@ -206,6 +207,9 @@ def _read(tex: str) -> str:
 
 def plain_math(text: str) -> str:
     """Replace each formula in `text`. One that cannot be read stays as it was written."""
+    # Each bracket that never closes is searched for to the end of the text. Hundreds of them only occur in an attack.
+    if max(text.count('\\('), text.count('\\[')) > _MAX_FORMULAS:
+        return text
 
     def swap(match: re.Match[str]) -> str:
         tex = match['inline'] or match['display']
