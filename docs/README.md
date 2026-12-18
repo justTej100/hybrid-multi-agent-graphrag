@@ -462,6 +462,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `conftest.py` | Keeps tests off real services and signs in test users |
 | `fakes.py` | Holds the stand-in AI model, embedder and PDF maker |
 | `integration_services.py` | Holds the test database's address |
+| `api/test_book_download.py` | Tests that PDFs are sent in pieces, within limits, and only while shared |
 | `api/test_blocking_calls.py` | Tests that slow storage and email calls don't hold up other requests |
 | `api/test_concept_books.py` | Tests that a concept says which of its books this person may open |
 | `api/test_database_away.py` | Tests that an unreachable database gives a 503, and a mistake in the SQL does not |

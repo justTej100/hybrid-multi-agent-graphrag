@@ -138,7 +138,7 @@ The app never switches to memory instead. Limits would start again from zero, an
 | `PUT /documents/{document_id}/manual` | Admin | Makes a PDF the solution manual of a book, or an ordinary book again |
 | `POST /documents/{document_id}/ingestion/{action}` | Admin | `resume` carries on. `retry` also gives failed pages new tries and matches the exercises again |
 | `GET /documents/{document_id}/status` | Signed in | Status, page count, scan warning and error |
-| `GET /documents/{document_id}/file` | Signed in | The PDF. Guests get a 403 unless the book is shared |
+| `GET /documents/{document_id}/file` | Signed in | The PDF, sent in pieces. Guests get a 403 unless the book is shared, and a 429 after [too many](#books) |
 | `PATCH /documents/{document_id}/shared` | Admin | Lets guests open the PDF, or stops it |
 | `PATCH /documents/{document_id}/flashcards-open` | Admin | Opens or closes flashcard signup |
 | `DELETE /documents/{document_id}` | Admin | Deletes the PDF, the book and everything made from it |
@@ -273,6 +273,16 @@ A question has at most 4,000 characters. Earlier messages are cut to 8,000 each,
 ### Email
 
 A guest can send 5 emails an hour, and all guests together 100 a day, so nobody can use up the mailbox. The counts are in memory, so they start again when the server restarts. The admin has no limit.
+
+### Books
+
+A guest can load 10 PDFs an hour, and all guests together 100 a day, because Supabase's free plan limits what it sends in a month. The browser keeps its copy of a book and asks each time whether it may still show it. Such a copy does not count. These counts are in memory too, and the admin has no limit.
+
+The server passes a PDF on in small pieces (`read_pdf` in [`storage.py`](../../backend/storage.py)). With whole files in memory, about ten people opening a large book at once could stop a server with 512 MB.
+
+### The graph
+
+Anyone may read the graph, so the API keeps it for a minute (`KEEP_SECONDS` in [`graph.py`](../../backend/api/routers/graph.py)). However many visitors ask, the database is asked once a minute. A new book can take that long to show up.
 
 ### Guest limits
 
