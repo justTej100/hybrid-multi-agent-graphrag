@@ -40,6 +40,12 @@ def _local_only(self, address):
 socket.socket.connect = _local_only
 
 
+@pytest.fixture(autouse=True)
+def _fresh_graph():
+    if 'api.routers.graph' in sys.modules:
+        sys.modules['api.routers.graph'].forget_graph()
+
+
 def _session(client: TestClient, email: str) -> TestClient:
     from api.routers.auth import COOKIE_NAME, issue_session_token
 

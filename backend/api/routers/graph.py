@@ -13,6 +13,8 @@ PDF needs a sign-in and still follows the per-book sharing setting.
 
 import asyncio
 import re
+import threading
+import time
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -33,18 +35,31 @@ FRONTEND_DIST = Path(__file__).resolve().parents[3] / 'frontend' / 'dist'
 EXCERPT_CHARS = 320
 MAX_EXCERPTS = 6
 
+KEEP_SECONDS = 60  # anyone may ask for the graph, as often as they like, and each time it is the same
+_kept: tuple[float, dict] | None = None
+_loading = threading.Lock()
+
 
 def _wants_html(request: Request) -> bool:
     accept = request.headers.get('accept', '')
     return accept.startswith('text/html')
 
 
+def forget_graph() -> None:
+    """Read it from the database next time (tests)."""
+    global _kept
+    _kept = None
+
+
 def _load_graph() -> dict:
+    global _kept
     adapter = get_kg_adapter()
     if adapter is None:
         return {'enabled': False, 'nodes': [], 'edges': [], 'totals': {'entities': 0, 'edges': 0}}
-    graph = adapter.list_graph()
-    return {'enabled': True, **graph}
+    with _loading:  # of many visitors at once, one asks the database
+        if _kept is None or time.monotonic() - _kept[0] > KEEP_SECONDS:
+            _kept = (time.monotonic(), {'enabled': True, **adapter.list_graph()})
+        return _kept[1]
 
 
 @router.get('/graph/data')
