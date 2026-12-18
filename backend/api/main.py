@@ -46,7 +46,8 @@ if config.cors_origins():
         allow_credentials=True,
     )
 # This cookie only holds the state of a Google sign-in on its way back, for a quarter of an hour.
-app.add_middleware(SessionMiddleware, secret_key=config.secret_key(), https_only=auth._secure_cookie(), max_age=15 * 60)
+# Its key differs from that of the login cookie, so neither can be used in place of the other.
+app.add_middleware(SessionMiddleware, secret_key=f'{config.secret_key()}:sign-in', https_only=auth._secure_cookie(), max_age=15 * 60)
 app.add_middleware(Guard)  # added last, so it runs first
 
 app.include_router(auth.router)

@@ -140,3 +140,28 @@ def test_the_live_site_does_not_list_its_routes() -> None:
     backend = Path(__file__).resolve().parents[2] / 'backend'
     done = subprocess.run([sys.executable, '-c', code], cwd=backend, env=env, capture_output=True, text=True, timeout=60)
     assert done.stdout.splitlines()[-1:] == ['None None None'], done.stderr
+
+
+def test_a_login_cookie_in_the_sign_in_cookie_is_ignored(guest_client) -> None:
+    from api.routers.auth import issue_session_token
+
+    guest_client.cookies.set('session', issue_session_token('guest@test.com'))
+    assert guest_client.get('/me').status_code == 200
+
+
+def test_many_visitors_cost_one_look_at_the_graph(client, monkeypatch) -> None:
+    from api.routers import graph
+
+    looks = []
+
+    class Adapter:
+        def list_graph(self):
+            looks.append(1)
+            return {'nodes': [], 'edges': [], 'totals': {'entities': 0, 'edges': 0}}
+
+    monkeypatch.setattr(graph, 'get_kg_adapter', Adapter)
+    assert {client.get('/graph/data').status_code for _ in range(20)} == {200}
+    assert len(looks) == 1
+    monkeypatch.setattr(graph, 'KEEP_SECONDS', -1)
+    client.get('/graph/data')
+    assert len(looks) == 2
