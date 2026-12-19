@@ -1,11 +1,5 @@
 from __future__ import annotations
 
-"""Asks GitHub to start the ingestion workflow now instead of at its next scheduled run.
-
-Needs a fine-grained token with "Actions: write" on this one repository:
-https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event
-"""
-
 import logging
 import os
 import re
@@ -19,7 +13,6 @@ _REPO = re.compile(r'^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')
 
 
 def dispatch_workflow() -> bool:
-    """True when GitHub accepted. Never raises: the next scheduled run finds the book anyway."""
     token = os.environ.get('GITHUB_DISPATCH_TOKEN', '').strip()
     repo = os.environ.get('GITHUB_DISPATCH_REPO', '').strip()
     if not token or not _REPO.match(repo):
@@ -35,7 +28,7 @@ def dispatch_workflow() -> bool:
             },
             timeout=10,
         )
-    except Exception as exc:  # the message could hold the request, so only its type is logged
+    except Exception as exc:
         logger.warning('Could not reach GitHub to start ingestion (%s)', type(exc).__name__)
         return False
     if response.status_code not in {200, 204}:

@@ -1,12 +1,5 @@
 from __future__ import annotations
 
-"""Embed every stored chunk and concept again after the embedding model changes.
-
-Works from the text in Postgres, so no PDF is needed. Each batch is saved
-as it finishes, and the next run asks for whatever is still missing, so it can
-stop at any point and carry on later.
-"""
-
 import asyncio
 import logging
 import time
@@ -25,10 +18,6 @@ MAX_FAILURES = 3
 
 
 async def embed_concepts(embedder: Embedder, budget: EmbeddingBudget, out_of_time) -> bool:
-    """Embed every concept that has no vector from this model yet. False if it had to stop before the end.
-
-    What is missing is worked out from the tables each time, so a later run carries on.
-    """
     store = get_store()
     done = failures = 0
     while store is not None and not out_of_time():
@@ -54,7 +43,6 @@ async def embed_concepts(embedder: Embedder, budget: EmbeddingBudget, out_of_tim
 
 
 async def reembed(embedder: Embedder, budget: EmbeddingBudget, seconds: float, clock=time.monotonic) -> bool:
-    """Embed missing chunks and concepts until none are left (True), or time or quota runs out (False)."""
     deadline = clock() + seconds
     failures = too_long = 0
     total = (await embedding_status(embedder.model))['missing']

@@ -1,18 +1,11 @@
-"""Turn LaTeX into readable plain text, because mail clients cannot run KaTeX.
-
-Maths is ``\\( ... \\)`` or ``\\[ ... \\]``; a dollar sign is ordinary text and code is
-left alone, as on the website (frontend/src/rich/splitMath.ts). The result is
-plain text: callers escape it before putting it in HTML.
-"""
-
 from __future__ import annotations
 
 import re
 import unicodedata
 
 _MATHS = re.compile(
-    r'```.*?(?:```|\Z)'  # fenced code
-    r'|(?<!`)(?P<ticks>`+)(?!`)(?:(?!\n[ \t]*\n).)*?(?<!`)(?P=ticks)(?!`)'  # code span
+    r'```.*?(?:```|\Z)'
+    r'|(?<!`)(?P<ticks>`+)(?!`)(?:(?!\n[ \t]*\n).)*?(?<!`)(?P=ticks)(?!`)'
     r'|\\\((?P<inline>(?:(?!\n[ \t]*\n)(?:\\[^)]|[^\\]))+)\\\)'
     r'|\\\[(?P<display>(?:\\[^\]]|[^\\])+)\\\]'
     r'|\\.',
@@ -36,7 +29,7 @@ _SYMBOLS = {
     'langle': '⟨', 'rangle': '⟩', 'lfloor': '⌊', 'rfloor': '⌋', 'lceil': '⌈', 'rceil': '⌉',
     'vert': '|', 'mid': ' | ', 'Vert': '‖', 'lvert': '|', 'rvert': '|', 'lVert': '‖', 'rVert': '‖',
     'lbrace': '{', 'rbrace': '}', 'backslash': '\\',
-}  # fmt: skip
+}
 _OPERATORS = {
     'times': '×', 'div': '÷', 'pm': '±', 'mp': '∓', 'ast': '∗', 'star': '⋆', 'oplus': '⊕', 'otimes': '⊗',
     'le': '≤', 'leq': '≤', 'ge': '≥', 'geq': '≥', 'ne': '≠', 'neq': '≠', 'll': '≪', 'gg': '≫', 'approx': '≈',
@@ -45,27 +38,27 @@ _OPERATORS = {
     'cup': '∪', 'cap': '∩', 'setminus': '∖', 'land': '∧', 'wedge': '∧', 'lor': '∨', 'vee': '∨',
     'to': '→', 'rightarrow': '→', 'leftarrow': '←', 'leftrightarrow': '↔', 'mapsto': '↦', 'longrightarrow': '⟶',
     'Rightarrow': '⇒', 'implies': '⇒', 'Leftarrow': '⇐', 'Leftrightarrow': '⇔', 'iff': '⇔',
-}  # fmt: skip
+}
 _SPACES = {'quad', 'qquad', ',', ';', ':', ' ', '>', 'enspace', 'thinspace', '\n'}
 _IGNORED = {
     'left', 'right', 'middle', 'big', 'Big', 'bigg', 'Bigg', 'bigl', 'bigr', 'Bigl', 'Bigr', 'biggl', 'biggr',
     'displaystyle', 'textstyle', 'scriptstyle', 'limits', 'nolimits', 'nonumber', 'hline', '!',
-}  # fmt: skip
+}
 _WRAPPERS = {
     'mathrm', 'mathbf', 'mathit', 'mathsf', 'mathtt', 'mathcal', 'mathbb', 'mathfrak', 'mathscr', 'boldsymbol',
     'bm', 'operatorname', 'operatorname*', 'boxed', 'underline', 'underbrace', 'overbrace',
-}  # fmt: skip
+}
 _TEXT = {'text', 'textbf', 'textit', 'textrm', 'textsf', 'texttt', 'mbox'}
 _ACCENTS = {
     'bar': '\u0304', 'overline': '\u0304', 'hat': '\u0302', 'widehat': '\u0302', 'tilde': '\u0303',
     'widetilde': '\u0303', 'vec': '\u20d7', 'dot': '\u0307', 'ddot': '\u0308',
-}  # fmt: skip
+}
 _SUPER = dict(zip('0123456789+-−=()abcdefghijklmnoprstuvwxyzTβγδθ′', '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁼⁽⁾ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻᵀᵝᵞᵟᶿ′'))
 _SUB = dict(zip('0123456789+-−=()aehijklmnoprstuvxβγρφχ', '₀₁₂₃₄₅₆₇₈₉₊₋₋₌₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓᵦᵧᵨᵩᵪ'))
 
 
 class _Unreadable(ValueError):
-    """The LaTeX is broken, so the source is shown instead."""
+    pass
 
 
 class _Reader:
@@ -82,7 +75,6 @@ class _Reader:
             self.at += 1
 
     def sequence(self, end: str | None = None) -> str:
-        """Everything up to `end`, or to the end of the formula."""
         self.depth += 1
         if self.depth > _MAX_DEPTH:
             raise _Unreadable
@@ -104,7 +96,6 @@ class _Reader:
         return self.item().strip()
 
     def raw_argument(self) -> str:
-        """The words inside \\text{...} or \\begin{...}, spaces kept."""
         self.skip_space()
         if self.peek() != '{':
             raise _Unreadable
@@ -148,7 +139,7 @@ class _Reader:
             return ' '
         if name in _IGNORED:
             if name in ('left', 'right') and self.peek() == '.':
-                self.at += 1  # \left. is an invisible bracket
+                self.at += 1
             return ''
         if name in ('frac', 'dfrac', 'tfrac', 'cfrac'):
             top, bottom = self.argument(), self.argument()
@@ -172,20 +163,18 @@ class _Reader:
         if name == 'begin':
             kind = self.raw_argument()
             if kind == 'array':
-                self.raw_argument()  # column layout
+                self.raw_argument()
             return ''
         if name == 'end':
             self.raw_argument()
             return ''
         if name == '\\':
-            self.option()  # row spacing
+            self.option()
             return '; '
-        # \{ and \% are the character; \sin and anything unknown keep their name.
         return f' {name.rstrip("*")} ' if name[0].isalpha() else name
 
 
 def _group(text: str) -> str:
-    """Brackets around anything that would read wrongly beside a slash."""
     return text if re.fullmatch(r'[\w.′\u0300-\u036f\u20d7⁰¹²³⁴-ⁿ₀-ₜ]+', text) else f'({text})'
 
 
@@ -206,8 +195,6 @@ def _read(tex: str) -> str:
 
 
 def plain_math(text: str) -> str:
-    """Replace each formula in `text`. One that cannot be read stays as it was written."""
-    # Each bracket that never closes is searched for to the end of the text. Hundreds of them only occur in an attack.
     if max(text.count('\\('), text.count('\\[')) > _MAX_FORMULAS:
         return text
 
@@ -216,7 +203,7 @@ def plain_math(text: str) -> str:
         if not tex or not tex.strip() or len(tex) > _MAX_LENGTH:
             return match[0]
         if match['display'] and re.fullmatch(r'\s*(?:b\d+\s+)?p\d+\s*', tex):
-            return match[0]  # a page citation with escaped brackets
+            return match[0]
         try:
             return _read(tex) or match[0]
         except _Unreadable:

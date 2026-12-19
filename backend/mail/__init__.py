@@ -1,1 +1,1 @@
-"""Outbound mail (flashcard decks)."""
+pass

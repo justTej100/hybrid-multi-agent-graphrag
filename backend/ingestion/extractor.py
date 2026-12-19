@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-"""Asks a model (DeepSeek unless GRAPH_LLM says otherwise) for the concepts on a page and how they relate."""
-
 import json
 import re
 from threading import Lock
@@ -15,7 +13,6 @@ from llm_fallback import Attempts
 from llm_providers import Choice
 
 TIMEOUT_SECONDS = 120
-# The client waits and tries again by itself on 429 and 5xx, longer each time.
 RETRIES = 4
 
 _TYPES = '\n'.join(f'- {name}: {meaning}' for name, meaning in RELATIONSHIPS.items())
@@ -56,11 +53,10 @@ _FENCE = re.compile(r'^```(?:json)?\s*|\s*```$', re.IGNORECASE)
 
 
 class UnusableAnswer(ValueError):
-    """The model answered with something that is not a graph."""
+    pass
 
 
 def _load(content: str | None) -> dict | None:
-    # Postgres cannot store the NUL character, and it means nothing here.
     text = _FENCE.sub('', (content or '').replace('\\u0000', '').strip()).strip()
     candidates = [text]
     if '{' in text and '}' in text:
@@ -75,10 +71,6 @@ def _load(content: str | None) -> dict | None:
 
 
 def parse_graph_json(content: str | None) -> dict:
-    """Parse model output into {'entities': [...], 'relationships': [...]}.
-
-    Tolerates code fences and surrounding prose. Text with no JSON object gives an empty graph.
-    """
     data = _load(content) or {}
     return {
         key: data[key] if isinstance(data.get(key), list) else [] for key in ('entities', 'relationships')
@@ -96,7 +88,7 @@ class GraphExtractor:
         self._lock = Lock()
 
     def _client(self, choice: Choice, more: bool) -> OpenAI:
-        with self._lock:  # pages are read in several threads
+        with self._lock:
             if (choice, more) not in self._clients:
                 self._clients[choice, more] = OpenAI(
                     api_key=choice.key.value,
@@ -114,10 +106,8 @@ class GraphExtractor:
             except Exception as exc:
                 if attempts.failed(choice, exc):
                     continue
-                # Named after the provider that failed last, so the Admin page says who to look at.
                 raise as_blocked(choice.provider.name, exc) or exc
             if _load(content) is None:
-                # Not the same as a page with no concepts, so say so and let the page be tried again.
                 raise UnusableAnswer('The model did not return a JSON object.')
             return parse_graph_json(content)
         raise RuntimeError('No model to read pages with.')

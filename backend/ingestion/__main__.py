@@ -1,14 +1,3 @@
-"""Ingestion from the command line. Run from backend/.
-
-    python -m ingestion run          process every queued page
-    python -m ingestion pending      print yes or no: is anything queued?
-    python -m ingestion reembed      embed every chunk and concept again after a model change
-        --drop-old                   then delete the old 3072-dimension vectors
-
-run and reembed take --minutes (default 300): how long to keep starting new work.
-All of them can be stopped at any time. The next run carries on.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -16,12 +5,10 @@ import asyncio
 import logging
 import sys
 
-# Only light imports here: "pending" runs with nothing but psycopg installed.
 from ingestion.logs import public_logging
 
 logger = logging.getLogger('ingestion')
 
-# GitHub stops a job after 6 hours. This leaves time to install and to finish the pages in progress.
 DEFAULT_MINUTES = 300
 
 
@@ -69,7 +56,7 @@ async def _reembed(minutes: float, drop_old: bool) -> int:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog='python -m ingestion', description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(prog='python -m ingestion', description='Ingestion from the command line. Run from backend/.')
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('pending', help='print yes or no: is anything queued?')
     for name, summary in (
@@ -101,7 +88,6 @@ async def _main(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    # "pending" answers on stdout, so its messages go to stderr.
     public_logging(sys.stderr if args.command == 'pending' else sys.stdout)
     return asyncio.run(_main(args))
 

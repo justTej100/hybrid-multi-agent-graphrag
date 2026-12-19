@@ -1,16 +1,5 @@
 from __future__ import annotations
 
-"""Works through the page queue: embed every page, read each one for the concept graph, then embed the concepts.
-
-Embedding goes first so a book can be searched early. It is held back by
-a daily allowance, not by this machine, so the graph is built alongside it, several
-pages at a time (INGEST_CONCURRENCY), for whichever pages are already embedded.
-
-Everything is saved page by page (data/pages.py), so the worker may stop
-anywhere: out of time, at a rate limit, or killed. The next run carries on, and
-only the pages that were in progress at a kill are done again.
-"""
-
 import asyncio
 import logging
 import time
@@ -56,14 +45,11 @@ from storage import delete_pdf, download_pdf
 
 logger = logging.getLogger(__name__)
 
-# Longer than any one page should take, so a live worker never loses its lease.
 LEASE_SECONDS = 15 * 60
 EMBED_PAGES = 32
 RETRY_SECONDS = 30
-# Failures in a row, with no success between them, that mean the service is down rather than the page bad.
 OUTAGE = 3
 BOOKS_IN_MEMORY = 3
-# How long one batch of pages may be read slowly. With one more page on top it stays inside the lease.
 READ_SECONDS = 4 * 60
 
 
@@ -71,9 +57,9 @@ READ_SECONDS = 4 * 60
 class Book:
     title: str
     pages: dict[int, str]
-    texts: tuple[str, ...]  # the same, for the free graph builder, without the pages the admin left out
-    raw: list[dict]  # as they are in the PDF, for matching exercises
-    plain: dict[int, str]  # `pages` before the slow reader put equations and tables in
+    texts: tuple[str, ...]
+    raw: list[dict]
+    plain: dict[int, str]
     studied_before: bool = False
 
 
@@ -84,7 +70,6 @@ class _Unopened(Exception):
 
 
 def _row(item: Exercise) -> dict:
-    """An exercise as data/exercises.py stores it."""
     row = asdict(item)
     row['page_number'] = row.pop('page')
     if row['solution']:
@@ -94,15 +79,12 @@ def _row(item: Exercise) -> dict:
 
 
 class _Service:
-    """Decides what a failure means for one service: this page's fault, or a reason to stop using it this run."""
-
     def __init__(self, name: str, stage: str, held: dict[Claim, str], retry_seconds: float):
         self.name = name
         self.stage = stage
         self.blocked: ServiceBlocked | None = None
         self._held = held
         self._retry_seconds = retry_seconds
-        # Pages that failed while the service may have been down. Not counted against them until we know.
         self._suspects: list[tuple[Claim, str]] = []
 
     async def _fail(self, claim: Claim, message: str) -> None:
@@ -111,21 +93,18 @@ class _Service:
         logger.info('Page %d: %s failed (%s)', claim.page_number, self.stage, message)
 
     async def judge_suspects(self) -> bool:
-        """The service works, so these pages really failed. False when there were none."""
         suspects, self._suspects = self._suspects, []
         for claim, message in suspects:
             await self._fail(claim, message)
         return bool(suspects)
 
     async def block(self, reason: ServiceBlocked) -> None:
-        """Stop using the service for this run. No page loses a try over it."""
         if self.blocked:
             return
         self.blocked = reason
         await self.give_back([claim for claim, _ in self._suspects])
         self._suspects = []
         if ingest_runner() == 'github':
-            # The times are those of the schedule in .github/workflows/ingest.yml.
             then = 'It carries on by itself ' + (
                 'after 00:00 UTC (5pm MST).' if reason.daily else 'at 5am or 5pm MST. Press Resume to carry on sooner.'
             )
@@ -185,7 +164,6 @@ class Worker:
         return self._clock() >= self._deadline
 
     async def run(self) -> None:
-        """Do everything there is to do, or as much as time and quotas allow."""
         try:
             await set_note(None)
             await settle()
@@ -209,7 +187,6 @@ class Worker:
         logger.info('Finished: %d pages embedded, %d pages read for the graph', self.embedded, self.graphed)
 
     async def _embed_concepts(self) -> None:
-        """Last, because pages matter more when the day's allowance is short."""
         if not using_postgres() or self._embedding.blocked:
             return
         try:
@@ -226,10 +203,7 @@ class Worker:
             except Exception as exc:
                 logger.info('An abandoned upload could not be deleted (%s)', describe(exc))
 
-    # ---------------------------------------------------------------- books
-
     async def _book(self, document_id: str) -> Book | None:
-        """The book's cleaned text, read once per run. None if it was deleted or cannot be opened."""
         async with self._opening:
             if document_id in self._books:
                 self._books.move_to_end(document_id)
@@ -258,7 +232,6 @@ class Worker:
             await book_failed(document_id, message, final)
             logger.info('A book could not be opened (%s)', describe(exc))
             return None
-        # The browser counted the pages. This count is the one that matters.
         if not await set_pages(document_id, len(pages), scan_warning=looks_like_scan(pages)):
             return None
         logger.info('Opened a book of %d pages', len(pages))
@@ -269,10 +242,7 @@ class Worker:
         read = await self._reader.open(document_id, data, pages)
         return Book(document['title'], {**texts, **read}, studied, pages, texts, document['status'] == 'ready')
 
-    # ---------------------------------------------------------------- exercises
-
     async def _match_exercises(self) -> None:
-        """Before the slow steps: it needs no service, only the text of the book and its manuals."""
         for run in await due_matches():
             if self._out_of_time():
                 return
@@ -285,7 +255,6 @@ class Worker:
             except _Unopened as reason:
                 await match_failed(document_id, wanted, str(reason), reason.final)
             except Exception as exc:
-                # The rest of the book does not depend on this.
                 logger.warning('Matching exercises failed (%s)', describe(exc))
                 await match_failed(document_id, wanted, f'Matching failed ({describe(exc)}).')
 
@@ -312,7 +281,6 @@ class Worker:
         return claims
 
     async def _texts(self, service: _Service, claims: list[Claim]) -> list[tuple[Claim, Book]]:
-        """The claims whose book can be read. The others are given back."""
         found = []
         for claim in claims:
             book = await self._book(claim.document_id)
@@ -323,7 +291,6 @@ class Worker:
         return found
 
     async def _more_later(self, service: _Service) -> bool:
-        """Nothing can be claimed now. Wait for a page that is held or resting; False when there is none."""
         if await service.judge_suspects():
             return True
         seconds = await seconds_until_due(service.stage, self._unusable)
@@ -332,12 +299,10 @@ class Worker:
         await asyncio.sleep(min(max(seconds, 0) + 0.05, 15))
         return True
 
-    # ---------------------------------------------------------------- embedding
-
     async def _embed_all(self) -> None:
         try:
             embedder = None
-            if using_postgres():  # without a database there is nowhere to keep vectors
+            if using_postgres():
                 try:
                     embedder = get_embedder()
                 except ServiceBlocked as reason:
@@ -373,7 +338,6 @@ class Worker:
                 self._held.pop(claim, None)
                 self.embedded += 1
                 continue
-            # One request covers many pages, but whole pages of one book, so each is saved complete.
             same_book = batches and batches[-1][1][-1].claim.document_id == claim.document_id
             if not same_book or size + len(chunks) > MAX_BATCH:
                 batches.append((book.title, []))
@@ -392,7 +356,6 @@ class Worker:
                     await self._embedding.failed(pages[0].claim, exc)
                     await self._embedding.give_back([page.claim for page in pages[1:]])
                     continue
-                # Something in the batch is bad. Go one page at a time to find it.
                 for page in pages:
                     if self._embedding.blocked:
                         await self._embedding.give_back([page.claim])
@@ -422,8 +385,6 @@ class Worker:
         for page in pages:
             self._held.pop(page.claim, None)
 
-    # ---------------------------------------------------------------- the concept graph
-
     async def _graph_all(self) -> None:
         kg = get_kg_adapter()
         if kg is None or not kg.can_extract:
@@ -439,7 +400,6 @@ class Worker:
                 claims = [] if stop or not room else await self._claim('graph', room)
                 running |= {asyncio.create_task(self._read_page(kg, claim)) for claim in claims}
                 if running:
-                    # Wake now and then to pick up pages that were embedded in the meantime.
                     finished, running = await asyncio.wait(running, timeout=2, return_when=asyncio.FIRST_COMPLETED)
                     for task in finished:
                         task.result()
@@ -459,7 +419,6 @@ class Worker:
 
     async def _read_page(self, kg, claim: Claim) -> None:
         for _, book in await self._texts(self._graph, [claim]):
-            # The text rules know words, not LaTeX.
             pages = book.plain if kg.builder == 'free' else book.pages
             text = pages.get(claim.page_number, '')
             try:
@@ -470,7 +429,6 @@ class Worker:
                 await self._graph.failed(claim, exc)
                 return
             await self._graph.judge_suspects()
-            # This answer has been paid for, so a hiccup in the database should not lose it.
             for attempt in range(3):
                 try:
                     self.graphed += await save_graph(claim, page['entities'], page['edges'], kg.builder)

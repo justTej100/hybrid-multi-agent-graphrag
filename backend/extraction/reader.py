@@ -1,13 +1,5 @@
 from __future__ import annotations
 
-"""Reads the pages that need it slowly: equations, figures and tables. Used by the ingestion worker.
-
-Each page is saved as soon as it is done, so a run that stops loses at most one page.
-A page the reader cannot handle keeps the text it has, is counted as such, and goes on.
-When there is no working reader at all, that says nothing about the page. It is counted as
-missed, and later runs queue it again (requeue_unread in data/figures.py).
-"""
-
 import asyncio
 import logging
 import shutil
@@ -30,7 +22,6 @@ from ingestion.errors import describe
 
 logger = logging.getLogger(__name__)
 
-# This many failures in a row mean the reader is broken, not the pages.
 BROKEN = 3
 
 
@@ -38,7 +29,7 @@ BROKEN = 3
 class _Open:
     file: Path
     raw: dict[int, str]
-    before: dict[int, str]  # what an earlier run read
+    before: dict[int, str]
     wanted: set[int] = field(default_factory=set)
 
 
@@ -46,22 +37,19 @@ class PageReader:
     def __init__(self, lock: asyncio.Lock, tool: Tool | None = None):
         python = tool_python()
         self._tool = tool or (Tool(python) if python else None)
-        # Without a reader, a developer's machine just uses plain text. On GitHub it should have been there.
         self._active = self._tool is not None or ingest_runner() == 'github'
-        self._lock = lock  # MuPDF must not be used by two threads at once
+        self._lock = lock
         self._books: dict[str, _Open] = {}
         self._folder: Path | None = None
         self._failures = 0
-        self._failed: list[Claim] = []  # until the reader has managed one page, it may be the one at fault
+        self._failed: list[Claim] = []
         self.read_pages = self.plain_pages = 0
 
     async def pick_up(self) -> None:
-        """Queue the pages earlier runs could not read because their reader did not work."""
         if self._active and (pages := await requeue_unread(always=self._tool is not None)):
             logger.info('%d pages were left unread by an earlier run and are queued again', pages)
 
     async def open(self, document_id: str, data: bytes, raw: list[dict]) -> dict[int, str]:
-        """Prepare a book, and return the text of the pages that were read before. The caller holds the lock."""
         before = {number: text for number, text in (await readings(document_id)).items() if text is not None}
         if self._active:
             book, found = await asyncio.to_thread(self._prepare, document_id, data, raw, before)
@@ -83,7 +71,6 @@ class PageReader:
         return book is not None and claim.page_number in book.wanted
 
     async def read(self, claim: Claim, clean: str) -> str:
-        """The page's text with its equations and tables. The text it had when that does not work."""
         book, folder = self._books[claim.document_id], None
         book.wanted.discard(claim.page_number)
         try:
@@ -144,14 +131,13 @@ class PageReader:
                     'kind': picture.kind, 'caption': picture.caption, 'storage_path': path, 'width': picture.width,
                     'height': picture.height, 'bytes': len(data),
                 }
-            )  # fmt: skip
+            )
         try:
             await asyncio.to_thread(save_images, files)
             old = await save_reading(claim, text, rows)
         except BaseException:
             await asyncio.to_thread(delete_images, list(files))
             raise
-        # None: the page was skipped or the book deleted while it was being read.
         await asyncio.to_thread(delete_images, list(files) if old is None else old)
         return text, old is not None
 

@@ -1,26 +1,14 @@
-"""The slow reader: runs MinerU on one-page PDFs, in a process and a Python environment of its own.
-
-Started by extraction/client.py with the Python named in EXTRACT_PYTHON. It must not import
-anything else from this app: its environment holds requirements-extract.txt and nothing more.
-Nothing leaves this machine. The "basic" tier runs small ONNX models on the CPU.
-
-Reads one JSON object per line: {"pdf": path, "out": folder for the pictures}
-Answers one per line: {"blocks": [...]} or {"error": "TypeName"}. Never the text of an error,
-because the logs of the run are public.
-"""
-
 import json
 import os
 import sys
 
-WIDEST = 1200  # pixels
+WIDEST = 1200
 DPI = 170
 QUALITY = 72
 PICTURES = {'image': 'figure', 'chart': 'figure', 'table': 'table', 'equation': 'equation'}
 
 
 def _parts(content) -> list[dict]:
-    """[{'text': ...} or {'latex': ...}] from a block's content."""
     found: list[dict] = []
     for item in content if isinstance(content, list) else []:
         if not isinstance(item, dict):
@@ -45,7 +33,6 @@ def _caption(block: dict) -> str:
 
 
 def _body(block: dict) -> list[float]:
-    """Where the picture itself is, without its caption."""
     inner = block.get('content')
     for item in inner if isinstance(inner, list) else []:
         if isinstance(item, dict) and str(item.get('type')).endswith('_body') and item.get('bbox'):
@@ -54,7 +41,6 @@ def _body(block: dict) -> list[float]:
 
 
 def simplify(page: dict) -> list[dict]:
-    """MinerU's page as a short list of blocks. Places are fractions of the page's width and height."""
     blocks = []
     for block in page.get('blocks') or []:
         kind = block.get('type')
@@ -72,10 +58,8 @@ def simplify(page: dict) -> list[dict]:
 
 
 def cut(pdf_path: str, blocks: list[dict], folder: str) -> None:
-    """Save a WebP picture of every block that is one, and note its name and size in the block."""
     import pypdfium2
 
-    # A text block is cut too when it is one formula and little else, because it may turn out doubtful.
     wanted = [
         block
         for block in blocks
@@ -108,7 +92,6 @@ def cut(pdf_path: str, blocks: list[dict], folder: str) -> None:
 
 
 def main() -> None:
-    # Libraries print to stdout. Keep the real one for answers and send theirs nowhere.
     answers = os.fdopen(os.dup(1), 'w', encoding='utf-8')
     quiet = os.open(os.devnull, os.O_WRONLY)
     os.dup2(quiet, 1)

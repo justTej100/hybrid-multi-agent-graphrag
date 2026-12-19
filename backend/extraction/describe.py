@@ -1,11 +1,5 @@
 from __future__ import annotations
 
-"""An AI description of each diagram, so it can be found by what it shows. Off unless FIGURE_LLM names a model.
-
-This is the only part of extraction that sends anything out: the picture and its caption
-go to the model you name, and are paid for like any other call to it. The model must accept images.
-"""
-
 import base64
 import logging
 
@@ -46,7 +40,6 @@ def _ask(choice: Choice, image: bytes, caption: str) -> str:
 
 
 def describe_figure(image: bytes, caption: str, ask=_ask) -> str | None:
-    """A short description, or None when it is turned off or no model answered. Never stops the page."""
     attempts = Attempts(FIGURE, listed(FIGURE))
     for choice, _ in attempts:
         try:

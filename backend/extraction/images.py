@@ -1,11 +1,5 @@
 from __future__ import annotations
 
-"""The picture files of figures, tables and doubtful equations: private, like the PDFs.
-
-They have a bucket of their own (SUPABASE_FIGURES_BUCKET), because the PDF bucket refuses
-anything but PDFs. A path is <book>/<figure>.webp, and the name is new every time a page is read.
-"""
-
 import logging
 import os
 
@@ -32,7 +26,6 @@ def _folder():
 
 
 def save_images(images: dict[str, bytes]) -> None:
-    """Store files by path."""
     if storage.storage_backend() == 'local':
         for path, data in images.items():
             target = _folder() / path
@@ -51,7 +44,6 @@ def load_image(path: str) -> bytes:
 
 
 def delete_images(paths: list[str]) -> None:
-    """Best effort. A file that stays behind is private and nothing points to it any more."""
     if not paths:
         return
     try:
@@ -65,7 +57,6 @@ def delete_images(paths: list[str]) -> None:
 
 
 def delete_book_images(document_id: str) -> None:
-    """Everything stored for a book, including files of a page that was being read when it was deleted."""
     try:
         if storage.storage_backend() == 'local':
             folder = _folder() / document_id
@@ -77,6 +68,6 @@ def delete_book_images(document_id: str) -> None:
         bucket = _bucket()
         while names := [item['name'] for item in bucket.list(document_id, {'limit': 100})]:
             if not bucket.remove([f'{document_id}/{name}' for name in names]):
-                break  # nothing was deleted, so asking again would never end
+                break
     except Exception as exc:
         logger.warning('The figure files of a deleted book could not be removed (%s)', type(exc).__name__)

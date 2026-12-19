@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-"""Send study flashcards to the user's Gmail inbox via SMTP."""
-
 import os
 import smtplib
 from email.mime.multipart import MIMEMultipart
@@ -14,7 +12,7 @@ from mail.plain_math import plain_math
 
 
 class EmailNotConfiguredError(RuntimeError):
-    """Raised when Gmail SMTP credentials are missing."""
+    pass
 
 
 def _smtp_settings() -> tuple[str, str]:
@@ -23,7 +21,7 @@ def _smtp_settings() -> tuple[str, str]:
     if not user or not password:
         raise EmailNotConfiguredError(
             'Gmail is not configured. Set GMAIL_USER and GMAIL_APP_PASSWORD in .env '
-            '(use a Google App Password — see README).'
+            '(use a Google App Password — see docs/setup.md).'
         )
     return user, password
 
@@ -52,7 +50,6 @@ def _format_citation_links(citations: list[str], sources: list[dict]) -> str:
 
 
 def build_flashcards_html(*, topic: str, items: list[dict], sources: list[dict]) -> str:
-    """Render a simple HTML email body for flashcard decks."""
     cards_html: list[str] = []
     for index, item in enumerate(items, start=1):
         front = escape(plain_math(str(item.get('front', ''))))
@@ -87,7 +84,6 @@ def build_flashcards_html(*, topic: str, items: list[dict], sources: list[dict])
 
 
 def build_flashcards_plain(*, topic: str, items: list[dict]) -> str:
-    """Plain-text fallback for mail clients without HTML."""
     lines = [f'OpenBook flashcards — {topic}', '']
     for index, item in enumerate(items, start=1):
         lines.append(f'Card {index}')
@@ -107,7 +103,6 @@ def send_flashcards_email(
     items: list[dict],
     sources: list[dict],
 ) -> None:
-    """Send a flashcard deck to the signed-in user's inbox."""
     if not items:
         raise ValueError('No flashcards to email.')
     sender, password = _smtp_settings()

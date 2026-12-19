@@ -1,18 +1,5 @@
 from __future__ import annotations
 
-"""Finds concepts with plain text rules instead of a model, so a book costs nothing (GRAPH_BUILDER=free).
-
-The whole book decides which words are concepts: phrases that come back on
-several pages, names and abbreviations, and words the text defines. Two concepts
-are linked when they share a sentence, always as RELATED_TO, because rules
-cannot tell how they are related.
-
-The idea of linking concepts without a model comes from LinearRAG
-(https://arxiv.org/abs/2510.10114). This is not an implementation of it: LinearRAG
-recognises entities with a language model for that job and searches differently.
-How good this graph is has not been measured. It works for English only.
-"""
-
 import math
 import re
 from collections import Counter, defaultdict
@@ -23,17 +10,14 @@ from threading import Lock
 
 from knowledge_graph.ranking import STOPWORDS, entity_key
 
-# At most this many concepts per page of the book, so a glossary-heavy book stays readable.
 CONCEPTS_PER_BOOK_PAGE = 3
 MIN_CONCEPTS = 30
 CONCEPTS_ON_A_PAGE = 12
 LINKS_ON_A_PAGE = 15
-# A sentence naming more concepts than this is a list, and says little about any pair.
 MAX_IN_ONE_SENTENCE = 5
 MAX_WORDS = 3
 MAX_QUOTE = 240
 
-# Words that are frequent in any book and are no concept of it, also not at the edge of a phrase.
 _COMMON = STOPWORDS | frozenset(
     '''about above according across actual actually add additional after again against all allow allows almost along already also
     although always among amount another any appendix apply approach around author available away back bad based basic
@@ -57,11 +41,9 @@ _COMMON = STOPWORDS | frozenset(
     within without word words work works would wrong year years yes yet'''.split()
 )
 
-# The endings of words that name an idea: replication, variance, density, regression, photosynthesis.
 _IDEA = re.compile(r'(?:tion|sion|ance|ence|ency|ancy|ity|ment|ism|ness|ysis|esis|osis|ics|logy|graphy|metry|ship)$')
 _WORD = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*")
 _SENTENCE_END = re.compile(r'(?<=[.!?])\s+(?=[A-Z0-9"(\[])')
-# Text between two words of one phrase: a space, nothing else.
 _GAP = re.compile(r'\s+')
 _DEFINED = re.compile(r"^\W*(?:an?\s+|the\s+)?(?P<name>[A-Za-z][\w\- ]{2,60}?)\s+(?:is|are)\s+(?:an?|the|any|called|defined)\b", re.IGNORECASE)
 _NAMED = re.compile(r'\b(?:called|known as|referred to as|defined as)\s+(?:an?\s+|the\s+)?(?P<name>[A-Za-z][\w\-]+(?: [a-z][\w\-]+)?)')
@@ -69,14 +51,13 @@ _NAMED = re.compile(r'\b(?:called|known as|referred to as|defined as)\s+(?:an?\s
 
 @dataclass(frozen=True)
 class Vocabulary:
-    names: dict[str, str]  # key -> how the book writes it
-    pages: dict[str, int]  # key -> on how many pages it is
+    names: dict[str, str]
+    pages: dict[str, int]
     definitions: dict[str, str]
     size: int
 
 
 def _sentences(text: str) -> list[str]:
-    """Sentences, with words that were split over two lines joined again."""
     text = re.sub(r'(?<=[a-z])(?:\u00ad|[-\u2010]\s*\n)\s*(?=[a-z])', '', text).replace('\u2010', '-')
     paragraphs = re.split(r'\n\s*\n', text)
     return [
@@ -85,7 +66,6 @@ def _sentences(text: str) -> list[str]:
 
 
 def _phrases(sentence: str) -> list[tuple[str, str, bool]]:
-    """Every run of 1 to 3 content words: (key, as written, whether it looks like a name)."""
     runs: list[list[re.Match]] = [[]]
     last = None
     for match in _WORD.finditer(sentence):
@@ -104,12 +84,10 @@ def _phrases(sentence: str) -> list[tuple[str, str, bool]]:
             for start in range(len(run) - size + 1):
                 part = run[start : start + size]
                 written = sentence[part[0].start() : part[-1].end()]
-                # A capital letter that starts a sentence says nothing. One inside a word does.
                 capital = all(
                     any(letter.isupper() for letter in (word.group() if word is not first else word.group()[1:]))
                     for word in part
                 )
-                # Only the sentence's first word is capital for no reason of its own.
                 if part[0] is first and not any(letter.isupper() for letter in first.group()[1:]):
                     written = written[0].lower() + written[1:]
                 found.append((entity_key(written), written, capital))
@@ -117,7 +95,6 @@ def _phrases(sentence: str) -> list[tuple[str, str, bool]]:
 
 
 def _definitions(sentence: str) -> list[tuple[str, bool]]:
-    """Keys the sentence introduces, and whether the whole sentence explains them."""
     found = [(match.group('name'), False) for match in _NAMED.finditer(sentence)]
     if match := _DEFINED.match(sentence):
         found.append((match.group('name'), True))
@@ -147,7 +124,6 @@ def _read_book(pages: tuple[str, ...]) -> Vocabulary:
         on_pages.update(here)
 
     total = max(1, len(pages))
-    # A short text cannot repeat much. A real book has to use a concept on three pages.
     enough = 3 if total >= 20 else min(2, total)
     scores: dict[str, float] = {}
     for key, count in counts.items():
@@ -160,7 +136,6 @@ def _read_book(pages: tuple[str, ...]) -> Vocabulary:
         rarity = math.log(1 + total / on_pages[key])
         scores[key] = (1 + math.log(count)) * rarity * (1 + 0.5 * (len(words) - 1)) * (2 if key in introduced else 1)
 
-    # "Gradient" and "gradient descent" are both kept, but not a piece that only ever appears in the longer one.
     for key in list(scores):
         words = key.split()
         for size in range(1, len(words)):
@@ -180,12 +155,10 @@ def _read_book(pages: tuple[str, ...]) -> Vocabulary:
 
 
 class FreeExtractor:
-    """Has the same `extract` as the model's extractor, but needs all pages of the book."""
-
     builder = 'free'
 
     def __init__(self) -> None:
-        self._lock = Lock()  # several pages are read at once, and the first ones share one look at the book
+        self._lock = Lock()
 
     def extract(self, text: str, title: str = '', pages: tuple[str, ...] = ()) -> dict:
         with self._lock:
@@ -194,7 +167,6 @@ class FreeExtractor:
         links: dict[tuple[str, str], list[str]] = defaultdict(list)
         for sentence in _sentences(text):
             here = {key for key, *_ in _phrases(sentence) if key in vocabulary.names}
-            # "Descent" inside "gradient descent" is not a second concept of this sentence.
             keys = sorted(key for key in here if not any(key != other and f' {key} ' in f' {other} ' for other in here))
             counts.update(keys)
             if 2 <= len(keys) <= MAX_IN_ONE_SENTENCE:

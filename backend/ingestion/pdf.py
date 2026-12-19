@@ -1,16 +1,13 @@
 from __future__ import annotations
 
-"""Reading text out of a PDF."""
-
 import fitz
 
-# MuPDF prints warnings that can quote the file. Ingestion logs may be public.
 fitz.TOOLS.mupdf_display_errors(False)
 fitz.TOOLS.mupdf_display_warnings(False)
 
 
 class UnreadablePdf(ValueError):
-    """The file is not a PDF, is damaged, or needs a password."""
+    pass
 
 
 def _open(data: bytes) -> fitz.Document:
@@ -30,13 +27,11 @@ def count_pages(data: bytes) -> int:
 
 
 def extract_pages(data: bytes, document_id: str) -> list[dict]:
-    """[{document_id, page_number, text}] for every page. Page numbers count from 1 in the PDF itself."""
     with _open(data) as pdf:
         return [
             {
                 'document_id': document_id,
                 'page_number': number,
-                # Postgres cannot store the NUL characters some PDFs contain.
                 'text': page.get_text('text').replace('\x00', ''),
             }
             for number, page in enumerate(pdf, start=1)
@@ -44,6 +39,5 @@ def extract_pages(data: bytes, document_id: str) -> list[dict]:
 
 
 def looks_like_scan(pages: list[dict]) -> bool:
-    """True when most pages have almost no text. A few blank pages and part titles are normal."""
     empty = sum(len((page.get('text') or '').strip()) < 20 for page in pages)
     return empty * 2 > len(pages)

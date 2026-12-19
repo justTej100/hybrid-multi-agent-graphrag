@@ -1,13 +1,5 @@
 from __future__ import annotations
 
-"""Puts what the slow reader found back into a page's ordinary text.
-
-The PDF's own text stays wherever it can: it never misspells a word or a line of code.
-Only three things are replaced, each at its own place: equations (LaTeX), sentences with
-formulas in them, and tables (pipe tables, from the PDF's own words). When a replacement
-does not agree with the PDF's letters, the plain text or a picture is used instead.
-"""
-
 import re
 from collections import Counter
 from dataclasses import dataclass, field
@@ -16,24 +8,21 @@ from extraction.latex import _letters, doubt, letters_in, problem, tidy, without
 from ingestion.tokens import estimate_tokens
 from maths import missing
 
-# An equation that takes most of a chunk leaves no room for the words that explain it.
 MOST_EQUATION_TOKENS = 300
-# A picture without a caption must cover this share of the page. Smaller ones are icons.
 SMALLEST_SHARE = 0.03
 
-# A caption, and not a sentence that happens to start with "Figure 1-1".
 _LABEL = re.compile(r'^\s*(?:figure|fig\.|table)\s+(?:\w+[.\u2013-])*\d+\s*[.:]\s+\S', re.I)
 
 
 @dataclass
 class Line:
-    box: tuple[float, float, float, float]  # fractions of the page
+    box: tuple[float, float, float, float]
     text: str
 
 
 @dataclass
 class Picture:
-    kind: str  # figure, table or equation
+    kind: str
     file: str
     caption: str | None
     width: int
@@ -50,7 +39,6 @@ class Composed:
 
 
 def page_lines(page) -> list[Line]:
-    """The same lines as page.get_text('text'), with their places."""
     import fitz
 
     width, height = page.rect.width or 1, page.rect.height or 1
@@ -65,14 +53,12 @@ def page_lines(page) -> list[Line]:
 
 
 def _removed(raw: str, clean: str) -> list[str]:
-    """The running headers and page numbers that furniture.py took out of this page."""
     left = Counter(line.strip() for line in raw.split('\n'))
     left.subtract(line.strip() for line in clean.split('\n'))
     return [line for line, count in left.items() if line and count > 0 for _ in range(count)]
 
 
 def _without(text: str, removed: list[str]) -> str:
-    """The reader joins a running header to the text below it, with other spacing. Take it out again."""
     for line in removed:
         squeezed = re.sub(r'\s+', '', line)
         if len(squeezed) > 3:
@@ -86,7 +72,6 @@ def _inside(line: Line, box: list[float]) -> bool:
 
 
 def _sentence(parts: list[dict], printed: str, removed: list[str]) -> str | None:
-    """A paragraph with its formulas as LaTeX, or None when any of it is in doubt."""
     text, read = '', Counter()
     for part in parts:
         if 'latex' not in part:
@@ -95,7 +80,6 @@ def _sentence(parts: list[dict], printed: str, removed: list[str]) -> str | None
             read += _letters(words)
             continue
         source = tidy(part['latex'])
-        # "k;" is the letter k and the sentence's own semicolon.
         body = without_stop(source)
         if problem(body):
             return None
@@ -107,13 +91,11 @@ def _sentence(parts: list[dict], printed: str, removed: list[str]) -> str | None
     if not known or wrong:
         return None
     text = re.sub(r'[ \t]+', ' ', text)
-    # The reader likes to end a formula with a full stop that is not there: "2^{nd}. -degree".
     text = re.sub(r'\\\)\.(?=\s*(?:[a-z\-(]|\\\())', r'\\)', text)
     return re.sub(r'\\\) (?=[.,;:)\-])', r'\\)', text).strip()
 
 
 def _single(block: dict) -> tuple[str, str] | None:
-    """(what comes before, the LaTeX) when a paragraph is one formula, such as step 2 of an algorithm."""
     formulas = [part for part in block['parts'] if 'latex' in part]
     words = ''.join(part.get('text', '') for part in block['parts']).strip()
     if len(formulas) == 1 and len(words) <= 4 and not any(char.isalpha() for char in words) and len(formulas[0]['latex']) > 40:
@@ -122,7 +104,6 @@ def _single(block: dict) -> tuple[str, str] | None:
 
 
 def pipe_table(rows: list[list[str | None]], printed: str) -> str | None:
-    """A Markdown table, or None when the cells do not hold what is printed there or make no sense as a table."""
     cells = [[re.sub(r'\s+', ' ', cell or '').strip().replace('|', '\\|') for cell in row] for row in rows]
     cells = [row for row in cells if any(row)]
     if len(cells) < 2 or len({len(row) for row in cells}) != 1 or len(cells[0]) < 2:
@@ -144,7 +125,7 @@ def _find_table(page, box: list[float], printed: str) -> str | None:
     clip = fitz.Rect(box[0] * width - 2, box[1] * height - 2, box[2] * width + 2, box[3] * height + 2)
     try:
         tables = page.find_tables(clip=clip).tables
-    except Exception:  # a table it cannot handle is kept as a picture
+    except Exception:
         return None
     return pipe_table(tables[0].extract(), printed) if len(tables) == 1 else None
 
@@ -158,10 +139,6 @@ def _caption_near(lines: list[Line], box: list[float]) -> str | None:
 
 
 def compose(page, page_number: int, blocks: list[dict], raw: str, clean: str) -> Composed:
-    """The page's text with equations and tables in place, and its pictures.
-
-    `raw` is the page as it is in the PDF, `clean` the same without running headers.
-    """
     removed = _removed(raw, clean)
     waiting = Counter(removed)
     lines: list[Line] = []
@@ -172,8 +149,8 @@ def compose(page, page_number: int, blocks: list[dict], raw: str, clean: str) ->
             lines.append(line)
 
     result = Composed('')
-    taken: dict[int, str | None] = {}  # line index -> what stands there now, None for nothing
-    before: dict[int, list[str]] = {}  # for blocks with no text of their own: a picture of an equation
+    taken: dict[int, str | None] = {}
+    before: dict[int, list[str]] = {}
 
     def place(box: list[float], inside: list[int], text: str) -> None:
         if inside:
@@ -201,7 +178,6 @@ def compose(page, page_number: int, blocks: list[dict], raw: str, clean: str) ->
             if not reason and estimate_tokens(source) > MOST_EQUATION_TOKENS:
                 reason = 'too long'
             if reason:
-                # Without a picture to show instead, the scrambled text is still better than nothing.
                 if keep(block, 'equation', None):
                     place(box, inside, f'{words} {missing(page_number)}'.strip())
                 result.doubtful += 1
@@ -222,8 +198,6 @@ def compose(page, page_number: int, blocks: list[dict], raw: str, clean: str) ->
                     place(box, inside, f'\n{table}\n')
                     result.tables += 1
                 elif kept and caption:
-                    # Cells in a row without their columns read as something else. Without a caption it may
-                    # not even be a table, and then the words stay.
                     place(box, inside, missing(page_number, 'table'))
 
     out: list[str] = []
