@@ -1,6 +1,3 @@
-# ========================
-# Environment Variables 
-# ========================
 .env
 .env.local
 .env.*.local
@@ -10,9 +7,6 @@
 .env.test
 .secret_key
 
-# ========================
-# Python / Backend
-# ========================
 __pycache__/
 *.py[cod]
 *.pyo
@@ -20,39 +14,28 @@ __pycache__/
 .Python
 *.egg-info/
 .pytest_cache/
-# ========================
-# Frontend
-# ========================
 frontend/node_modules/
 *.tsbuildinfo
 .wrangler/
 .dev.vars
 backend/uploaded_pdfs/
 
-# Python packaging
 dist/
 build/
 .venv/
 venv/
 env/
 
-# Secrets / keys that might be in Python files
 *.pem
 *.key
 *.p12
 *.pfx
 
-# ========================
-# Database
-# ========================
 *.sql.bak
 *.db
 *.sqlite
 *.sqlite3
 
-# ========================
-# IDE
-# ========================
 .vscode/
 .idea/
 *.swp
@@ -60,26 +43,16 @@ env/
 *.sublime-project
 *.sublime-workspace
 
-# ========================
-# OS
-# ========================
 .DS_Store
 .DS_Store?
 Thumbs.db
 Desktop.ini
 
-# ========================
-# Logs
-# ========================
 *.log
 logs/
 /coverage
 
-# ========================
-# Misc
-# ========================
 .vercel
 *.tgz
 .cache/
-# benchmark output
 eval/results/

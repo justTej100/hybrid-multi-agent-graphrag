@@ -21,10 +21,9 @@ google-genai>=1.0.0
 pytest>=8.2.0
 pytest-asyncio>=0.23.0
 
-# Not used directly. Older versions of these have known security holes.
 certifi>=2026.10.18
 joserfc>=1.7.6
-langgraph-sdk>=0.4.17  # this one and langsmith no longer use orjson, whose holes are still open
+langgraph-sdk>=0.4.17
 langsmith>=0.18.3
 opentelemetry-api>=1.45.2
 pyasn1>=0.6.5

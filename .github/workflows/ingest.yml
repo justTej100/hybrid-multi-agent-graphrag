@@ -1,16 +1,7 @@
 name: Ingest books
 
-# Processes uploaded books: embeds their pages and builds the concept graph. The API starts it
-# right after an upload. Two runs a day pick up anything that did not start or was interrupted.
-#
-# These logs are public. The command prints counts and error types only, never book text,
-# titles, addresses or secrets (backend/ingestion/logs.py, tested in test_public_logs.py).
-
 on:
   schedule:
-    # 5:07 and 17:07 MST (UTC-7). Seven minutes past, because GitHub is busiest at the full hour.
-    # The evening run is just after 00:00 UTC, when Cloudflare's daily allowance starts again.
-    # It also counts as activity for Supabase, which pauses a free database after 7 quiet days.
     - cron: "7 0,12 * * *"
   workflow_dispatch:
     inputs:
@@ -26,7 +17,6 @@ on:
 permissions:
   contents: read
 
-# One run at a time. A second one waits, and is not allowed to stop the first.
 concurrency:
   group: ingest
   cancel-in-progress: false
@@ -35,11 +25,10 @@ jobs:
   ingest:
     name: Ingest
     runs-on: ubuntu-latest
-    # The keys live in this environment, which only the main branch may use (docs/hosting.md, step 7).
     environment:
       name: ingest
-      deployment: false  # it deploys nothing, so no entry on the repository page for every run
-    timeout-minutes: 330  # GitHub's own limit is 360. The command stops starting work after 300.
+      deployment: false
+    timeout-minutes: 330
     env:
       OPENBOOK_SKIP_DOTENV: "1"
       INGEST_RUNNER: github
@@ -61,18 +50,17 @@ jobs:
             echo "::notice::Nothing to do: the ingestion secrets are not set (docs/hosting.md)."
           fi
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         if: steps.configured.outputs.ok == 'yes'
         with:
           persist-credentials: false
 
       - id: python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         if: steps.configured.outputs.ok == 'yes'
         with:
           python-version: "3.12"
 
-      # Most scheduled runs end here, after a few seconds, with only the database driver installed.
       - name: Look for queued pages
         id: queue
         if: steps.configured.outputs.ok == 'yes'
@@ -93,20 +81,17 @@ jobs:
         if: steps.queue.outputs.work == 'yes'
         run: 'pip install --quiet --require-hashes --only-binary :all: -r backend/requirements-lock.txt'
 
-      # The reader for equations, figures and tables: about 840 MB of models and a large environment,
-      # kept between runs. When any of this fails, those pages keep their plain text and the run goes on.
       - name: Restore the page reader
         id: reader
         if: steps.queue.outputs.work == 'yes' && env.TASK == 'ingest'
         continue-on-error: true
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             ~/reader
             ~/reader-models
           key: reader-${{ runner.os }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('backend/requirements-extract.txt') }}
 
-      # No secrets here, because this installs a lot of other people's code.
       - name: Install the page reader
         if: steps.queue.outputs.work == 'yes' && env.TASK == 'ingest' && steps.reader.outputs.cache-hit != 'true'
         continue-on-error: true
@@ -127,7 +112,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_AI_TOKEN: ${{ secrets.CLOUDFLARE_AI_TOKEN }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          # Only needed when GRAPH_LLM names them. A provider you added needs its own LLM_<NAME>_... lines here.
           DEEPSEEK_API_KEY_2: ${{ secrets.DEEPSEEK_API_KEY_2 }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GRAPH_LLM: ${{ vars.GRAPH_LLM }}
@@ -139,13 +123,11 @@ jobs:
           INGEST_CONCURRENCY: ${{ vars.INGEST_CONCURRENCY }}
           INGEST_NEURONS_PER_DAY: ${{ vars.INGEST_NEURONS_PER_DAY }}
           DEEPSEEK_MODEL: ${{ vars.DEEPSEEK_MODEL }}
-          # Off when empty. Names a model that accepts images to describe diagrams, which costs money.
           FIGURE_LLM: ${{ vars.FIGURE_LLM }}
           SUPABASE_FIGURES_BUCKET: ${{ vars.SUPABASE_FIGURES_BUCKET || 'openbook-figures' }}
           EXTRACT_PYTHON: /home/runner/reader/bin/python
           MINERU_HOME: /home/runner/reader-models
         run: |
-          # GitHub hides a secret in the log only as a whole, so a list of keys is also hidden key by key.
           for key in $(printf '%s' "$GEMINI_API_KEY,$DEEPSEEK_API_KEY,$DEEPSEEK_API_KEY_2" | tr ',' ' '); do
             echo "::add-mask::$key"
           done

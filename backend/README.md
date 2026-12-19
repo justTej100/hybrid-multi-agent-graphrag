@@ -18,11 +18,23 @@ Nothing in this folder draws a page by itself, except that `api/main.py` returns
 
 `maths.py` finds LaTeX in stored text, so that nothing cuts a formula in half, and holds the rule about formulas that the agents are given.
 
-`requirements-extract.txt` is for the page reader in `extraction/`. Only the ingestion workflow installs it, in an environment of its own.
+`requirements-extract.txt` is for the page reader in `extraction/`. Only the ingestion workflow installs it, in an environment of its own. To update it, put the new `mineru` version in a file and run:
 
-`requirements.txt` lists the Python packages the backend and its tests need. `requirements-lock.txt` is made from it and holds the exact version and fingerprint of every package. GitHub and Render install that one. After changing the first, make the second again; the command is at its top.
+```bash
+uv pip compile FILE --python-platform x86_64-manylinux_2_28 --python-version 3.12 --generate-hashes --no-annotate --no-header --only-binary :all: --no-binary jieba
+```
 
-`requirements-queue.txt` is the database driver alone, for the workflow's quick look at the queue.
+`jieba` is the only package that is not published ready-built.
+
+`requirements.txt` lists the Python packages the backend and its tests need. `requirements-lock.txt` is made from it and holds the exact version and fingerprint of every package. GitHub and Render install that one. After changing the first, make the second again from this folder, with a date a week ago, so that a hacked release has time to be noticed:
+
+```bash
+uv pip compile requirements.txt --universal --python-version 3.12 --generate-hashes --no-annotate --no-header --only-binary :all: --exclude-newer YYYY-MM-DD -o requirements-lock.txt
+```
+
+For a security fix that is newer, add `--exclude-newer-package NAME=YYYY-MM-DD`. The last packages in `requirements.txt` are not used directly; they are there because older versions have known security holes.
+
+`requirements-queue.txt` is the database driver alone, for the workflow's quick look at the queue. Keep its versions equal to `requirements-lock.txt`.
 
 ## Folders
 

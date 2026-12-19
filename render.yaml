@@ -1,6 +1,3 @@
-# Sets up the backend on Render: New > Blueprint, then choose this repository. See docs/hosting.md.
-# This file is public. Values marked "sync: false" are typed into Render when the service is
-# created, and never belong here.
 services:
   - type: web
     name: openbook-api
@@ -9,20 +6,19 @@ services:
     buildCommand: 'pip install --require-hashes --only-binary :all: -r backend/requirements-lock.txt'
     startCommand: uvicorn api.main:app --app-dir backend --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
-    autoDeployTrigger: checksPass  # a new version only goes live when the tests on GitHub pass
+    autoDeployTrigger: checksPass
     envVars:
       - key: ENVIRONMENT
         value: production
 
-      # Render makes these up itself and keeps them.
       - key: SECRET_KEY
         generateValue: true
-      - key: PROXY_SECRET  # copy it to the Cloudflare Worker once
+      - key: PROXY_SECRET
         generateValue: true
 
       - key: ADMIN_EMAIL
         sync: false
-      - key: APP_BASE_URL  # the address of the site on Cloudflare, starting with https://
+      - key: APP_BASE_URL
         sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false
@@ -41,11 +37,9 @@ services:
       - key: CLOUDFLARE_AI_TOKEN
         sync: false
 
-      # As many free keys as you like, separated by commas. They take turns.
-      # Only keys from projects without billing, or guests can spend money.
       - key: GEMINI_API_KEY
         sync: false
-      - key: DEEPSEEK_API_KEY  # optional
+      - key: DEEPSEEK_API_KEY
         sync: false
 
       - key: GITHUB_DISPATCH_TOKEN

@@ -1,9 +1,5 @@
 name: Tests
 
-# Looks at which files a push or pull request changed, then runs only the checks those files
-# can affect. A docs-only change runs nothing. Run it by hand (Actions → Tests → Run workflow)
-# to run every check regardless.
-
 on:
   push:
     branches: [main]
@@ -12,10 +8,8 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read  # paths-filter lists a pull request's files through the API
+  pull-requests: read
 
-# A new push to a pull request replaces the older run, because it is compared with main again.
-# A push to main is only compared with the push before it, so every one of those runs finishes.
 concurrency:
   group: tests-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
@@ -47,7 +41,6 @@ jobs:
               - tests/unit/**/*.py
               - tests/api/**/*.py
               - pytest.ini
-              # Read by fast tests: the schedule for books, the Render setup, and the addresses the site calls and forwards.
               - .github/workflows/ingest.yml
               - render.yaml
               - .env.example
@@ -58,9 +51,6 @@ jobs:
               - frontend/public/_headers
               - frontend/index.html
             integration:
-              # Only what stores or reads data: the schema, the SQL, the routes, processing books,
-              # search and the figures. Prompts, equation rules, model settings and readmes are left
-              # to the fast tests. A fast test checks that every module that uses the database is here.
               - *ci
               - database/**/*.sql
               - backend/data/**/*.py
@@ -86,7 +76,6 @@ jobs:
               - docker-compose.test.yml
               - pytest.ini
             frontend:
-              # Everything in frontend/ but its readmes, and its tests.
               - *ci
               - tests/frontend/**/*.mjs
               - frontend/**/*.ts
@@ -172,8 +161,6 @@ jobs:
       - name: Type-check and build
         run: npm run build
 
-  # One check to require in branch protection: it passes when every check that ran passed,
-  # and when a check was skipped because nothing it covers changed.
   result:
     name: Tests passed
     needs: [changes, unit-and-api, integration, frontend]
