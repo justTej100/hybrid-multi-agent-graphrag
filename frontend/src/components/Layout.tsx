@@ -8,7 +8,6 @@ import Waking from './Waking';
 
 const REPO_URL = 'https://github.com/justTej100/hybrid-multi-agent-graphrag';
 
-/** Until the server has said who is signed in. */
 function WakingNotice() {
   return useMeLoaded() ? null : <Waking />;
 }
@@ -70,7 +69,6 @@ function NavBar() {
 
 type Props = {
   children: React.ReactNode;
-  /** Let the page fill the whole window beside the menu, with no padding or width limit (the graph). */
   full?: boolean;
 };
 

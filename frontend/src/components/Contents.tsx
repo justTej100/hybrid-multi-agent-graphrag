@@ -5,7 +5,6 @@ import { studyBooks } from '../books';
 import { useMe } from '../me';
 import type { Document } from '../types';
 
-/** The books, numbered like chapters. Signed in, each one opens the tutor on that book. */
 export default function Contents() {
   const me = useMe();
   const [params] = useSearchParams();
@@ -14,7 +13,7 @@ export default function Contents() {
   useEffect(() => {
     listDocuments()
       .then((docs) => setBooks(studyBooks(docs)))
-      .catch(() => undefined); // the page itself says what is wrong
+      .catch(() => undefined);
   }, []);
 
   if (books.length === 0) return null;

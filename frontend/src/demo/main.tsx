@@ -1,8 +1,3 @@
-/**
- * Entry point for the UI demo in docs/ui: the real App and pages, with a fake
- * backend (mockApi.ts) and a hash router so the page opens straight from disk.
- * Build it with `npm run build:demo`.
- */
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HashRouter, NavLink } from 'react-router-dom';
@@ -19,7 +14,6 @@ function switchTo(role: Role, to?: string) {
   window.location.reload();
 }
 
-// The real app signs in and out with full page loads to the backend; here they switch the demo's role.
 document.addEventListener('click', (event) => {
   const link = (event.target as Element).closest?.('a');
   const href = link?.getAttribute('href');
@@ -80,7 +74,6 @@ function DemoBar() {
   );
 }
 
-// ?shot hides the demo bar, for screenshots.
 const showBar = !new URLSearchParams(window.location.search).has('shot');
 
 createRoot(document.getElementById('root')!).render(

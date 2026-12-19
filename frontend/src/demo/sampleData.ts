@@ -1,12 +1,6 @@
-/**
- * Made-up sample data for the UI demo (docs/ui). Two invented biology
- * textbooks, a small concept graph, and canned tutor, quiz and flashcard
- * answers. None of it comes from a real book.
- */
 import type { AdminModels, AdminStats, ConceptDetail, GraphEdge, GraphNode, StudySession } from '../api';
 import type { Document, Figure, FlashcardOffer, Ingestion, MatchReport, MatchedExercise, MeResponse, Source } from '../types';
 
-/** A finished book's progress, with changes for the ones that are not. */
 export function ingestion(pages: number, changes: Partial<Ingestion> = {}): Ingestion {
   return {
     pages,
@@ -251,7 +245,6 @@ export function conceptDetail(key: string): ConceptDetail | null {
   };
 }
 
-/** The sample text shown on a page of a sample book in the demo's stand-in PDF viewer. */
 export function pageText(bookId: string, page: number): string {
   const near = CONCEPTS.filter((concept) => concept.book === bookId).sort(
     (a, b) => Math.abs(a.page - page) - Math.abs(b.page - page),
@@ -264,7 +257,6 @@ function figure(id: string, kind: Figure['kind'], page: number, caption: string,
   return { id, kind, caption, page_number: page, document_id: 'book-plants', width, height };
 }
 
-/** Invented figures, drawn in demoFigureUrl.ts. */
 const LIGHT_CURVE = figure('light-curve', 'figure', 41, 'Sugar made at rising light levels. The curve flattens near \\(P_{\\max}\\).', 360, 220);
 const LEAF_TABLE = figure('leaf-table', 'table', 41, 'Sample sun and shade leaves compared', 360, 130);
 const LOSS_EQUATION = figure('loss-equation', 'equation', 47, 'Equation 4.2, as printed', 300, 70);
@@ -288,7 +280,6 @@ export const TUTOR_SOURCES: Source[] = [
   source('book-plants', 47, 'The Calvin cycle spends ATP and NADPH to fix carbon dioxide into sugar. What the leaf keeps is \\(N = S - rt\\).', [LOSS_EQUATION]),
 ];
 
-/** Canned Socratic replies, used in order as the conversation goes on. */
 export const TUTOR_REPLIES: string[] = [
   "Good place to start. Before I explain anything: a plant sitting in the sun takes in water and carbon dioxide and ends up with sugar. **Where do you think the energy to build that sugar comes from?** [b2 p41]\n\nHint: think about what the leaf is absorbing that a root is not.",
   "Yes, light. Now the harder part: light can't be stored in a jar, so the leaf has to turn it into something it can carry to where sugar is built. How much it makes depends on the light level \\(I\\) [b2 p41]:\n\n\\[ P = \\frac{P_{\\max}\\, I}{K + I} \\]\n\n| Leaf | \\(P_{\\max}\\) | \\(K\\) |\n|:--|--:|--:|\n| Sun | 24 | 300 |\n| Shade | 9 | 80 |\n\n**Can you name either of the two molecules the light reactions make for that?**",
@@ -354,7 +345,6 @@ export const FLASHCARDS = {
   ],
 };
 
-/** The admin's last session, which the Learn tab reopens. */
 export const LAST_SESSION: StudySession = {
   id: 'session-1',
   title: 'How do plants make sugar?',
@@ -419,7 +409,6 @@ const exercise = (
   ...changes,
 });
 
-/** Invented exercises of an invented book. */
 export const EXERCISES: MatchedExercise[] = [
   exercise(1, 1, 34, 'Why do most leaves look green?', 'Chlorophyll absorbs red and blue light and reflects much of the green light, which is what reaches your eye.'),
   exercise(1, 2, 34, 'A leaf is kept in green light only. What happens to its rate of photosynthesis, and why?', 'It drops sharply. Chlorophyll absorbs little green light, so less energy reaches the light reactions.'),

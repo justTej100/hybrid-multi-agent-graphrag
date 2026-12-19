@@ -5,7 +5,6 @@ type Renderer = typeof import('./katexRender');
 let renderer: Renderer | null = null;
 let loading: Promise<Renderer | null> | null = null;
 
-/** Fetch KaTeX once, the first time a formula is shown. After a failed download the next formula tries again. */
 export function loadKatex(): Promise<Renderer | null> {
   loading ??= import('./katexRender').then(
     (module) => (renderer = module),
@@ -14,9 +13,8 @@ export function loadKatex(): Promise<Renderer | null> {
   return loading;
 }
 
-type Props = { formula: Formula; /** Keep a display equation in the line, for buttons and short excerpts. */ inline?: boolean };
+type Props = { formula: Formula; inline?: boolean };
 
-/** One formula. Until KaTeX arrives, and whenever it cannot read the formula, the source is shown. */
 export default function FormulaView({ formula, inline = false }: Props) {
   const [katex, setKatex] = useState(renderer);
   const box = useRef<HTMLSpanElement>(null);
@@ -33,7 +31,6 @@ export default function FormulaView({ formula, inline = false }: Props) {
 
   const html = useMemo(() => katex?.renderTex(formula.tex, display) ?? null, [katex, formula.tex, display]);
 
-  // Long inline maths wraps between its parts. A single part wider than the column scrolls instead.
   useLayoutEffect(() => {
     const el = box.current;
     if (!el || display) return;
@@ -44,6 +41,5 @@ export default function FormulaView({ formula, inline = false }: Props) {
   }, [html, display]);
 
   if (html === null) return <span className="math-source">{formula.source}</span>;
-  // The HTML is KaTeX's own output, with trust off; text from the formula is escaped by KaTeX.
   return <span ref={box} className={display ? 'math-display' : 'math-inline'} dangerouslySetInnerHTML={{ __html: html }} />;
 }

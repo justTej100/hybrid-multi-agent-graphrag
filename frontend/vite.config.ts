@@ -11,7 +11,6 @@ export default defineConfig({
       '/documents': 'http://localhost:8000',
       '/chat': 'http://localhost:8000',
       '/search': 'http://localhost:8000',
-      // /graph, /admin and /flashcards alone are pages, so a refresh must stay with Vite.
       '^/flashcards/.+': 'http://localhost:8000',
       '/logout': 'http://localhost:8000',
       '/health': 'http://localhost:8000',

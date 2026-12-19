@@ -29,7 +29,6 @@ export function GitHubIcon() {
   );
 }
 
-/** Half dark, half light: the switch between day and night colours. */
 export function ColoursIcon() {
   return (
     <svg className="menu-icon" viewBox="0 0 24 24" aria-hidden="true">

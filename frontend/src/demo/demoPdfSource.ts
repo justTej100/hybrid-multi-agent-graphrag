@@ -1,8 +1,3 @@
-/**
- * Stands in for pagePicker/pdfSource in the demo: whatever file is chosen, it
- * shows the same invented 64-page book. The suggestions are worked out by the
- * app's own rules from this made-up text.
- */
 import type { OpenPdf } from '../pagePicker/pdfSource';
 import type { OutlineEntry } from '../pagePicker/suggestions';
 

@@ -9,7 +9,6 @@ import type { Source } from '../../types';
 type QuizQuestion = {
   question: string;
   choices: string[];
-  /** The text of the right choice, not its position. */
   correct_choice: string;
   citations?: string[];
 };

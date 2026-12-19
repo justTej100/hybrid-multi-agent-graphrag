@@ -20,7 +20,6 @@ function isTab(value: string | null): value is TabId {
   return TABS.some((tab) => tab.id === value);
 }
 
-/** The tutor: one page with a tab for each way of studying. The tab is kept in the URL. */
 export default function TutorPage() {
   const [params, setParams] = useSearchParams();
   const requested = params.get('tab');
@@ -29,7 +28,6 @@ export default function TutorPage() {
   const current = TABS[index];
 
   function choose(id: TabId) {
-    // Changing tab drops the one-off ?q= and ?document= so the Learn tab does not ask again.
     setParams(id === 'learn' ? {} : { tab: id });
   }
 

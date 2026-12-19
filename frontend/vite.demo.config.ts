@@ -1,8 +1,3 @@
-/**
- * Builds the UI demo into one self-contained file, docs/ui/index.html, that
- * opens from disk with no server: `npm run build:demo`.
- * The app is unchanged; only the entry (src/demo/main.tsx) and the code that reads PDFs differ.
- */
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -10,7 +5,6 @@ import { katexWoff2Only } from './katexFonts.ts';
 
 const demoDir = path.resolve(__dirname, 'src/demo');
 
-/** The sample books are not real PDFs, so the modules that read PDFs or their figures are swapped for stand-ins. */
 const STAND_INS: [RegExp, string][] = [
   [/(^|\/)PdfViewer$/, 'DemoPdfViewer.tsx'],
   [/(^|\/)pdfSource$/, 'demoPdfSource.ts'],
@@ -29,17 +23,16 @@ function demoStandIns(): Plugin {
   };
 }
 
-/** Put the script and styles inside the HTML: browsers will not load module files from file:// URLs. */
 function singleFile(): Plugin {
   return {
     name: 'demo-single-file',
     enforce: 'post',
     generateBundle: {
-      order: 'post', // after Vite has finished the code for KaTeX's on-demand import
+      order: 'post',
       handler(_options, bundle) {
         const page = bundle['demo.html'];
         if (!page || page.type !== 'asset') return;
-        let html = String(page.source).replace(/\r/g, ''); // same output when Git checked the page out with CRLF
+        let html = String(page.source).replace(/\r/g, '');
         for (const [name, chunk] of Object.entries(bundle)) {
           if (chunk.type === 'chunk' && chunk.isEntry) {
             const code = chunk.code.replace(/<\/script/gi, '<\\/script');
@@ -61,7 +54,7 @@ function singleFile(): Plugin {
 export default defineConfig({
   plugins: [demoStandIns(), katexWoff2Only(), react(), singleFile()],
   base: './',
-  publicDir: false, // _headers is for Cloudflare
+  publicDir: false,
   build: {
     outDir: '../docs/ui',
     emptyOutDir: false,

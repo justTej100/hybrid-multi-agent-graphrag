@@ -3,7 +3,6 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import PageHead from '../components/PageHead';
 import PdfViewer from '../components/PdfViewer';
 
-/** One book open at one page: /pdf/<id>?page=N. Links in flashcard emails lead here. */
 export default function PdfPage() {
   const { documentId = '' } = useParams();
   const [params] = useSearchParams();

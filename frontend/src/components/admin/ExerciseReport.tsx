@@ -72,7 +72,6 @@ function Row({ item, busy, onDecide }: RowProps) {
 
 type Props = { doc: Document; books: Document[]; onChanged: () => void; onClose: () => void };
 
-/** What matching a book's exercises found, and a way to correct it. */
 export default function ExerciseReport({ doc, books, onChanged, onClose }: Props) {
   const [report, setReport] = useState<MatchReport | null>(null);
   const [busy, setBusy] = useState(false);

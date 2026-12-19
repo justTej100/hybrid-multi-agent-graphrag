@@ -3,7 +3,6 @@ import ReactMarkdown, { type Components, type Options } from 'react-markdown';
 import FormulaView from './FormulaView';
 import { hideMath, mathAndTables } from './markdownPlugins';
 
-/** Markdown with maths and pipe tables. Raw HTML in the text is shown as text. */
 export default function RichText({ text }: { text: string }) {
   const { markdown, plugins, components } = useMemo(() => {
     const { markdown, formulas } = hideMath(text);

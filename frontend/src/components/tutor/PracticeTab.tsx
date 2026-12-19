@@ -6,7 +6,6 @@ import type { Document, Exercise } from '../../types';
 import PdfViewer from '../PdfViewer';
 import ExerciseCard from './ExerciseCard';
 
-/** The books' own exercises, a chapter at a time. */
 export default function PracticeTab() {
   const me = useMe();
   const [exercises, setExercises] = useState<Exercise[] | null>(null);

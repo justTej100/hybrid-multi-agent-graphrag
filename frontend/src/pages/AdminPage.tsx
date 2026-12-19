@@ -5,7 +5,6 @@ import ModelsPanel from '../components/admin/ModelsPanel';
 import PageHead from '../components/PageHead';
 import { useMe, useMeLoaded } from '../me';
 
-/** The admin's tools: upload and manage books, then the models and the database. Anyone else goes back to Home. */
 export default function AdminPage() {
   const me = useMe();
   const loaded = useMeLoaded();

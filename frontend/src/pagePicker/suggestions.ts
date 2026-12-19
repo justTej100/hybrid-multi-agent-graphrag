@@ -1,16 +1,5 @@
-/**
- * Suggests which pages of a textbook are not worth studying: cover, contents, references, index
- * and so on. Plain rules over each page's text and the PDF's outline, no AI.
- *
- * The rules prefer to miss a page than to drop a useful one. Prefaces, introductions, glossaries,
- * appendices, exercises and answers are never suggested, and the person has the last word anyway.
- */
-
-/** One page's text, line by line, top to bottom. */
 export type PageLines = string[];
-/** An entry of the PDF's outline (its bookmarks). `level` is 0 for the outermost entries. */
 export type OutlineEntry = { title: string; page: number; level: number };
-/** Page number to a short reason. */
 export type Suggestions = Map<number, string>;
 
 type Kind = 'dedication' | 'acknowledgements' | 'contents' | 'lists' | 'references' | 'index' | 'author';
@@ -40,13 +29,10 @@ const KEEP =
 const CHAPTER = /^(chapter|part|unit|module|appendix)\s+([0-9]{1,3}|[ivxl]{1,6}|[a-z]|one|two|three|four|five|six|seven|eight|nine|ten)\b/;
 
 const BLANK_CHARS = 20;
-/** A cover or title page has less text than this. */
 const COVER_CHARS = 300;
-/** The last page of a reference list can be this short. */
 const SHORT_CHARS = 600;
 const TOP_LINES = 3;
 
-/** Lower case, single spaces, and no leading section number ("12.4 References"). */
 function plain(line: string): string {
   return line.trim().replace(/\s+/g, ' ').toLowerCase().replace(/^\d+(\.\d+)*\.?\s+(?=[a-z])/, '');
 }
@@ -80,7 +66,6 @@ class Book {
     return this.lines(page).reduce((sum, line) => sum + line.length, 0);
   }
 
-  /** The first lines that are more than a page number. */
   top(page: number): string[] {
     return this.lines(page)
       .filter((line) => !/^[\divxlc|\s]+$/i.test(line))
@@ -92,13 +77,11 @@ class Book {
     return this.outline;
   }
 
-  /** Whether a new chapter, part or other kept section begins at the top of this page. */
   startsKept(page: number): boolean {
     if (this.top(page).some((line) => line.length < 60 && (KEEP.test(line) || CHAPTER.test(line)))) return true;
     return this.outline.some((entry) => entry.page === page && KEEP.test(plain(entry.title)));
   }
 
-  /** Whether the outline puts the start of a chapter or part here. */
   startsChapter(page: number): boolean {
     return (
       this.top(page).some((line) => line.length < 60 && CHAPTER.test(line)) ||
@@ -106,18 +89,14 @@ class Book {
     );
   }
 
-  /** The share of lines on a page that match. */
   share(page: number, pattern: RegExp): number {
     const lines = this.lines(page);
     return lines.length ? lines.filter((line) => pattern.test(line)).length / lines.length : 0;
   }
 }
 
-/** "[12] Author: ..., 2009", "12. Author", a year in brackets, a DOI or a web address. */
 const REFERENCE_LINE = /^\[\d{1,3}\]|^\d{1,3}\.\s+[A-Z]|\b(19|20)\d\d[a-z]?\b[).,]|\bdoi\b|https?:\/\/|\bpp?\.\s?\d+|\bet al\b/i;
-/** "binary search, 45, 112-114". */
 const INDEX_LINE = /,\s*\d{1,4}([-\u2013]\d{1,4})?\s*$|^\d{1,4}([-\u2013,]\s*\d{1,4})*$|\bsee( also)?\b/i;
-/** "Growing plants . . . . 45", or the number on a line of its own. */
 const CONTENTS_LINE = /(\.\s*){3,}|\s(\d{1,4}|[ivxl]+)\s*$|^\d{1,4}$/;
 
 function looksLikeReferences(book: Book, page: number): boolean {
@@ -131,7 +110,6 @@ const LOOKS: Partial<Record<Kind, (book: Book, page: number) => boolean>> = {
   contents: (book, page) => book.share(page, CONTENTS_LINE) >= 0.25,
   lists: (book, page) => book.share(page, CONTENTS_LINE) >= 0.2,
 };
-/** How far each kind may run when nothing else says where it ends. */
 const MAX_PAGES: Record<Kind, number> = {
   dedication: 1,
   acknowledgements: 4,
@@ -142,7 +120,6 @@ const MAX_PAGES: Record<Kind, number> = {
   author: 2,
 };
 
-/** Front matter is only looked for near the front, and an index only near the back. */
 function plausiblePlace(book: Book, kind: Kind, page: number): boolean {
   const early = page <= Math.max(12, book.count * 0.12);
   const late = page > book.count * 0.7;
@@ -153,11 +130,9 @@ function plausiblePlace(book: Book, kind: Kind, page: number): boolean {
 }
 
 function markSection(book: Book, found: Suggestions, kind: Kind, page: number, atTop: boolean, end: number | null) {
-  // A heading further down shares its page with other text, such as a chapter's summary. Keep that page.
   const first = atTop ? page : page + 1;
   const last = Math.min(book.count, end ?? book.count, page + MAX_PAGES[kind] - 1 + (atTop ? 0 : 1));
   const looks = LOOKS[kind];
-  // Without an outline or a telltale layout there is no way to know where the section ends.
   const sure = end !== null || looks;
   for (let current = first; current <= last; current++) {
     if (current !== page && (book.startsKept(current) || book.startsChapter(current))) break;
@@ -189,7 +164,6 @@ export function suggestSkips(pages: PageLines[], outline: OutlineEntry[] = []): 
   const book = new Book(pages, outline);
   const found: Suggestions = new Map();
   const blank = pages.map((_, index) => index + 1).filter((page) => book.chars(page) < BLANK_CHARS);
-  // A scan has no text at all. Nothing can be said about its pages.
   if (blank.length * 2 > pages.length) return found;
 
   suggestFront(book, found);
@@ -209,7 +183,6 @@ export function suggestSkips(pages: PageLines[], outline: OutlineEntry[] = []): 
     for (const kind of new Set(book.lines(page).map(headingKind))) {
       if (!kind || !plausiblePlace(book, kind, page)) continue;
       const atTop = top.some((line) => headingKind(line) === kind);
-      // Only references may start halfway down a page: they often follow a chapter's summary.
       if (atTop || kind === 'references') markSection(book, found, kind, page, atTop, null);
     }
   }
@@ -225,17 +198,10 @@ function headingOn(book: Book, page: number, kind: Kind): boolean {
 
 const SOLUTIONS =
   /^(appendix \w+[:.]? )?((exercise|problem) (solutions|answers)|answer key|((hints and|selected) )?(solutions|answers)( (to|for) .{0,40}(exercises|problems|questions))?)$/;
-/** "3. ", "3.2 ", "Solution 3". */
 const ITEM = /^(\d{1,3}(\.\d{1,3})?[.)]|\d{1,3}\.\d{1,3}\s|(solution|answer|exercise|problem|question|q|a)\.?\s?\d)/i;
-/** What can follow the solutions at the back of a book. */
 const AFTER = /^(appendix|glossary|index|bibliography|references|about the|colophon)\b/;
-/** A long solution can fill a page or two on which no new one starts. */
 const PAGES_WITHOUT_ITEM = 2;
 
-/**
- * Pages with printed solutions to exercises: a heading that says so, with numbered items under it, and the
- * pages after it for as long as the items go on.
- */
 export function suggestSolutions(pages: PageLines[], outline: OutlineEntry[] = [], skipped: Suggestions = new Map()): Suggestions {
   const book = new Book(pages, outline);
   const found: Suggestions = new Map();
@@ -247,7 +213,6 @@ export function suggestSolutions(pages: PageLines[], outline: OutlineEntry[] = [
     const at = heading(page);
     if (at < 0 || found.has(page) || skipped.has(page)) continue;
     const below = book.lines(page).slice(at + 1).filter((line) => ITEM.test(line)).length;
-    // "Solutions" is also a word in chemistry, and a contents page lists the heading.
     if (!below && !(page < book.count && items(page + 1))) continue;
     const index = sections.findIndex((entry) => entry.page === page && SOLUTIONS.test(plain(entry.title)));
     const next = index < 0 ? undefined : sections.slice(index + 1).find((entry) => entry.level <= sections[index].level);
@@ -259,7 +224,6 @@ export function suggestSolutions(pages: PageLines[], outline: OutlineEntry[] = [
       const continues = top.some((line) => SOLUTIONS.test(line));
       if (skipped.has(current) || (!continues && top.some((line) => line.length < 60 && AFTER.test(line)))) break;
       if (end === null) {
-        // A chapter that opens without items is the next chapter, not the solutions of one.
         if (!continues && !items(current) && book.startsChapter(current)) break;
         if (current - last > PAGES_WITHOUT_ITEM) break;
         if (items(current) || continues) last = current;

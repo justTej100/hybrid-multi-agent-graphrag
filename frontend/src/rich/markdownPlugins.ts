@@ -1,7 +1,3 @@
-/**
- * Two additions to Markdown, as one remark plugin: maths, and pipe tables.
- * Both only build syntax-tree nodes, so nothing in the text can become raw HTML.
- */
 import { splitMath, type Formula } from './splitMath';
 
 type Node = {
@@ -13,10 +9,8 @@ type Node = {
 };
 type Parser = { parse(text: string): unknown };
 
-// Private-use characters around the formula's number. Markdown treats them as letters.
 const MARK = /\uE000(\d+)\uE001/g;
 
-/** Swap each formula for a mark, so Markdown does not read its backslashes, underscores and pipes. */
 export function hideMath(text: string): { markdown: string; formulas: Formula[] } {
   const formulas: Formula[] = [];
   const markdown = splitMath(text.replace(/[\uE000\uE001]/g, ''))
@@ -27,7 +21,6 @@ export function hideMath(text: string): { markdown: string; formulas: Formula[] 
 
 function placeFormulas(node: Node, formulas: Formula[]) {
   const restore = (value: string) => value.replace(MARK, (_, n) => formulas[Number(n)]?.source ?? '');
-  // Code, raw HTML (shown as text) and link addresses get the original characters back.
   for (const [key, value] of Object.entries(node)) {
     if (key !== 'type' && typeof value === 'string') node[key] = restore(value);
   }
@@ -37,7 +30,6 @@ function placeFormulas(node: Node, formulas: Formula[]) {
       return [child];
     }
     return child.value!.split(MARK).flatMap((part, index): Node[] => {
-      // split() puts the captured numbers at the odd positions.
       if (index % 2) return [{ type: 'formula', data: { hName: 'span', hProperties: { dataFormula: part } } }];
       return part ? [{ type: 'text', value: part }] : [];
     });
@@ -75,7 +67,6 @@ function tableIn(source: string, parser: Parser): Node[] | null {
       children: align.map((_, index) => {
         const text = found[index] ?? '';
         const parsed = blocks(text);
-        // "- 5" in a cell is text, not a list.
         const inline = parsed.length === 1 && parsed[0].type === 'paragraph';
         return { type: 'tableCell', children: inline ? parsed[0].children : [{ type: 'text', value: text }] };
       }),

@@ -1,6 +1,5 @@
 type Props = { chapter: string; title: string };
 
-/** The opening of a page: a chapter line over the title. */
 export default function PageHead({ chapter, title }: Props) {
   return (
     <header>

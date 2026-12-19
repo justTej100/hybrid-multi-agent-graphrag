@@ -1,8 +1,3 @@
-/**
- * A stand-in for the FastAPI backend, so the real pages run with no server.
- * It replaces window.fetch and answers each API path from sampleData.ts.
- * Changes (uploads, deletes, sharing) last until the page is reloaded.
- */
 import type { ChatMessage, Document, MatchReport, MatchedExercise, PageChoice, StudyMode } from '../types';
 import {
   ADMIN_ME,
@@ -42,12 +37,10 @@ export function setRole(role: Role) {
 const books: Document[] = BOOKS.map((book) => structuredClone(book));
 const offers = OFFERS.map((offer) => ({ ...offer }));
 let nextId = 1;
-/** demoPdfSource.ts shows this many pages for any file. */
 const DEMO_PDF_PAGES = 64;
 const choices = new Map<string, PageChoice>();
 const exercises = EXERCISES.map((item) => ({ ...item }));
 
-/** What students get: exercises with a real solution, without it. */
 const practice = (item: MatchedExercise) => item.solution !== null && !item.pointer && !item.held;
 
 function chapters(rows: MatchedExercise[]): MatchReport['chapters'] {
@@ -78,7 +71,6 @@ function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Move an unfinished book along a little each time the list is asked for. */
 function workOn(book: Document) {
   const state = book.ingestion;
   if (!state?.active) return;
@@ -120,7 +112,6 @@ async function route(method: string, path: string, params: URLSearchParams, init
   const admin = role === 'admin';
   const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
   let match: RegExpMatchArray | null;
-  /** The admin opens every PDF, a guest the shared ones and a visitor none. */
   const mayOpen = (bookId?: string | null) =>
     admin || (signedIn && Boolean(books.find((book) => book.id === bookId)?.shared));
 
@@ -131,7 +122,6 @@ async function route(method: string, path: string, params: URLSearchParams, init
   if ((match = path.match(/^\/graph\/concepts\/(.+)$/))) {
     const detail = conceptDetail(decodeURIComponent(match[1]));
     if (!detail) return json({ detail: 'No such concept' }, 404);
-    // Everyone may read the excerpts.
     return json({
       ...detail,
       books: detail.books.map((item) => ({ ...item, can_open_pdf: mayOpen(item.id) })),
@@ -316,7 +306,6 @@ async function route(method: string, path: string, params: URLSearchParams, init
   return json({ detail: `The demo has no sample data for ${method} ${path}` }, 404);
 }
 
-/** Answer every API call from the sample data. */
 export function installMockApi() {
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;

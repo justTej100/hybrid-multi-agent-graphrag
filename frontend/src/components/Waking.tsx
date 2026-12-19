@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 
 const SLOW_AFTER = 4000;
 
-/** Shown while the first answer is awaited. Says why it is slow, because a sleeping server needs about a minute. */
 export default function Waking() {
   const [slow, setSlow] = useState(false);
 

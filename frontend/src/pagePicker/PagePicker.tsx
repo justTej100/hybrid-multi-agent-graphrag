@@ -1,8 +1,3 @@
-/**
- * Choose which pages of a PDF to study before anything is uploaded or embedded.
- * The PDF is read here in the browser. Pages that look useless are preselected
- * with a reason, pages with printed solutions are marked as such, and everything can be changed.
- */
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { openPdf, type OpenPdf } from './pdfSource';
 import type { PageChoice } from '../types';
@@ -10,10 +5,8 @@ import { formatRanges, parseRanges } from './ranges';
 import { suggestSkips, suggestSolutions, type PageLines, type Suggestions } from './suggestions';
 
 const THUMB_WIDTH = 116;
-/** Pages drawn at the same time. More makes scrolling stutter. */
 const DRAWING_AT_ONCE = 2;
 
-/** Draws pages as they scroll into view, a few at a time, and forgets them when they are far away. */
 class Thumbnails {
   private waiting: HTMLCanvasElement[] = [];
   private busy = 0;
@@ -26,7 +19,7 @@ class Thumbnails {
           const canvas = target as HTMLCanvasElement;
           this.waiting = this.waiting.filter((item) => item !== canvas);
           if (isIntersecting) this.waiting.push(canvas);
-          else canvas.width = canvas.height = 0; // free its memory
+          else canvas.width = canvas.height = 0;
         }
         this.next();
       },
@@ -53,7 +46,7 @@ class Thumbnails {
       this.busy++;
       this.pdf
         .draw(Number(canvas.dataset.page), canvas, THUMB_WIDTH)
-        .catch(() => undefined) // a page that cannot be drawn can still be chosen by its number
+        .catch(() => undefined)
         .finally(() => {
           this.busy--;
           this.next();
@@ -101,9 +94,7 @@ const PageCell = memo(function PageCell({ page, state, reason, focusable, thumbn
 
 type Props = {
   file: Blob;
-  /** The choice made before, when changing a book that was uploaded already. */
   initial?: PageChoice;
-  /** A solution manual: every page that is not skipped holds solutions. */
   manual?: boolean;
   confirmLabel: (kept: number) => string;
   busy: boolean;
@@ -117,13 +108,11 @@ export default function PagePicker({ file, initial, manual = false, confirmLabel
   const [read, setRead] = useState(0);
   const [suggestions, setSuggestions] = useState<Record<keyof Sets, Suggestions> | null>(null);
   const [chosen, setChosen] = useState<Sets>({ skip: new Set(initial?.skipped), solutions: new Set(manual ? [] : initial?.solutions) });
-  /** What is being typed in a range box. The others show the current choice. */
   const [draft, setDraft] = useState<{ kind: keyof Sets; text: string } | null>(null);
   const [rangeError, setRangeError] = useState('');
   const [focused, setFocused] = useState(1);
   const [thumbnails, setThumbnails] = useState<Thumbnails | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
-  // Once the person has chosen something, late suggestions must not overwrite it.
   const touched = useRef(initial !== undefined);
   const id = useId();
 
@@ -151,7 +140,7 @@ export default function PagePicker({ file, initial, manual = false, confirmLabel
         pages.push(await opened.lines(page).catch(() => []));
         if (page % 10 === 0) {
           setRead(page);
-          await new Promise((resolve) => setTimeout(resolve)); // let clicks and scrolling through
+          await new Promise((resolve) => setTimeout(resolve));
         }
       }
       if (cancelled) return;
@@ -178,7 +167,6 @@ export default function PagePicker({ file, initial, manual = false, confirmLabel
     setFocused(page);
     setChosen((before) => {
       const next = { skip: new Set(before.skip), solutions: new Set(before.solutions) };
-      // Include, skip, solutions, and around again.
       if (next.skip.delete(page)) {
         if (!manual) next.solutions.add(page);
       } else if (!next.solutions.delete(page)) next.skip.add(page);
@@ -199,7 +187,6 @@ export default function PagePicker({ file, initial, manual = false, confirmLabel
     }
     const pages = new Set(parsed.pages);
     const other = draft.kind === 'skip' ? 'solutions' : 'skip';
-    // A page has one use. The box that was changed last wins.
     const rest = new Set([...chosen[other]].filter((page) => !pages.has(page)));
     const next = draft.kind === 'skip' ? { skip: pages, solutions: rest } : { skip: rest, solutions: pages };
     touched.current = true;

@@ -1,5 +1,3 @@
-/** Page lists as people write them: "1-12, 498-512". Page numbers are the PDF's own, from 1. */
-
 export type ParsedRanges = { pages: number[]; error?: undefined } | { pages?: undefined; error: string };
 
 export function parseRanges(text: string, pageCount: number): ParsedRanges {

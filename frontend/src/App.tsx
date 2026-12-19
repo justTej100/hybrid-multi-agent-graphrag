@@ -16,17 +16,14 @@ function screen(page: ReactNode) {
   );
 }
 
-/** Pages anyone can open, signed in or not. `full` fills the window beside the menu. */
 function publicScreen(page: ReactNode, full = false) {
   return <Layout full={full}>{page}</Layout>;
 }
 
-/** Sign-in lives on Home now. /login still works, and keeps ?error= from a failed Google sign-in. */
 function ToHome() {
   return <Navigate to={`/${useLocation().search}`} replace />;
 }
 
-/** Old addresses (/study, /quiz, /flashcards, /library) open the matching Tutor tab, keeping ?q= and ?document=. */
 function ToTutor({ tab }: { tab?: string }) {
   const params = new URLSearchParams(useLocation().search);
   if (tab) params.set('tab', tab);

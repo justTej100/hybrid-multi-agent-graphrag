@@ -18,7 +18,6 @@ export default function GraphPage() {
   const [graph, setGraph] = useState<GraphView | null>(null);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  // The open concept is in the address, so signing in, a reload and a shared link all keep it.
   const signIn = signInUrl(useLocation());
   const [params, setParams] = useSearchParams();
   const selected = params.get('concept');
@@ -31,7 +30,6 @@ export default function GraphPage() {
   const [loadingConcept, setLoadingConcept] = useState(false);
   const [pdf, setPdf] = useState<{ documentId: string; page: number } | null>(null);
 
-  // Escape closes the concept panel.
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key === 'Escape') setSelected(null);

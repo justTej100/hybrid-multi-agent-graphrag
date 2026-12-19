@@ -1,7 +1,3 @@
-/**
- * Stands in for rich/figureUrl in the demo: the sample books have no pages to crop,
- * so each sample figure is a small drawing made here.
- */
 const page = (width: number, height: number, body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="Georgia, serif" font-size="13" fill="#1f2328"><rect width="100%" height="100%" fill="#ffffff"/>${body}</svg>`;
 

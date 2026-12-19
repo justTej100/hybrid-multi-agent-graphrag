@@ -8,10 +8,6 @@ function isDark(): boolean {
   return chosen ? chosen === 'dark' : Boolean(window.matchMedia?.(NIGHT).matches);
 }
 
-/**
- * Whether the page is dark, and a way to switch it. Until someone switches, the page follows the device.
- * index.html puts a saved choice back before anything is drawn, so the page does not flash.
- */
 export function useTheme(): [boolean, () => void] {
   const [dark, setDark] = useState(isDark);
 
@@ -28,7 +24,6 @@ export function useTheme(): [boolean, () => void] {
     try {
       localStorage.setItem(SAVED, next);
     } catch {
-      // A browser that keeps nothing: the choice lasts until the page closes.
     }
     setDark(!dark);
   }

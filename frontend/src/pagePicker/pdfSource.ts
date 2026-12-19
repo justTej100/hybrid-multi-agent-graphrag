@@ -1,4 +1,3 @@
-/** Reads a PDF in the browser for the page chooser: text, outline and small pictures of pages. */
 import { pdfjs } from 'react-pdf';
 import '../pdfWorker';
 import type { OutlineEntry, PageLines } from './suggestions';
@@ -7,7 +6,6 @@ export type OpenPdf = {
   pageCount: number;
   outline: () => Promise<OutlineEntry[]>;
   lines: (page: number) => Promise<PageLines>;
-  /** Draws the page into the canvas, `width` CSS pixels wide. */
   draw: (page: number, canvas: HTMLCanvasElement, width: number) => Promise<void>;
   close: () => void;
 };
@@ -24,7 +22,7 @@ export async function openPdf(file: Blob): Promise<OpenPdf> {
       if (!Array.isArray(target) || !target.length) return null;
       return typeof target[0] === 'number' ? target[0] + 1 : (await pdf.getPageIndex(target[0])) + 1;
     } catch {
-      return null; // a broken bookmark
+      return null;
     }
   }
 

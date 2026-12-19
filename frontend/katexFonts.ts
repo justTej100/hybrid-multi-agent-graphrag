@@ -1,6 +1,5 @@
 import type { Plugin } from 'vite';
 
-/** KaTeX lists every font as woff2, woff and ttf. All browsers this app supports read woff2, so ship only that. */
 export function katexWoff2Only(): Plugin {
   return {
     name: 'katex-woff2-only',

@@ -57,7 +57,6 @@ export default function LearnTab() {
       .catch((err) => setError(err instanceof Error ? err.message : 'The exercise could not be loaded'));
   }, [exerciseId]);
 
-  // Keep the newest question in view, and its answer under it. An old thread opens at its start.
   useEffect(() => {
     if (asked.current) lastQuestion.current?.scrollIntoView?.({ block: 'start' });
   }, [messages]);
@@ -136,8 +135,6 @@ export default function LearnTab() {
         openPdf(last?.sources?.[0]);
       })
       .catch(() => undefined);
-    // ask closes over the empty initial message list, which is what a fresh search needs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incoming, me]);
 
   function submit(event: FormEvent) {

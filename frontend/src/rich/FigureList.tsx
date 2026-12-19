@@ -7,7 +7,6 @@ import { splitMath } from './splitMath';
 const SHOWN_AT_FIRST = 3;
 const KIND = { figure: 'Figure', table: 'Table', equation: 'Equation' };
 
-/** A caption as an attribute can hold it: formulas without their delimiters. */
 const altText = (caption: string) =>
   splitMath(caption)
     .map((part) => (typeof part === 'string' ? part : part.tex))
@@ -17,7 +16,6 @@ type OpenPage = (documentId: string, page: number) => void;
 type Props = {
   figures?: Figure[] | null;
   onOpenPage?: OpenPage;
-  /** Whether this person may open a book. Left out, every figure gets the button. */
   canOpen?: (documentId: string) => boolean;
 };
 
@@ -51,7 +49,6 @@ function FigureCard({ figure, onOpenPage }: { figure: Figure; onOpenPage?: OpenP
   );
 }
 
-/** Figures, tables and equation crops from the books, each with a way to its page. Renders nothing for none. */
 export default function FigureList({ figures, onOpenPage, canOpen = () => true }: Props) {
   const [expanded, setExpanded] = useState(false);
   if (!figures?.length) return null;

@@ -50,7 +50,6 @@ export default function ProtectedRoute({ children }: Props) {
     );
   }
   if (status === 'denied') {
-    // Home has the sign-in, which leads back here.
     return <Navigate to="/" replace state={{ from: location.pathname + location.search }} />;
   }
   return <>{children}</>;

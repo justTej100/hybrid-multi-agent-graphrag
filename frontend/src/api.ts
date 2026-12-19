@@ -1,8 +1,3 @@
-/**
- * HTTP client for the FastAPI backend.
- * All requests use credentials: 'include' for session cookies.
- * Dev: Vite proxies the API paths to localhost:8000 (vite.config.ts).
- */
 import type {
   ChatMessage,
   Document,
@@ -26,7 +21,7 @@ export type { MeResponse, FlashcardOffer };
 const jsonHeaders = { 'Content-Type': 'application/json' };
 
 function formatDetail(detail: unknown, fallback: string): string {
-  if (typeof detail === 'string') return detail.trim() || fallback; // HTTP/2 has no status text
+  if (typeof detail === 'string') return detail.trim() || fallback;
   if (detail && typeof detail === 'object') {
     const obj = detail as Record<string, unknown>;
     if (typeof obj.message === 'string') {
@@ -57,7 +52,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       const body = await res.json();
       detail = body.detail ?? detail;
     } catch {
-      /* ignore */
     }
     throw new Error(formatDetail(detail, `Request failed (${res.status})`));
   }
@@ -65,7 +59,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-/** Session check via /me — 401 means logged out. Any other answer says nothing about the session, so it throws. */
 export async function isAuthenticated(): Promise<boolean> {
   const res = await fetch('/me', { credentials: 'include' });
   if (res.status === 401) return false;
@@ -81,14 +74,12 @@ export function listDocuments(): Promise<Document[]> {
   return request<Document[]>('/documents');
 }
 
-/** The most Supabase's free plan stores in one file. The server checks it too (backend/storage.py). */
 export const MAX_PDF_MB = 50;
 
 type Worker = 'running' | 'waiting';
 type UploadDetails = { title: string; description: string; shared: boolean; manualFor: string | null; pageCount: number; choice: PageChoice };
 type UploadStart = { mode: 'direct' } | { mode: 'signed'; id: string; upload_url: string };
 
-/** Send a file straight to storage, reporting progress from 0 to 1. fetch cannot report upload progress. */
 function putFile(url: string, file: File, onProgress: (sent: number) => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -102,7 +93,6 @@ function putFile(url: string, file: File, onProgress: (sent: number) => void): P
   });
 }
 
-/** Upload a book with the chosen pages: straight to storage, or through the API when it keeps files locally. */
 export async function uploadBook(
   file: File,
   { title, description, shared, manualFor, pageCount, choice }: UploadDetails,
@@ -153,12 +143,10 @@ export function setDocumentPages(id: string, choice: PageChoice): Promise<{ work
   });
 }
 
-/** Make a PDF the solution manual of a book, or an ordinary book again (null). */
 export function setManualFor(id: string, bookId: string | null): Promise<{ worker: Worker }> {
   return request(`/documents/${id}/manual`, { method: 'PUT', body: JSON.stringify({ book_id: bookId }) });
 }
 
-/** The exercises there is a solution for. The solutions themselves are not in here. */
 export function listExercises(): Promise<Exercise[]> {
   return request('/exercises');
 }
@@ -188,12 +176,10 @@ export async function getPdf(id: string): Promise<Blob> {
   return res.blob();
 }
 
-/** 'resume' carries on with waiting pages. 'retry' also gives failed pages another go. */
 export function continueIngestion(id: string, action: 'retry' | 'resume'): Promise<{ worker: Worker }> {
   return request(`/documents/${id}/ingestion/${action}`, { method: 'POST' });
 }
 
-/** Read equations, figures and tables again, in the whole book or only on the pages where that failed. */
 export function readAgain(id: string, onlyFailed = false): Promise<{ pages: number; worker: Worker }> {
   return request(`/documents/${id}/extract${onlyFailed ? '?only_failed=true' : ''}`, { method: 'POST' });
 }
@@ -222,7 +208,7 @@ export function chat(
   return request<StudyResponse>('/chat', {
     method: 'POST',
     body: JSON.stringify({
-      messages: messages.slice(-7), // the question and what the server reads of the conversation
+      messages: messages.slice(-7),
       mode,
       scope,
       email_flashcards: emailFlashcards,
@@ -319,12 +305,10 @@ export type ConceptDetail = {
   figures?: Figure[] | null;
 };
 
-/** The public graph. Works signed in or not. */
 export function getGraph(): Promise<GraphView> {
   return request<GraphView>('/graph/data');
 }
 
-/** One concept with short excerpts from the pages that mention it. */
 export function getConcept(key: string): Promise<ConceptDetail> {
   return request<ConceptDetail>(`/graph/concepts/${encodeURIComponent(key)}`);
 }
@@ -392,11 +376,9 @@ export type AdminStats = {
     storage_path?: string;
     chunk_count: number;
   }[];
-  /** Chunks that search cannot find until they are embedded again with the current model. */
   embedding: { model: string | null; missing: number; concepts_missing: number; old_vectors: boolean };
 };
 
-/** Which model each agent uses. The server never sends keys, only whether they are set. */
 export type AdminModels = {
   providers: { name: string; model: string; key_set: boolean; keys: number; free: boolean[] }[];
   agents: { agent: string; admin: string[]; guests: string[] }[];
@@ -429,7 +411,6 @@ export function pdfUrl(documentId: string): string {
 
 export type Citation = { label: string | null; page: number };
 
-/** Every citation tag in a text: [p12] or [b2 p12], in order, without repeats. */
 export function extractCitations(text: string): Citation[] {
   const found: Array<Citation & { at: number }> = [];
   for (const m of text.matchAll(/\[(b\d+)\s*p(\d+)\]/gi)) {
@@ -451,7 +432,6 @@ export function extractCitations(text: string): Citation[] {
   return out;
 }
 
-/** The source a citation points to. A book label is exact; a bare page falls back to the first match. */
 export function findSource(sources: Source[], citation: Citation): Source | undefined {
   if (citation.label) {
     return (

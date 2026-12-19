@@ -9,11 +9,6 @@ type Props = {
   onPageChange?: (page: number) => void;
 };
 
-/**
- * Stands in for PdfViewer in the demo: the sample books are not real PDFs, so
- * it draws a plain page with the book's title, the page number and sample text.
- * Like the real one it asks the backend first, which refuses a guest a book that is not shared.
- */
 export default function DemoPdfViewer({ documentId, file, page, onPageChange }: Props) {
   const [current, setCurrent] = useState(page);
   const [refused, setRefused] = useState('');

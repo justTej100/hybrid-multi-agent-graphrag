@@ -4,12 +4,10 @@ import PagePicker from '../../pagePicker/PagePicker';
 import type { Document, PageChoice } from '../../types';
 
 type Props = {
-  /** Books a solution manual can belong to. */
   books: Document[];
   onUploaded: () => void;
 };
 
-/** Upload a book: pick the PDF, choose its pages, confirm. Nothing leaves the browser before the last step. */
 export default function UploadPanel({ books, onUploaded }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);

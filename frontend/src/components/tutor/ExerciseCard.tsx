@@ -6,13 +6,11 @@ import type { Exercise, Solution } from '../../types';
 
 type Props = {
   exercise: Exercise;
-  /** Whether this person may open the book's PDF. */
   canOpen: boolean;
   onOpenPage: (documentId: string, page: number, title: string) => void;
   children?: ReactNode;
 };
 
-/** One exercise from a book. The solution is fetched when asked for, and not before. */
 export default function ExerciseCard({ exercise, canOpen, onOpenPage, children }: Props) {
   const [solution, setSolution] = useState<Solution | null>(null);
   const [shown, setShown] = useState(false);

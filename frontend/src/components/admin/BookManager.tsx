@@ -31,10 +31,8 @@ function StatusBadge({ status }: { status: string }) {
   return <span className={status === 'error' ? 'status status-error' : 'status'}>{status}</span>;
 }
 
-/** How often to ask for progress while a book is being processed. */
 const POLL_MS = 4000;
 
-/** Pages are waiting and nothing says the work is paused, so the numbers will change soon. */
 function inProgress(doc: Document): boolean {
   const state = doc.ingestion;
   if (doc.exercises?.waiting) return true;
@@ -45,7 +43,6 @@ function inProgress(doc: Document): boolean {
 type DeleteTarget = { ids: string[]; titles: string[]; label: string };
 
 type Props = {
-  /** Show the admin's controls: upload, delete, PDF sharing and flashcard signup. Only takes effect for an admin. */
   manage?: boolean;
 };
 
@@ -90,7 +87,6 @@ export default function BookManager({ manage = false }: Props) {
     refresh();
   }, [refresh]);
 
-  // A new timer after every answer, so slow answers never pile up.
   useEffect(() => {
     if (!managing || !docs.some(inProgress)) return;
     const timer = window.setTimeout(() => {
@@ -103,7 +99,6 @@ export default function BookManager({ manage = false }: Props) {
   const filteredDocs = useMemo(() => matchingBooks(docs, searchFilter), [docs, searchFilter]);
   const chosen = booksToActOn(filteredDocs, selected);
 
-  /** Run one admin action on a book, then show the new state. */
   const act = async (id: string, action: () => Promise<unknown>, problem: string) => {
     setBusyDoc(id);
     setError('');
@@ -201,7 +196,6 @@ export default function BookManager({ manage = false }: Props) {
       'Subscription update failed',
     );
 
-  // Books that can have a solution manual, and the one whose exercises are shown.
   const books = docs.filter((doc) => !doc.manual_for);
   const reported = managing ? books.find((doc) => doc.id === reportId) : undefined;
 
@@ -227,7 +221,6 @@ export default function BookManager({ manage = false }: Props) {
         />
       )}
 
-      {/* On the Tutor page the tab already says Books, so only the Admin page gets a heading. */}
       {managing && <h2 className="section-title">Manage books</h2>}
       <p className="page-sub">
         {managing

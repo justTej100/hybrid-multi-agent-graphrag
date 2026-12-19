@@ -18,7 +18,6 @@ There are three screens: Home and Graph, which anyone can open, and Tutor, which
 
 `pdfWorker.ts` points pdf.js at its worker file, for the viewer and the page chooser.
 
-`vite-env.d.ts` tells TypeScript about Vite client types.
 
 ## Folders
 

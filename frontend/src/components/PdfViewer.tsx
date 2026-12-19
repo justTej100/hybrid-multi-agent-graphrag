@@ -13,11 +13,9 @@ type Props = {
 type PdfSource = string | File | ArrayBuffer;
 type LoadedPdf = Parameters<NonNullable<DocumentProps['onLoadSuccess']>>[0];
 
-/** Only pages near the visible one are drawn. The rest are empty boxes of the right size. */
 const PAGES_BEFORE = 1;
 const PAGES_AFTER = 3;
 
-/** Height divided by width of one page. */
 async function pageRatio(pdf: LoadedPdf, pageNumber: number): Promise<number> {
   const { width, height } = (await pdf.getPage(pageNumber)).getViewport({ scale: 1 });
   return height / width;
@@ -31,7 +29,6 @@ export default function PdfViewer({ documentId, file, page, onPageChange }: Prop
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [pageWidth, setPageWidth] = useState(480);
-  /** Height / width of each page, so every page has its place before it is drawn. */
   const [ratios, setRatios] = useState<number[]>([]);
 
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -41,7 +38,6 @@ export default function PdfViewer({ documentId, file, page, onPageChange }: Prop
   const visiblePageRef = useRef(page);
   const currentPdf = useRef<LoadedPdf | null>(null);
 
-  /** `notify` tells the parent. Leave it off when the parent asked for the page itself. */
   const scrollToPage = useCallback((target: number, behavior: ScrollBehavior = 'smooth', notify = true) => {
     const clamped = Math.max(1, numPages ? Math.min(target, numPages) : target);
     const el = pageRefs.current.get(clamped);
@@ -80,12 +76,11 @@ export default function PdfViewer({ documentId, file, page, onPageChange }: Prop
 
   useEffect(() => {
     if (numPages > 0 && page !== visiblePageRef.current) scrollToPage(page, 'auto', false);
-  }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [page]);
 
-  // Page sizes changed, or the book has just opened: go (back) to the page we are on.
   useLayoutEffect(() => {
     if (numPages > 0) scrollToPage(visiblePageRef.current, 'auto', false);
-  }, [numPages, ratios, pageWidth]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [numPages, ratios, pageWidth]);
 
   useEffect(() => {
     currentPdf.current = null;
@@ -120,7 +115,6 @@ export default function PdfViewer({ documentId, file, page, onPageChange }: Prop
             const body = await res.json();
             if (typeof body.detail === 'string') detail = body.detail;
           } catch {
-            /* not JSON */
           }
           if (res.status === 401) {
             throw new Error('Session expired — log in again.');
@@ -148,7 +142,7 @@ export default function PdfViewer({ documentId, file, page, onPageChange }: Prop
     return () => {
       cancelled = true;
     };
-  }, [documentId, file]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [documentId, file]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -164,7 +158,6 @@ export default function PdfViewer({ documentId, file, page, onPageChange }: Prop
   const onLoaded = async (pdf: LoadedPdf) => {
     currentPdf.current = pdf;
     try {
-      // Open with the first page's shape for all pages, then correct the ones that differ.
       const first = await pageRatio(pdf, 1);
       if (currentPdf.current !== pdf) return;
       setRatios(Array(pdf.numPages).fill(first));

@@ -18,7 +18,6 @@ type Props = {
   onContinue: (action: 'retry' | 'resume') => void;
 };
 
-/** How far a book has got, what failed, and the buttons to carry on. Shows little once a book is simply done. */
 export default function IngestionStatus({ doc, busy, onContinue }: Props) {
   const state = doc.ingestion;
   if (!state) return doc.error_message ? <p className="ingest-problem">{doc.error_message}</p> : null;

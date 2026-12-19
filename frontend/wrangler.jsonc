@@ -1,5 +1,3 @@
-// Cloudflare setup for the site: the built React app plus worker/index.js for API calls.
-// See docs/hosting.md. PROXY_SECRET is a secret, so it is set on Cloudflare and never here.
 {
   "name": "openbook",
   "main": "./worker/index.js",
@@ -15,6 +13,5 @@
       "/graph/*", "/flashcards/*", "/admin/*"
     ]
   },
-  // Replace with the address of your Render service.
   "vars": { "API_ORIGIN": "https://REPLACE-WITH-YOUR-RENDER-SERVICE.onrender.com" }
 }

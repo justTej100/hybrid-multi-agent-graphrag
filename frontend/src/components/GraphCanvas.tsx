@@ -16,18 +16,12 @@ const WIDTH = 1000;
 const HEIGHT = 700;
 const ALWAYS_LABELLED = 20;
 
-/**
- * A small force-directed layout, run once per graph: nodes push each other
- * apart, edges pull linked nodes together, and a weak pull keeps everything
- * near the centre. Deterministic, so the same graph always draws the same way.
- */
 function layout(nodes: GraphNode[], edges: GraphEdge[]): Map<string, Point> {
   const n = nodes.length;
   const index = new Map(nodes.map((node, i) => [node.key, i]));
   const xs = new Float64Array(n);
   const ys = new Float64Array(n);
   nodes.forEach((_, i) => {
-    // Golden-angle spiral: an even, repeatable starting spread.
     const angle = i * 2.399963;
     const radius = 18 * Math.sqrt(i + 1);
     xs[i] = Math.cos(angle) * radius;
@@ -81,7 +75,6 @@ function layout(nodes: GraphNode[], edges: GraphEdge[]): Map<string, Point> {
     }
   }
 
-  // Fit the result into the drawing area.
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -108,7 +101,6 @@ function radius(node: GraphNode): number {
   return 7 + 3 * Math.sqrt(node.mention_count || 1);
 }
 
-/** The view that shows the whole layout in a drawing area of this width/height ratio. */
 function fitted(aspect: number): Box {
   if (aspect > WIDTH / HEIGHT) {
     const w = HEIGHT * aspect;
@@ -122,7 +114,6 @@ const MIN_W = WIDTH / 8;
 const MAX_W = WIDTH * 3;
 const STEP = 1.3;
 
-/** True when a key press is meant for a text field, not the graph. */
 function typing(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
@@ -136,8 +127,6 @@ export default function GraphCanvas({ nodes, edges, selected, query, onSelect }:
   const drag = useRef<{ start: Point; view: Box } | null>(null);
   const aspect = useRef(WIDTH / HEIGHT);
 
-  // The drawing fills its box, so the view takes the box's shape: first fitted to the
-  // whole graph, then, as the window resizes, kept centred at the same zoom.
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
@@ -160,7 +149,6 @@ export default function GraphCanvas({ nodes, edges, selected, query, onSelect }:
     return () => observer.disconnect();
   }, []);
 
-  /** Zoom by a factor (above 1 zooms out) around a point, by default the centre. */
   const zoom = useCallback((factor: number, around?: Point) => {
     setView((current) => {
       const point = around ?? { x: current.x + current.w / 2, y: current.y + current.h / 2 };
@@ -177,7 +165,6 @@ export default function GraphCanvas({ nodes, edges, selected, query, onSelect }:
 
   const reset = useCallback(() => setView(fitted(aspect.current)), []);
 
-  // Keyboard shortcuts, shown on the buttons: + zooms in, - zooms out, 0 resets.
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.ctrlKey || event.metaKey || event.altKey || typing(event.target)) return;

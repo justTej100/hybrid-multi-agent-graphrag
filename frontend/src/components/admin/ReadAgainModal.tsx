@@ -8,7 +8,6 @@ type Props = {
   onClose: () => void;
 };
 
-/** Says what reading a book again does, and starts it. */
 export default function ReadAgainModal({ doc, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
