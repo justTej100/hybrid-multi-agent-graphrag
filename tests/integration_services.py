@@ -1,9 +1,3 @@
-"""Docker service addresses shared by the integration tests.
-
-`tests/conftest.py` puts this directory on `sys.path`, so both the fast
-collection and the integration run can import it without a `tests` package.
-"""
-
 from __future__ import annotations
 
 import pytest

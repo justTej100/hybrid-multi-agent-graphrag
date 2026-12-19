@@ -1,5 +1,3 @@
-"""Comparing embedding models: same chunks and questions, vectors kept on disk, live vectors left alone."""
-
 from __future__ import annotations
 
 import asyncio
@@ -42,7 +40,6 @@ class _Counting(HashEmbedder):
 
 @pytest.fixture
 def models(demo_library, monkeypatch: pytest.MonkeyPatch) -> dict[str, _Counting]:
-    """Two models over the demo books. The database already holds the good model's vectors for the first book."""
     fakes = {'good': _Counting('good#1'), 'poor': _Counting('poor', useless=True)}
 
     def factory(embedder):
@@ -78,7 +75,6 @@ async def test_both_models_answer_the_same_questions_and_are_scored_as_a_pair(mo
     hits = {name: sum(row['hit@1'] for row in rows if row['mode'] == name) for name in models}
     assert hits['good'] > hits['poor']
     assert '## Against the good baseline' in render_markdown(run, rows, [1, 3], 3, 'good', 0, 'library')
-    # Only what the database did not have was embedded.
     assert 0 < len(models['good'].passages) < len(models['poor'].passages)
 
 
@@ -89,7 +85,7 @@ async def test_a_second_run_embeds_nothing(models, tmp_path) -> None:
     assert {name: (len(fake.passages), len(fake.questions)) for name, fake in models.items()} == before
     assert [r.ranked for r in second.results] == [r.ranked for r in first.results]
     saved = ''.join(path.read_text(encoding='utf-8') for path in tmp_path.iterdir())
-    assert saved and 'variance' not in saved.lower()  # hashes, not book text
+    assert saved and 'variance' not in saved.lower()
 
 
 async def test_a_limit_keeps_what_was_done(models, tmp_path, monkeypatch) -> None:
@@ -99,10 +95,10 @@ async def test_a_limit_keeps_what_was_done(models, tmp_path, monkeypatch) -> Non
     with pytest.raises(RuntimeError, match='run it again'):
         await _compare(['poor'], tmp_path)
     file = next(tmp_path.iterdir())
-    file.write_text(file.read_text(encoding='utf-8') + '["cut o', encoding='utf-8')  # and then it was killed
+    file.write_text(file.read_text(encoding='utf-8') + '["cut o', encoding='utf-8')
     poor.stop_after = None
     await _compare(['poor'], tmp_path)
-    assert len(poor.passages) == len(set(poor.passages))  # nothing was embedded twice
+    assert len(poor.passages) == len(set(poor.passages))
     done = len(poor.passages)
     await _compare(['poor'], tmp_path)
     assert len(poor.passages) == done

@@ -1,9 +1,3 @@
-"""Several providers, a model per agent, and what happens when one fails.
-
-A small web server on this machine plays the providers, so the real client
-libraries run and the requests they send can be checked.
-"""
-
 from __future__ import annotations
 
 import json
@@ -32,11 +26,9 @@ class Verdict(BaseModel):
 
 
 class _Services:
-    """What each made-up provider answers: a status, or 'text', 'tool'."""
-
     def __init__(self):
         self.answers: dict[str, object] = {}
-        self.requests: list[tuple[str, str, dict]] = []  # provider, key, body
+        self.requests: list[tuple[str, str, dict]] = []
 
     def reply(self, provider: str, body: dict) -> tuple[int, dict]:
         answer = self.answers.get(provider, 'text')
@@ -58,7 +50,6 @@ class _Services:
 
 @pytest.fixture
 def services(monkeypatch: pytest.MonkeyPatch):
-    """Two added providers: "spare" is free, "gold" is paid."""
     state = _Services()
 
     class Handler(BaseHTTPRequestHandler):
@@ -96,9 +87,6 @@ def _names(choices) -> list[str]:
     return [choice.label for choice in choices]
 
 
-# ------------------------------------------------------------------ settings
-
-
 def test_without_settings_every_agent_uses_what_it_did_before(monkeypatch) -> None:
     monkeypatch.setenv('GEMINI_API_KEY', 'g')
     monkeypatch.setenv('DEEPSEEK_API_KEY', 'd')
@@ -114,7 +102,6 @@ def test_an_agent_can_have_its_own_models_in_order(services, monkeypatch) -> Non
     monkeypatch.setenv('EVAL_LLM', 'gold, spare:maker/other:free')
     assert _names(models_for('eval', is_admin=True)) == ['gold: gold-model', 'spare: maker/other:free']
     assert _names(models_for('tutor', is_admin=False)) == ['gemini: gemini-3.5-flash-lite']
-    # What the admin picks goes first. The list stands behind it.
     assert _names(models_for('eval', is_admin=True, picked='gemini'))[0].startswith('gemini')
     monkeypatch.setenv('GRAPH_LLM', 'spare')
     assert _names(graph_models()) == ['spare: spare-model']
@@ -170,9 +157,6 @@ def test_a_picked_model_is_skipped_for_the_agent_it_cannot_serve(services, monke
     assert _names(models_for('eval', is_admin=True, picked='gold')) == ['gold: gold-model']
 
 
-# --------------------------------------------------------------- the cost guard
-
-
 def test_guests_never_get_a_paid_model_even_as_a_backup(services, monkeypatch) -> None:
     monkeypatch.setenv('GEMINI_API_KEY', 'g')
     monkeypatch.setenv('GEMINI_API_KEY_2', 'a paid project')
@@ -213,9 +197,6 @@ def test_a_gemini_key_with_billing_can_be_marked_as_paid(monkeypatch) -> None:
     assert default_provider(True) == 'gemini'
 
 
-# ------------------------------------------------------------------- fallback
-
-
 @pytest.mark.parametrize('status', [402, 429, 500, 503])
 async def test_the_next_model_answers_when_one_is_busy_or_down(services, monkeypatch, status) -> None:
     monkeypatch.setenv('EVAL_LLM', 'gold,spare')
@@ -224,7 +205,6 @@ async def test_the_next_model_answers_when_one_is_busy_or_down(services, monkeyp
     model = AgentModel('eval', models_for('eval', is_admin=True), used)
     assert (await model.ainvoke('hi')).content == 'hello from spare'
     assert used == {'eval': ['spare: spare-model']}
-    # The one that failed rests for a moment, and is not lost.
     assert model.invoke('hi').content == 'hello from spare'
     assert services.asked() == ['gold', 'spare', 'spare']
     services.answers = {}
@@ -237,7 +217,6 @@ def _used_keys(services) -> list[str]:
 
 
 def _spare_keys(monkeypatch, count: int) -> list[str]:
-    """Give "spare" this many free keys in one setting, and use it for the eval agent."""
     names = [str(number) for number in range(1, count + 1)]
     monkeypatch.setenv('LLM_SPARE_API_KEY', ', '.join(f'{SECRET}-{name}' for name in names))
     monkeypatch.setenv('EVAL_LLM', 'spare')
@@ -247,7 +226,6 @@ def _spare_keys(monkeypatch, count: int) -> list[str]:
 def test_any_number_of_free_keys_take_turns_and_one_out_of_quota_is_passed_over(services, monkeypatch) -> None:
     names = _spare_keys(monkeypatch, 25)
     choices = models_for('eval', is_admin=False)
-    # A new AgentModel for every question, as in the app: the turns go on.
     for _ in range(50):
         AgentModel('eval', choices).invoke('hi')
     used = _used_keys(services)
@@ -274,13 +252,11 @@ def test_every_key_is_tried_for_a_quota_but_only_two_when_the_service_is_down(se
         llm_fallback.forget_failures()
         services.requests.clear()
         services.answers = {'spare': status}
-        # Without the client's own retries, which only the last key gets.
         monkeypatch.setattr('agents.models.open_client', _without_retries)
         with pytest.raises(ModelError) as caught:
             AgentModel('eval', models_for('eval', is_admin=False)).invoke('hi')
         assert caught.value.status_code == code
         assert len(services.requests) == tried and set(_used_keys(services)) <= set(names)
-    # Another provider still gets its chance after two.
     llm_fallback.forget_failures()
     services.requests.clear()
     monkeypatch.setenv('EVAL_LLM', 'spare,gold')
@@ -333,7 +309,6 @@ def test_keys_in_one_setting_share_its_mark_and_numbered_settings_have_no_limit(
     assert [(key.number, key.value, key.free) for key in keys] == [
         (1, 'a', True), (2, 'b', True), (3, 'c', True), (4, 'paid', False), (5, 'd', True)
     ]
-    # One key marked both ways is treated as paid.
     monkeypatch.setenv('GEMINI_API_KEY_2', 'b')
     assert [key.free for key in llm_providers.providers()['gemini'].keys] == [True, False, True, True]
     import config
@@ -375,13 +350,12 @@ def test_a_mistake_stops_and_is_logged_without_the_key(services, monkeypatch, ca
 def test_a_model_that_cannot_do_structured_output_is_named(services, monkeypatch) -> None:
     monkeypatch.setenv('EVAL_LLM', 'spare')
     model = AgentModel('eval', models_for('eval', is_admin=True)).with_structured_output(Verdict)
-    with pytest.raises(ModelError) as caught:  # it answers with plain text
+    with pytest.raises(ModelError) as caught:
         model.invoke('hi')
     assert 'spare: spare-model' in caught.value.detail and 'structured output' in caught.value.detail
 
 
 def test_deepseek_is_asked_for_structured_data_the_way_it_supports(services, monkeypatch) -> None:
-    """It refuses json_schema, which LangChain sends unless told otherwise."""
     import config
 
     monkeypatch.setenv('DEEPSEEK_API_KEY', 'd')
@@ -406,9 +380,6 @@ def test_a_library_error_that_wraps_the_status_still_counts() -> None:
     assert llm_fallback._temporary(error)
 
 
-# ------------------------------------------------------------- the concept graph
-
-
 def test_pages_are_read_by_the_next_model_when_one_is_out_of_quota(services, monkeypatch) -> None:
     from ingestion.extractor import GraphExtractor
 
@@ -421,9 +392,6 @@ def test_pages_are_read_by_the_next_model_when_one_is_out_of_quota(services, mon
     services.answers = {'spare': 401}
     with pytest.raises(ServiceBlocked, match='spare: the API key was refused'):
         extractor.extract('text')
-
-
-# ---------------------------------------------------------------- what is shown
 
 
 def test_the_admin_sees_models_and_never_keys(services, monkeypatch, admin_and_guest) -> None:
@@ -441,14 +409,12 @@ def test_the_admin_sees_models_and_never_keys(services, monkeypatch, admin_and_g
 
 
 def test_only_the_admin_is_told_which_models_answered(services, monkeypatch, admin_and_guest, demo_library) -> None:
-    """The whole pipeline, with a model per agent and no stand-in for the chat model."""
     from agents.service import set_llm
 
     set_llm(None)
     for role in llm_providers.AGENTS:
         monkeypatch.setenv(f'{role.upper()}_LLM', 'spare')
     body = {'messages': [{'role': 'user', 'content': 'what is variance'}], 'retrieval_mode': 'vector', 'mode': 'quiz'}
-    # "spare" answers with plain text, which is not a quiz.
     admin, guest = admin_and_guest
     told, not_told = admin.post('/chat', json=body), guest.post('/chat', json=body)
     assert told.status_code == not_told.status_code == 502

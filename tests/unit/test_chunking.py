@@ -38,7 +38,6 @@ _random = random.Random(1)
 
 
 def _mix(parts: list[str], count: int) -> str:
-    """Never repeats itself, so a chunk can be found again in the text it came from."""
     return ''.join(_random.choice(parts) for _ in range(count))
 
 
@@ -55,11 +54,10 @@ def _chunks(text: str) -> list[str]:
 
 @pytest.mark.parametrize('text', [CODE, FORMULA, NUMBERS, SYMBOLS, HASHES], ids=['code', 'formula', 'numbers', 'symbols', 'hashes'])
 def test_dense_text_is_split_to_fit_the_model_and_nothing_is_lost(text: str) -> None:
-    """The model ignores everything after its limit without saying so."""
     chunks = _chunks(text)
     assert all(estimate_tokens(chunk) <= MAX_CHUNK_TOKENS < MAX_TOKENS - 2 for chunk in chunks)
     position = 0
-    for chunk in chunks:  # each starts inside or right after the one before
+    for chunk in chunks:
         start = text.find(chunk, max(0, position - 1300))
         assert start != -1 and not text[position:start].strip()
         position = start + len(chunk)
@@ -74,11 +72,10 @@ def test_ordinary_prose_keeps_its_size() -> None:
 
 
 def test_symbols_are_counted_one_by_one() -> None:
-    """No token is shorter than a character, so for these the count cannot be too low."""
     assert estimate_tokens(SYMBOLS) == len(SYMBOLS)
 
 
 def test_the_estimate_is_high_for_words_a_tokenizer_cuts_up() -> None:
     assert estimate_tokens('the cat') == 2
-    assert estimate_tokens('getDataSourceById') >= 7  # get ##da ##tas ##our ##ce ##by ##id
+    assert estimate_tokens('getDataSourceById') >= 7
     assert estimate_tokens('x_i = 3.14') == 8

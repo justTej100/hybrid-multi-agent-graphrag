@@ -1,5 +1,3 @@
-"""A database that cannot be reached is a 503 on every route. A mistake in our SQL is not."""
-
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -21,7 +19,6 @@ ASK = {'messages': [{'role': 'user', 'content': 'variance'}]}
 
 @pytest.fixture(scope='module')
 def pool():
-    """A real pool that finds nobody at the address. One for all tests, because closing it takes seconds."""
     pool = ConnectionPool(NOWHERE, min_size=0, max_size=1, timeout=0.2, open=True)
     yield pool
     pool.close()
@@ -95,13 +92,11 @@ def test_other_errors_keep_their_own_name(monkeypatch: pytest.MonkeyPatch, error
 def test_a_mistake_in_the_sql_is_not_called_an_outage(authenticated_client, monkeypatch: pytest.MonkeyPatch, path) -> None:
     monkeypatch.setenv('DATABASE_URL', NOWHERE)
     _breaks_with(monkeypatch, errors.UndefinedTable('no such table'))
-    with pytest.raises(errors.UndefinedTable):  # the test client shows what a browser gets as a 500
+    with pytest.raises(errors.UndefinedTable):
         authenticated_client.get(path)
 
 
 class _AsyncPool:
-    """asyncpg's pool, with one connection whose query fails."""
-
     def __init__(self, error: Exception, closed: bool = False, on_acquire: bool = False):
         self.error, self.closed, self.on_acquire = error, closed, on_acquire
 

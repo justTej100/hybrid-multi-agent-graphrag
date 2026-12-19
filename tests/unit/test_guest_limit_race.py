@@ -1,5 +1,3 @@
-"""Guest limits hold when questions arrive together, and when the database is away."""
-
 from __future__ import annotations
 
 import asyncio
@@ -25,7 +23,7 @@ def _clean(monkeypatch: pytest.MonkeyPatch):
 
 async def test_only_one_of_many_simultaneous_questions_passes(monkeypatch: pytest.MonkeyPatch) -> None:
     async def slow_pool():
-        await asyncio.sleep(0)  # as with a real database, others get a turn here
+        await asyncio.sleep(0)
         return None
 
     monkeypatch.setattr('data.usage.get_pool', slow_pool)
@@ -43,12 +41,12 @@ async def test_what_counts() -> None:
         return await record_chat('g', NOW + after, 60, 2)
 
     assert await ask(timedelta())
-    assert not await ask(timedelta(seconds=59))  # too soon, and not counted
+    assert not await ask(timedelta(seconds=59))
     assert await ask(timedelta(seconds=60))
-    assert not await ask(timedelta(hours=1))  # two today
-    assert await ask(timedelta(hours=12))  # the next day (UTC)
+    assert not await ask(timedelta(hours=1))
+    assert await ask(timedelta(hours=12))
     assert memory.usage['g']['day_count'] == 1
-    assert not await record_chat('h', NOW, 0, 0)  # a limit of 0 lets nobody in
+    assert not await record_chat('h', NOW, 0, 0)
 
 
 async def test_a_database_that_is_away_never_turns_into_memory(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -68,11 +66,10 @@ async def test_a_database_that_is_away_never_turns_into_memory(monkeypatch: pyte
         await check_and_record_chat('guest@test.com', is_admin=False)
     assert 'secret' not in str(failure.value)
     assert memory.usage == {}
-    with pytest.raises(connection.DatabaseUnavailable):  # not a success that saved nothing
+    with pytest.raises(connection.DatabaseUnavailable):
         await set_flashcards_open('2b1c9c1e-0000-4000-8000-000000000001', True)
-    assert len(attempts) == 1  # the second call did not queue for a database that just failed
+    assert len(attempts) == 1
 
-    # Later the database is back, without a restart.
     pool = object()
 
     async def accept(*args, **kwargs):

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-"""Stand-ins for the LLM, embedder, graph extractor, and PDF bytes."""
-
 import hashlib
 import math
 import re
@@ -37,7 +35,6 @@ def _blob(value) -> str:
 
 
 def _first_tag(prompt) -> list[str]:
-    """The tag of the first excerpt in the prompt, as an honest model would cite it."""
     return re.findall(r'\[(?:b\d+ )?p\d+\]', _blob(prompt))[:1]
 
 
@@ -54,15 +51,13 @@ class _Structured(Runnable):
 
 
 class FakeChatModel(Runnable):
-    """Scripted chat model that satisfies the pipeline's LCEL and tool calls."""
-
     def __init__(self, *, bad_answers: int = 0, fail_grounding: int = 0, leaky_tutor_replies: int = 0, tutor_move: str = 'ask', bad_quiz: int = 0):
         self.bad_answers = bad_answers
         self.fail_grounding = fail_grounding
         self.leaky_tutor_replies = leaky_tutor_replies
         self.tutor_move = tutor_move
         self.bad_quiz = bad_quiz
-        self.tutor_says: str | None = None  # a fixed tutor reply
+        self.tutor_says: str | None = None
         self.answer_calls = 0
         self.grounding_calls = 0
         self.quiz_calls = 0
@@ -170,8 +165,6 @@ class FakeChatModel(Runnable):
 
 
 class HashEmbedder:
-    """Bag-of-tokens embedding so pgvector retrieval works without Cloudflare."""
-
     dim = 768
     model = 'hash-embedder'
 
@@ -191,8 +184,6 @@ class HashEmbedder:
 
 
 class FakeGraphExtractor:
-    """Returns a fixed statistics graph so ingestion can fill the graph without DeepSeek."""
-
     def extract(self, text: str, title: str = '') -> dict:
         return {
             'entities': [
@@ -211,12 +202,10 @@ class FakeGraphExtractor:
 
 
 def word(number: int) -> str:
-    """A made-up word for each number. Sample pages that differ only by digits would look like page footers."""
     return ''.join('bdfgklmnpr'[int(digit)] + 'aeiou'[int(digit) % 5] for digit in str(number))
 
 
 def make_pdf(*pages: str) -> bytes:
-    """A PDF with one page per text."""
     document = fitz.open()
     for text in pages:
         document.new_page().insert_text((72, 72), text)

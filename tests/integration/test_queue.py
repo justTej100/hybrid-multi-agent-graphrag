@@ -1,5 +1,3 @@
-"""The page queue on real Postgres: claims, leases, page changes, uploads and re-embedding."""
-
 from __future__ import annotations
 
 import asyncio
@@ -24,7 +22,6 @@ def _rows(sql: str, *params) -> list[dict]:
 
 @pytest.fixture
 def database(integration_client):
-    """The schema applied and emptied, for tests that call the data layer directly."""
     return integration_client
 
 
@@ -38,7 +35,7 @@ async def _book(pages: int, skipped=(), solutions=(), manual_for=None) -> str:
     book = str(uuid.uuid4())
     await create_upload(book, 'Garden Book', None, False, f'documents/{book}/book.pdf', manual_for)
     assert await confirm_upload(book, pages, list(skipped), list(solutions))
-    assert not await confirm_upload(book, pages, [])  # once only
+    assert not await confirm_upload(book, pages, [])
     return book
 
 
@@ -71,7 +68,7 @@ def test_an_older_database_keeps_its_vectors_until_told_otherwise(database) -> N
     _rows("INSERT INTO chunks (chunk_id, document_id, page_number, content) VALUES ('old', %s, 1, 'text')", book)
     _run(init_schema())
     assert _run(embedding_status('hash-embedder')) == {'model': 'hash-embedder', 'missing': 1, 'old_vectors': True}
-    assert _run(drop_old_vectors('hash-embedder')) is False  # a chunk still has no new vector
+    assert _run(drop_old_vectors('hash-embedder')) is False
     assert _run(embedding_status('hash-embedder'))['old_vectors'] is True
 
     _reembed()
@@ -191,7 +188,7 @@ def test_changing_pages_keeps_what_other_pages_say(database) -> None:
     assert len(_rows('SELECT 1 FROM chunk_embeddings')) == 1
     assert len(_rows('SELECT 1 FROM kg_entities')) == 2
     assert _rows('SELECT status FROM documents')[0]['status'] == 'ready'
-    assert _run(pages.progress())[book]['embed_left'] == 1  # page 3 is queued now
+    assert _run(pages.progress())[book]['embed_left'] == 1
 
     _run(pages.set_skipped(book, [1, 2]))
     assert _rows('SELECT 1 FROM kg_edges') == _rows('SELECT 1 FROM kg_entities') == _rows('SELECT 1 FROM chunks') == []
@@ -219,7 +216,6 @@ def test_nothing_is_saved_for_a_deleted_book(database) -> None:
 
 
 def test_saving_and_clearing_the_graph_at_the_same_time_is_safe(database) -> None:
-    """Two books share every concept while one of them is cleared again and again."""
     from data import graph
 
     async def ids() -> tuple[str, str]:
@@ -243,7 +239,6 @@ def test_saving_and_clearing_the_graph_at_the_same_time_is_safe(database) -> Non
 
 
 def test_a_book_from_upload_to_graph_with_real_pages(database, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A worker is stopped mid-book, a second one finishes, and no page is embedded or read twice."""
     from collections import Counter
 
     from data import pages
@@ -324,7 +319,6 @@ def test_choosing_pages_through_the_api(integration_client) -> None:
 
 
 def test_the_embedding_allowance_is_shared_and_never_passed(database) -> None:
-    """Eight processes at once, room for ten requests: exactly ten get through."""
     from data.usage import _give_back, _spend
 
     with ThreadPoolExecutor(8) as pool:
@@ -385,7 +379,7 @@ def test_concepts_are_found_by_meaning_and_their_vectors_follow_them(database) -
     ]
     assert _reembed() is True
     assert store.count_unembedded('hash-embedder') == 0
-    assert _run(concepts_missing(EMBED_MODEL)) == 2  # another model has made none
+    assert _run(concepts_missing(EMBED_MODEL)) == 2
 
     query = HashEmbedder().embed_query('water drinks root')
     (found,) = store.nearest_entities(query, 'hash-embedder', [book], 5, 0.7)
@@ -394,10 +388,9 @@ def test_concepts_are_found_by_meaning_and_their_vectors_follow_them(database) -
     assert store.nearest_entities(query, 'hash-embedder', [other], 5, 0.0) == []
     assert store.nearest_entities(query, EMBED_MODEL, [book], 5, 0.0) == []
 
-    # A description that arrives later makes the old vector out of date.
     store.save_page(book, 2, [{**leaf, 'description': 'catches light'}], [])
     assert store.next_unembedded('hash-embedder', 9) == [{'key': 'leaf', 'text': 'Leaf: catches light'}]
-    store.save_embeddings([{'key': 'gone', 'text': 'Gone'}], [query], 'hash-embedder')  # deleted meanwhile
+    store.save_embeddings([{'key': 'gone', 'text': 'Gone'}], [query], 'hash-embedder')
     store.delete_book(book)
     assert _rows('SELECT * FROM kg_entity_embeddings') == []
 

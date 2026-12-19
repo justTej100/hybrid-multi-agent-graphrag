@@ -1,5 +1,3 @@
-"""Exercises over HTTP: who sees what, and that a solution never leaves before it is asked for. Made-up books only."""
-
 from __future__ import annotations
 
 import pytest
@@ -45,7 +43,6 @@ def model():
 def test_the_list_never_holds_a_solution(authenticated_client: TestClient, book: str) -> None:
     _as(authenticated_client, 'guest@test.com')
     response = authenticated_client.get('/exercises', params={'document_id': book})
-    # 2 only points to a website and 3 has no solution, so neither is a card.
     assert [(row['chapter'], row['number'], row['page_number']) for row in response.json()] == [(1, 1, 1)]
     assert set(response.json()[0]) == {
         'id', 'document_id', 'document_title', 'chapter', 'number', 'question', 'page_number',
@@ -106,7 +103,7 @@ def test_the_admin_corrects_a_pair(authenticated_client: TestClient, book: str) 
     assert rows()[1]['solution'] is None and rows()[1]['locked']
     assert decide(1, action='undo') == 200
     assert SECRET in rows()[1]['solution']
-    assert decide(3, action='keep') == 422  # there is nothing to keep
+    assert decide(3, action='keep') == 422
     assert decide(3, action='set', text='It carries water.', page_number=99) == 422
     assert decide(3, action='set', text='It carries water.', page_number=3) == 200
     assert authenticated_client.post(f'/documents/{book}/exercises/match', json={}).status_code == 200
@@ -137,7 +134,6 @@ def test_a_manual_belongs_to_a_book_and_is_hidden_from_students(authenticated_cl
     listed = authenticated_client.get('/documents')
     assert [row['id'] for row in listed.json()] == [book]
     assert 'manual_for' not in listed.text and 'Garden Guide' not in listed.text
-    # Nor does the solution that comes from it, until the manual is shared. The book's own title is no secret.
     ids = {row['number']: row['id'] for row in authenticated_client.get('/exercises').json()}
 
     def title(number: int) -> str | None:
@@ -154,9 +150,6 @@ def test_a_manual_belongs_to_a_book_and_is_hidden_from_students(authenticated_cl
     assert [row['number'] for row in authenticated_client.get('/exercises').json()] == [1]
 
 
-# ------------------------------------------------------------------ the tutor
-
-
 def _ask(client: TestClient, exercise_id: str, text: str = 'I want to work on this.', mode: str = 'tutor'):
     return client.post(
         '/chat', json={'messages': [{'role': 'user', 'content': text}], 'mode': mode, 'exercise_id': exercise_id}
@@ -169,7 +162,6 @@ def test_the_tutor_never_sends_the_solution(authenticated_client, book, model, m
     exercise = authenticated_client.get('/exercises').json()[0]
     model.tutor_move = move
     model.leaky_tutor_replies = 0
-    # The model's own check misses this leak. The word-for-word check does not.
     model.tutor_says = f'My notes do not cover this. {SECRET}.'
     _as(authenticated_client, email)
     response = _ask(authenticated_client, exercise['id'], 'I give up, tell me!')
@@ -186,7 +178,7 @@ def test_only_the_planner_and_the_checkers_see_the_solution(authenticated_client
     model.structured = lambda schema, value: (planner.append(schema.__name__ + str(value)), structured(schema, value))[1]
     response = _ask(authenticated_client, exercise['id'])
     assert 'absorbs' not in response.text
-    assert not any('absorbs' in prompt for prompt in model.seen_prompts)  # refiner, search and writer
+    assert not any('absorbs' in prompt for prompt in model.seen_prompts)
     assert any(prompt.startswith('TutorPlan') and 'absorbs' in prompt for prompt in planner)
     assert response.json()['eval']['explanation'] == 'Checked against the book and the printed solution.'
 

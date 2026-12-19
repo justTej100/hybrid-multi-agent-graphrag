@@ -1,5 +1,3 @@
-"""Ids that cannot exist give a 404, and a wrong session stops a question before it costs a model call."""
-
 from __future__ import annotations
 
 import pytest

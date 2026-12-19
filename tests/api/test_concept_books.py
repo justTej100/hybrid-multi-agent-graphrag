@@ -1,5 +1,3 @@
-"""A concept says for each of its books whether this person may open the PDF."""
-
 from __future__ import annotations
 
 import pytest

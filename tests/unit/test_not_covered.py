@@ -1,5 +1,3 @@
-"""Questions the books do not answer: what the app says, and how the benchmark counts it."""
-
 from __future__ import annotations
 
 import json
@@ -21,8 +19,6 @@ SAMPLE = Path(__file__).resolve().parents[2] / 'backend' / 'evaluation' / 'sampl
 
 
 class Honest(FakeChatModel):
-    """Declines when the question is about something the demo books do not hold."""
-
     def _respond(self, value):
         text = _blob(value)
         if 'Student question:' in text and ('forest' in text or 'posterior' in text):
@@ -100,7 +96,7 @@ async def test_wrong_answers_are_listed_and_errors_do_not_count() -> None:
     async def ask(question, mode):
         if question.id == 'demo-02':
             raise RuntimeError('timeout')
-        return question.id == 'demo-01'  # says no only where it should not
+        return question.id == 'demo-01'
 
     report = render(await run_answers(questions, ['vector'], ask), ['vector'])
     assert '| vector | 0 of 2 (0%) | 1 of 8 (12%) |' in report and report.count('| 1 |') == 1

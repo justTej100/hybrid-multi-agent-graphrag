@@ -1,12 +1,9 @@
-"""The model names in use, and that DeepSeek's thinking mode stays off."""
-
 from __future__ import annotations
 
 import pytest
 
 import config
 
-# Names the providers have retired. They must not come back as defaults.
 RETIRED = {'deepseek-chat', 'deepseek-reasoner', 'gemini-2.5-flash', 'gemini-2.0-flash'}
 
 

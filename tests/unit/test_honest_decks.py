@@ -1,5 +1,3 @@
-"""Quizzes and flashcards stay inside the books: no invented items, and a real page behind each one."""
-
 from __future__ import annotations
 
 import pytest
@@ -27,8 +25,6 @@ def _question(text: str, *tags: str, answer: str = 'a') -> QuizQuestion:
 
 
 class Decks(FakeChatModel):
-    """Writes these decks one after another, and repeats the last one."""
-
     def __init__(self, *decks: list, unsupported: list[int] | None = None, **options):
         super().__init__(**options)
         self.decks, self.unsupported = list(decks), unsupported or []
@@ -128,7 +124,6 @@ async def test_items_the_checker_names_are_dropped_after_the_last_try() -> None:
     assert [item['front'] for item in final['structured']['items']] == ['Good'] and final['eval_passed']
     final = await _ask(Decks(cards, unsupported=[1, 2], fail_grounding=9), 'flashcards')
     assert final['draft_response'] == NOT_RELIABLE['flashcards']
-    # A checker that names none leaves them, marked as not confirmed.
     final = await _ask(Decks(cards, fail_grounding=9), 'flashcards')
     assert len(final['structured']['items']) == 2 and final['eval_passed'] is False
 

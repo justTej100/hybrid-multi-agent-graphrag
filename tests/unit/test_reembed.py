@@ -9,8 +9,6 @@ from ingestion.pacing import EmbeddingBudget
 
 
 class _Table:
-    """Stands in for the chunk table: which chunks have a vector from the current model."""
-
     def __init__(self, count: int):
         self.done: dict[str, list[float]] = {}
         self.rows = [{'chunk_id': str(i), 'content': f'text {i}', 'title': 'Book'} for i in range(count)]

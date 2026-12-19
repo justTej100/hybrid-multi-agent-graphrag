@@ -1,5 +1,3 @@
-"""The graph builder that uses text rules instead of a model. The text here is made up."""
-
 from __future__ import annotations
 
 import pytest
@@ -25,7 +23,7 @@ def _read(page: int, pages=PAGES) -> dict:
 
 def test_recurring_phrases_and_defined_words_become_concepts() -> None:
     first = {entity['key']: entity for entity in _read(0)['entities']}
-    assert set(first) == {'quorum', 'raft protocol'}  # leader election is on this page only
+    assert set(first) == {'quorum', 'raft protocol'}
     second = {entity['key']: entity for entity in _read(1)['entities']}
     assert second['quorum']['description'] == 'A quorum is a majority of the nodes.'
     assert second['raft protocol']['name'] == 'Raft protocol'

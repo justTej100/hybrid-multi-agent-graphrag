@@ -8,7 +8,7 @@ const counts = (changes) => ({ pages_read: 0, pages_waiting: 0, pages_missed: 0,
 test('only a finished book that is not a manual is offered', () => {
   const book = { status: 'ready', manual_for: null, ingestion: { embed_left: 0 } };
   assert.equal(canReadAgain(book), true);
-  assert.equal(canReadAgain({ ...book, ingestion: null }), true); // from before pages were tracked
+  assert.equal(canReadAgain({ ...book, ingestion: null }), true);
   assert.equal(canReadAgain({ ...book, manual_for: 'x' }), false);
   assert.equal(canReadAgain({ ...book, status: 'processing' }), false);
   assert.equal(canReadAgain({ ...book, ingestion: { embed_left: 3 } }), false);

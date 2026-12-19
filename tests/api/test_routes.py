@@ -59,7 +59,7 @@ def test_logout_clears_session(authenticated_client: TestClient) -> None:
     assert authenticated_client.post('/chat', json=chat).status_code == 200
     logout = authenticated_client.get('/logout', follow_redirects=False)
     assert logout.status_code == 302
-    assert logout.headers['location'] == '/'  # sign-in is on Home; there is no login page
+    assert logout.headers['location'] == '/'
     assert 'Max-Age=0' in logout.headers.get('set-cookie', '')
     authenticated_client.cookies.clear()
     assert authenticated_client.post('/chat', json=chat).status_code == 401
@@ -405,14 +405,11 @@ def test_anyone_can_browse_the_graph_without_signing_in(client: TestClient) -> N
         assert body['enabled'] is True
         assert client.get('/graph', headers={'Accept': 'application/json'}).json() == body
         page = client.get('/graph', headers={'Accept': 'text/html'})
-        # The SPA when the frontend is built, otherwise a 503 asking to build it. Never the graph data.
         assert page.headers['content-type'].startswith('text/html') or page.status_code == 503
         keys = {node['key'] for node in body['nodes']}
         assert {'variance', 'standard error'} <= keys
-        # Only edges between listed concepts, so the viewer never draws a dangling line.
         assert all(e['source_key'] in keys and e['target_key'] in keys for e in body['edges'])
         assert body['totals']['entities'] >= len(body['nodes'])
-        # The most-mentioned concept comes first.
         counts = [node['mention_count'] for node in body['nodes']]
         assert counts == sorted(counts, reverse=True)
     finally:
@@ -434,7 +431,7 @@ def test_a_concept_shows_short_excerpts_from_every_book_and_its_links(client: Te
         for item in body['excerpts']:
             assert 'varian' in item['text'].lower()
             assert len(item['text']) <= EXCERPT_CHARS + 4
-            assert item['can_open_pdf'] is False  # demo books are not shared
+            assert item['can_open_pdf'] is False
         assert any(link['name'] == 'mean' for link in body['links'])
         assert client.get('/graph/concepts/not-a-concept').status_code == 404
     finally:
@@ -563,7 +560,7 @@ def test_a_guest_cannot_open_the_pdf_of_an_unshared_book(admin_and_guest) -> Non
     blocked = guest.get(f'/documents/{document_id}/file')
     assert blocked.status_code == 403
     assert "hasn't shared" in blocked.json()['detail']
-    assert admin.get(f'/documents/{document_id}/file').status_code == 200  # the admin always can
+    assert admin.get(f'/documents/{document_id}/file').status_code == 200
 
 
 def test_sharing_a_book_opens_its_pdf_to_guests_and_unsharing_closes_it(admin_and_guest) -> None:
@@ -596,7 +593,7 @@ def test_guests_still_list_every_book_and_can_study_from_unshared_ones(admin_and
     listed = guest.get('/documents').json()
     book = next(row for row in listed if row['id'] == document_id)
     assert book['shared'] is False
-    assert 'storage_path' not in book  # where the file lives in storage is not for guests
+    assert 'storage_path' not in book
     admin_book = next(row for row in admin.get('/documents').json() if row['id'] == document_id)
     assert 'storage_path' in admin_book
     reply = guest.post('/chat', json={'messages': [{'role': 'user', 'content': 'what is variance'}]})
@@ -605,8 +602,6 @@ def test_guests_still_list_every_book_and_can_study_from_unshared_ones(admin_and
 
 
 def test_failed_google_sign_in_returns_home_with_an_error(client: TestClient) -> None:
-    """A callback Google did not start (no OAuth state) fails, and the person lands on Home,
-    which shows the error."""
     response = client.get('/auth/google/callback', follow_redirects=False)
     assert response.status_code == 302
     assert response.headers['location'] == '/?error=oauth_failed'
@@ -614,9 +609,6 @@ def test_failed_google_sign_in_returns_home_with_an_error(client: TestClient) ->
 
 @pytest.mark.parametrize('path', ['/tutor', '/admin', '/login', '/study', '/quiz', '/flashcards', '/library'])
 def test_page_addresses_load_the_app(client: TestClient, path: str) -> None:
-    """The Tutor and Admin pages and the older addresses (the login page, the study screens)
-    all load the React app, which then routes or redirects. None of them is a 404, so old
-    bookmarks keep working."""
     response = client.get(path, headers={'Accept': 'text/html'})
     assert response.status_code != 404
     assert response.headers['content-type'].startswith('text/html') or response.status_code == 503
@@ -634,8 +626,7 @@ def test_concept_lookups_are_limited_per_visitor(client: TestClient, monkeypatch
     assert [lookup('203.0.113.1').status_code for _ in range(4)] == [404, 404, 404, 429]
     limited = lookup('203.0.113.1')
     assert int(limited.headers['retry-after']) > 0
-    assert lookup('203.0.113.2').status_code == 404  # another visitor through the Worker
-    # Going around the Worker, a new made-up address each time still shares one allowance.
+    assert lookup('203.0.113.2').status_code == 404
     assert [lookup(f'198.51.100.{n}', 'wrong').status_code for n in range(4)] == [404, 404, 404, 429]
     assert client.get('/graph/data').status_code == 200
 

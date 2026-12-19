@@ -1,5 +1,3 @@
-"""Matching inside the ingestion worker: what is stored, and when it runs again. Made-up books only."""
-
 from __future__ import annotations
 
 import pytest
@@ -63,7 +61,6 @@ async def test_solutions_at_the_back_are_matched_and_stay_out_of_the_search() ->
     assert (state['pages'], state['skipped'], state['solutions']) == (2, 0, 1)
     run = (await exercises.match_runs())[BOOK]
     assert (run['found'], run['matched'], run['waiting']) == (3, 1, False)
-    # Students get what can be checked, without the solution.
     assert [(row['chapter'], row['number']) for row in await exercises.for_students()] == [(1, 1)]
     assert 'solution' not in (await exercises.for_students())[0]
 
@@ -74,7 +71,7 @@ async def test_a_change_of_pages_matches_again_and_keeps_the_ids() -> None:
     before = {row['chapter']: row['id'] for row in await exercises.list_exercises(BOOK)}
     assert set((await _solutions()).values()) == {(None, None)}
     await pages.set_skipped(BOOK, [], [3])
-    assert 'green blade' not in str(memory.chunks)  # gone from the search at once
+    assert 'green blade' not in str(memory.chunks)
     await _work()
     assert (await _solutions())[1, 1] == ('A green blade.', 3)
     assert {row['chapter']: row['id'] for row in await exercises.list_exercises(BOOK)} == before

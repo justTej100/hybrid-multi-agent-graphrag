@@ -1,5 +1,3 @@
-"""Finding concepts by meaning, when a question does not name them."""
-
 from __future__ import annotations
 
 import pytest
@@ -36,7 +34,7 @@ def test_a_question_that_names_nothing_finds_what_it_means(adapter) -> None:
 
 
 def test_an_unrelated_question_still_finds_nothing(adapter, monkeypatch) -> None:
-    unrelated = [0.5, 0.5, 0.7]  # about 0.5 to 0.55 from every concept
+    unrelated = [0.5, 0.5, 0.7]
     assert adapter.retrieve_pages('capital of France', ['book'], vector=unrelated, model='m')['pages'] == []
     monkeypatch.setenv('CONCEPT_MATCH_THRESHOLD', '0.4')
     assert adapter.retrieve_pages('capital of France', ['book'], vector=unrelated, model='m')['pages']
@@ -76,8 +74,6 @@ async def test_a_description_that_arrives_later_is_embedded_again() -> None:
 
 @pytest.fixture
 def embedder(demo_library, monkeypatch):
-    """The demo books, with a question embedder that counts and a chunk search that needs its vector."""
-
     class Counting(HashEmbedder):
         asked: list[str] = []
 

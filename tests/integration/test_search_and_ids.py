@@ -1,5 +1,3 @@
-"""Searching one small book in a big library, chunk order, and ids that are not ids, in Postgres."""
-
 from __future__ import annotations
 
 import asyncio
@@ -18,7 +16,6 @@ def _literal(values: list[float]) -> str:
 
 
 def _add_book(conn, title: str, count: int, near: float, rng: random.Random) -> str:
-    """A book of random vectors. `near` moves them towards the question, which is all ones."""
     book = conn.execute(
         "INSERT INTO documents (title, storage_path, status) VALUES (%s, '', 'ready') RETURNING id::text", (title,)
     ).fetchone()[0]
@@ -40,13 +37,12 @@ def test_one_book_gets_all_its_results_through_the_index(integration_client, mon
 
     rng = random.Random(1)
     with psycopg.connect(POSTGRES_URL, autocommit=True) as conn:
-        _add_book(conn, 'Big', 1500, 1.0, rng)  # closer to the question than anything in the small book
+        _add_book(conn, 'Big', 1500, 1.0, rng)
         small = _add_book(conn, 'Small', 60, 0.0, rng)
 
     settings = chunks._hnsw_settings
 
     def through_the_index(version: str) -> dict[str, str]:
-        # A test library is small enough for Postgres to skip the vector index. Make it use the index.
         return {**settings(version), 'enable_seqscan': 'off', 'enable_bitmapscan': 'off', 'enable_sort': 'off'}
 
     monkeypatch.setattr(chunks, '_hnsw_settings', through_the_index)
@@ -56,7 +52,7 @@ def test_one_book_gets_all_its_results_through_the_index(integration_client, mon
     similarities = [chunk['similarity'] for chunk in found]
     assert similarities == sorted(similarities, reverse=True)
 
-    with connect() as conn:  # the settings ended with the transaction
+    with connect() as conn:
         left = conn.execute("SELECT current_setting('hnsw.ef_search', true) AS value").fetchone()['value']
         assert left in (None, '', '40')
 

@@ -1,5 +1,3 @@
-"""Slow calls to storage and the mail server run in threads, so one of them does not hold up every other request."""
-
 from __future__ import annotations
 
 import asyncio
@@ -11,7 +9,6 @@ from fakes import make_pdf
 
 @pytest.fixture
 def slow_calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, bool]:
-    """Name of each slow call that was made -> whether it ran on the event loop."""
     from api.routers import chat, documents, flashcards
 
     seen: dict[str, bool] = {}

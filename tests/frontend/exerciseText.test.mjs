@@ -1,4 +1,3 @@
-// Joining the lines of a PDF. The text is made up.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { flow } from '../../frontend/src/exerciseText.ts';

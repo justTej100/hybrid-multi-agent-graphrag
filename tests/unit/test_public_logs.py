@@ -1,5 +1,3 @@
-"""Ingestion logs are public on GitHub. Secrets, addresses and book text must not reach them."""
-
 from __future__ import annotations
 
 import io

@@ -1,5 +1,3 @@
-"""The workflow runs in a public repository with every secret the app has. These are the rules it must keep."""
-
 from __future__ import annotations
 
 import re
@@ -15,7 +13,7 @@ JOB = WORKFLOW['jobs']['ingest']
 
 
 def test_it_starts_by_schedule_or_by_hand_only_with_least_permissions() -> None:
-    assert set(WORKFLOW[True]) == {'schedule', 'workflow_dispatch'}  # YAML reads "on" as true
+    assert set(WORKFLOW[True]) == {'schedule', 'workflow_dispatch'}
     assert WORKFLOW['permissions'] == {'contents': 'read'}
     assert WORKFLOW['concurrency'] == {'group': 'ingest', 'cancel-in-progress': False}
     from ingestion.__main__ import DEFAULT_MINUTES
@@ -25,7 +23,7 @@ def test_it_starts_by_schedule_or_by_hand_only_with_least_permissions() -> None:
 
 def test_the_queue_is_checked_at_5am_and_5pm_mst() -> None:
     [schedule] = WORKFLOW[True]['schedule']
-    minute, hours, *every_day = schedule['cron'].split()  # GitHub reads this as UTC
+    minute, hours, *every_day = schedule['cron'].split()
     assert every_day == ['*', '*', '*'] and 0 < int(minute) < 15
     assert sorted((int(hour) - 7) % 24 for hour in hours.split(',')) == [5, 17]
 
@@ -42,7 +40,6 @@ def test_actions_are_pinned_to_a_commit() -> None:
 
 
 def test_the_queue_check_needs_only_the_database_driver() -> None:
-    """The scheduled check installs psycopg alone, so its imports must not reach anything heavier."""
     code = (
         'import sys\n'
         'import data.pages, ingestion.__main__\n'
@@ -56,5 +53,4 @@ def test_the_queue_check_needs_only_the_database_driver() -> None:
 
 
 def test_the_keys_come_from_an_environment_that_only_main_may_use() -> None:
-    # The rule about main is a setting on GitHub. This keeps the job tied to it.
     assert JOB['environment'] == {'name': 'ingest', 'deployment': False}

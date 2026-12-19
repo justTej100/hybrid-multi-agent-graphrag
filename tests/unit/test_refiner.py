@@ -1,5 +1,3 @@
-"""The first agent: it rewrites the question, splits it when needed, and learns from a failed try."""
-
 from __future__ import annotations
 
 import pytest

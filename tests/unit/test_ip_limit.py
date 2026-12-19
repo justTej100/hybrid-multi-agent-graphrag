@@ -20,7 +20,7 @@ def test_the_window_slides_and_says_how_long_to_wait() -> None:
     assert [window.hit('a', 2), window.hit('a', 2)] == [0, 0]
     now[0] = 20
     assert window.hit('a', 2) == 40
-    assert window.hit('b', 2) == 0  # someone else is not affected
+    assert window.hit('b', 2) == 0
     now[0] = 60.5
     assert window.hit('a', 2) == 0
 
@@ -37,7 +37,6 @@ def test_the_worker_header_counts_only_with_the_secret(monkeypatch: pytest.Monke
     good = {'X-OpenBook-Client-IP': '203.0.113.9', 'X-OpenBook-Proxy-Secret': 'shared'}
     assert visitor_key(_request(good)) == 'visitor:203.0.113.9'
     assert visitor_key(_request({**good, 'X-OpenBook-Proxy-Secret': 'guess'})) == 'direct:10.0.0.1'
-    # Headers anyone can send to Render directly never pick the bucket.
     spoofed = {'X-Forwarded-For': '1.2.3.4', 'CF-Connecting-IP': '1.2.3.4', 'X-OpenBook-Client-IP': '1.2.3.4'}
     assert visitor_key(_request(spoofed)) == 'direct:10.0.0.1'
 

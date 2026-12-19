@@ -1,5 +1,3 @@
-"""Who gets to see figures, where they are listed, and what removes them."""
-
 from __future__ import annotations
 
 import uuid
@@ -26,7 +24,7 @@ def _figure(book: str, page: int = 1, kind: str = 'figure', caption: str | None 
     row = {
         'id': figure, 'document_id': book, 'page_number': page, 'position': 0, 'kind': kind, 'caption': caption,
         'storage_path': f'{book}/{figure}.webp', 'width': 30, 'height': 20, 'bytes': 4,
-    }  # fmt: skip
+    }
     save_images({row['storage_path']: b'webp'})
     memory.figures.append(row)
     memory.readings[(book, page)] = 'text'

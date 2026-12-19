@@ -1,5 +1,3 @@
-"""What the app keeps for people on real Postgres: study sessions, sharing, signups, and what a cut connection does."""
-
 from __future__ import annotations
 
 import uuid
@@ -51,12 +49,11 @@ def test_a_study_session_comes_back_as_it_was(integration_client) -> None:
     assert [(message['role'], message['content']) for message in saved['messages']] == [
         ('user', 'What is variance?'), ('assistant', first['brief']),
         ('user', 'And a larger variance?'), ('assistant', second['brief']),
-    ]  # fmt: skip
+    ]
     assert saved['messages'][1]['sources'] == first['sources'] != []
     saved_quiz = client.get(f"/sessions/{quiz['meta']['session_id']}").json()
     assert saved_quiz['messages'][1]['structured'] == quiz['structured']
 
-    # The newest activity comes first, also when it is in an older session.
     assert [row['id'] for row in client.get('/sessions').json()] == [saved_quiz['id'], session]
     _ask(client, 'Once more?', scope=scope, session_id=session)
     listed = client.get('/sessions').json()
@@ -77,7 +74,7 @@ def test_a_session_belongs_to_one_person(integration_client) -> None:
 
     _sign_in(client, GUEST)
     assert client.get('/sessions').status_code == 403
-    assert 'session_id' not in _ask(client, 'What is variance?')['meta']  # guests' questions are not kept
+    assert 'session_id' not in _ask(client, 'What is variance?')['meta']
     assert _rows('SELECT email FROM study_sessions') == [{'email': 'someone@example.com'}]
 
 
@@ -98,7 +95,7 @@ def test_signups_are_listed_once_and_end_with_the_book(integration_client, monke
 
     client = integration_client
     book = _upload(client, 'Statistics', VARIANCE)
-    _upload(client, 'Biology', MITO)  # not open for signup
+    _upload(client, 'Biology', MITO)
     signup = {'document_id': book}
 
     _sign_in(client, GUEST)
@@ -139,7 +136,6 @@ def test_deleting_several_books_leaves_the_others_whole(integration_client) -> N
     assert gone == {'deleted': 2, 'ids': [first, second]}
     assert _counts(first) == _counts(second) == (0, 0)
     assert _counts(kept) == before
-    # A concept both books had stays, because the book that is left still uses it.
     assert {row['key'] for row in _rows('SELECT key FROM kg_entities')} == concepts
     assert {source['document_id'] for source in _ask(client, 'What is variance?')['sources']} == {kept}
 
@@ -149,15 +145,13 @@ def test_the_app_goes_on_after_the_database_cuts_its_connections(integration_cli
     book = _upload(client, 'Statistics', VARIANCE)
     paths = ('/documents', '/flashcards/offers', '/sessions', '/graph/data')
     client.patch(f'/documents/{book}/flashcards-open', json={'enabled': True})
-    assert [client.get(path).status_code for path in paths] == [200] * 4  # both pools are open now
+    assert [client.get(path).status_code for path in paths] == [200] * 4
 
-    # What a restart of Postgres does to the app.
     cut = _rows(
         'SELECT pg_terminate_backend(pid) FROM pg_stat_activity '
         "WHERE datname = current_database() AND backend_type = 'client backend' AND pid <> pg_backend_pid()"
     )
     assert len(cut) >= 2
-    # At worst the first request on a broken connection says "try again". Nothing may answer 500 or stay broken.
     assert {client.get(path).status_code for path in paths} <= {200, 503}
     assert [client.get(path).status_code for path in paths] == [200] * 4
     assert client.get('/flashcards/offers').json()[0]['document_id'] == book

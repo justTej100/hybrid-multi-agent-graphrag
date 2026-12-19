@@ -1,4 +1,3 @@
-// Maths, tables and figures in answers. Every sentence, equation and book here is made up.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { createElement } from 'react';
@@ -36,7 +35,6 @@ test('inline and display maths are found', () => {
     { tex: 'x', display: false, source: '\\(x\\)' },
     { tex: 'y = 2x', display: true, source: '\\[ y = 2x \\]' },
   ]);
-  // A line break with spacing inside an equation is not the closing delimiter.
   assert.equal(maths('\\[ a \\\\[2pt] b \\]')[0].tex, 'a \\\\[2pt] b');
   assert.equal(maths('\\[\na\n\nb\n\\]').length, 1);
 });
@@ -87,7 +85,6 @@ test('macros and sizes are limited', () => {
   assert.equal(renderTex('\\def\\a{\\a\\a}\\a', false), null);
   assert.equal(renderTex('x'.repeat(5000), false), null);
   assert.doesNotMatch(renderTex('\\rule{900em}{900em}', false), /900em;/);
-  // One formula cannot change the next.
   renderTex('\\gdef\\leaf{x}\\leaf', false);
   assert.equal(renderTex('\\leaf', false), null);
 });
@@ -99,7 +96,6 @@ test('text can never become HTML', () => {
     for (const out of [rich(text), html(MathText, { text })]) assert.doesNotMatch(out, /<img|<div>\\/, text);
   }
   assert.doesNotMatch(rich('| [a](javascript:alert(1)) | b |\n|---|---|\n| c | d |'), /javascript:/);
-  // Someone else's marks do not stand for a formula.
   assert.doesNotMatch(rich('\uE0000\uE001 &#xE000;7&#xE001; `&#xE000;7&#xE001;` \\(x\\)'), /undefined/);
 });
 

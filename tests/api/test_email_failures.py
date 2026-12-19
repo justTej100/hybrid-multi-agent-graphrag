@@ -1,5 +1,3 @@
-"""Email that fails must not cost the student their cards."""
-
 from __future__ import annotations
 
 import smtplib

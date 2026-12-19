@@ -1,12 +1,10 @@
-"""Page readings and figures on real Postgres: who may save, reading a book again, and what deleting does."""
-
 from __future__ import annotations
 
 import uuid
 
 import pytest
 
-from integration.test_queue import _book, _embedded, _rows, _run, database  # noqa: F401  (database is a fixture)
+from integration.test_queue import _book, _embedded, _rows, _run, database
 
 pytestmark = pytest.mark.integration
 
@@ -19,7 +17,7 @@ def _figure(claim, position: int = 0) -> dict:
         'id': figure, 'document_id': claim.document_id, 'page_number': claim.page_number, 'position': position,
         'kind': 'figure', 'caption': 'Figure 1-1. A leaf', 'storage_path': f'{claim.document_id}/{figure}.webp',
         'width': 30, 'height': 20, 'bytes': 7,
-    }  # fmt: skip
+    }
 
 
 async def _claims(count: int = 9) -> dict:
@@ -29,7 +27,6 @@ async def _claims(count: int = 9) -> dict:
 
 
 async def _finished(pages: int) -> str:
-    """A ready book with one chunk and one figure on every page."""
     from data.figures import save_reading
     from data.pages import save_embedded, settle
 
@@ -61,7 +58,7 @@ def test_only_the_holder_of_a_page_saves_its_reading(database) -> None:
         assert await figures.get_figure(str(uuid.uuid4()), second['id']) is None
         assert (await figures.reading_counts())[book] == {
             'pages_read': 0, 'pages_waiting': 0, 'pages_missed': 0, 'pages_plain': 1, 'figures': 1, 'bytes': 7,
-        }  # fmt: skip
+        }
 
     _run(scenario())
 
@@ -75,12 +72,11 @@ def test_reading_again_queues_the_pages_and_leaves_the_graph_alone(database) -> 
         _rows("UPDATE ingestion_pages SET graph_status = 'done', graph_builder = 'ai'")
         assert await figures.read_again(book) == 2
         assert (await get_document(book))['status'] == 'ready'
-        assert await figures.readings(book) == {1: 'some text', 2: 'some text'}  # until there is something new
+        assert await figures.readings(book) == {1: 'some text', 2: 'some text'}
         assert (await figures.reading_counts())[book]['pages_waiting'] == 2
         assert _rows('SELECT DISTINCT embed_status, embed_tries, graph_status, graph_builder FROM ingestion_pages') == [
             {'embed_status': 'pending', 'embed_tries': 0, 'graph_status': 'done', 'graph_builder': 'ai'}
         ]
-        # The old chunks and figures stay until there are new ones.
         assert _rows('SELECT COUNT(*) AS n FROM chunks') == _rows('SELECT COUNT(*) AS n FROM figures') == [{'n': 2}]
 
     _run(scenario())
@@ -110,7 +106,7 @@ def test_a_page_that_came_out_the_same_is_not_embedded_again(database) -> None:
         assert not await figures.keep_if_same(_embedded(claims[1], 'other text'), MODEL)
         assert not await figures.keep_if_same(_embedded(claims[1]), 'another-model')
         assert await figures.keep_if_same(_embedded(claims[1]), MODEL)
-        assert not await figures.keep_if_same(_embedded(claims[1]), MODEL)  # no longer held
+        assert not await figures.keep_if_same(_embedded(claims[1]), MODEL)
         states = _rows('SELECT page_number, embed_status FROM ingestion_pages ORDER BY page_number')
         assert [row['embed_status'] for row in states] == ['done', 'pending']
 
@@ -143,20 +139,19 @@ def test_pages_left_unread_come_back_and_only_the_failed_ones_when_asked(databas
     async def scenario() -> None:
         book = await _book(4)
         await set_skipped(book, [4])
-        # Page 1 needs no reader, page 4 is left out.
         assert await figures.sync_unread(book, [2, 3, 4]) == set()
         assert (await figures.reading_counts())[book]['pages_waiting'] == 2
         claims = await _claims()
         await figures.not_read(claims[2], missed=True)
         await figures.not_read(claims[3], missed=False)
         await save_embedded([_embedded(claim) for claim in claims.values()], MODEL)
-        await figures.not_read(claims[3], missed=True)  # no longer held, so nothing happens
+        await figures.not_read(claims[3], missed=True)
         await settle()
         counts = (await figures.reading_counts())[book]
         assert (counts['pages_waiting'], counts['pages_missed'], counts['pages_plain']) == (0, 1, 1)
 
         assert await figures.has_unread() and await figures.requeue_unread(False) == 1
-        assert not await figures.has_unread()  # it is in the queue now
+        assert not await figures.has_unread()
         for missed in (2, 3):
             [claim] = (await _claims()).values()
             assert claim.page_number == 2
@@ -199,7 +194,7 @@ def test_the_route_serves_a_figure_from_postgres(database) -> None:
     listed = database.get('/documents').json()[0]
     assert listed['extraction'] == {
         'pages_read': 1, 'pages_waiting': 0, 'pages_missed': 0, 'pages_plain': 0, 'figures': 1, 'bytes': 7,
-    }  # fmt: skip
+    }
 
 
 def test_a_finished_book_stays_usable_when_its_pdf_cannot_be_loaded(database) -> None:
@@ -210,7 +205,7 @@ def test_a_finished_book_stays_usable_when_its_pdf_cannot_be_loaded(database) ->
         assert await figures.read_again(book) == 2
         await pages.book_failed(book, 'The PDF could not be loaded.', final=True)
         assert not await pages.claim_pages('embed', 9, 60)
-        assert not await figures.requeue_unread(True)  # it does not come back by itself
+        assert not await figures.requeue_unread(True)
         return book
 
     book = _run(scenario())

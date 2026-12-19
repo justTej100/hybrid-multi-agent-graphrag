@@ -1,5 +1,3 @@
-"""The headers Cloudflare sends with the site: frontend/public/_headers."""
-
 from __future__ import annotations
 
 import base64
@@ -22,7 +20,6 @@ def test_only_our_own_scripts_may_run() -> None:
 
 
 def test_the_policy_knows_the_script_in_the_page() -> None:
-    """Changing that script without the hash would switch it off on the live site only."""
     page = (FRONTEND / 'index.html').read_text(encoding='utf-8')
     scripts = re.findall(r'<script>(.*?)</script>', page, re.S)
     hashes = [f"'sha256-{base64.b64encode(hashlib.sha256(text.encode()).digest()).decode()}'" for text in scripts]

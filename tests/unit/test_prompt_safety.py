@@ -1,5 +1,3 @@
-"""Text from books and students reaches the models as material, marked as such."""
-
 from __future__ import annotations
 
 from agents import EvalAgent, QueryAgent, RefinerAgent, ResponseAgent, TutorAgent

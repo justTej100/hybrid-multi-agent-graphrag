@@ -1,5 +1,3 @@
-"""Maths in flashcard emails. Every card here is made up."""
-
 from __future__ import annotations
 
 import pytest
@@ -79,4 +77,4 @@ def test_hundreds_of_open_brackets_do_not_keep_the_server_busy(bracket):
     start = process_time()
     for _ in range(50):
         assert plain_math(hostile) == hostile
-    assert process_time() - start < 2  # it was 25 seconds
+    assert process_time() - start < 2

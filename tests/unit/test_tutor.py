@@ -47,7 +47,7 @@ async def test_a_leaky_reply_is_rewritten_with_the_reviewer_feedback() -> None:
     assert 'average squared distance' not in final['draft_response']
     assert final['retry_count'] == 1
     retry_prompts = [p for p in llm.seen_prompts if 'socratic tutor' in p.lower()]
-    assert 'gave away the answer' in retry_prompts[-1]  # the writer was told what went wrong
+    assert 'gave away the answer' in retry_prompts[-1]
 
 
 async def test_a_tutor_that_keeps_leaking_is_replaced_by_the_safe_question() -> None:
@@ -105,7 +105,6 @@ def test_copying_the_solution_is_noticed_without_a_model() -> None:
     solution = 'Roots take up water, and leaves lose it through small pores.'
     assert copies_solution('Think: roots take up water and leaves lose it.', solution, '')
     assert not copies_solution('What do roots take up, and where does it go?', solution, '')
-    # Repeating what the student already wrote is fine.
     assert not copies_solution('Right, roots take up water and leaves lose it.', solution, 'roots take up water and leaves lose it')
     assert copies_solution('It is 42 grams.', '42 grams', '') and not copies_solution('It is 420 grams.', '42 grams', '')
     assert not copies_solution('Look at figure 4.', '4', '')

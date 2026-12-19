@@ -1,5 +1,3 @@
-"""What a search does when the graph fails or the chosen book is not ready."""
-
 from __future__ import annotations
 
 import pytest

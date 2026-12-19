@@ -1,5 +1,3 @@
-"""Settings that only matter in production or in CI, where a mistake would go unnoticed."""
-
 from __future__ import annotations
 
 import os
@@ -26,12 +24,10 @@ def test_the_sign_in_cookie_is_secure_in_production(environment: str, secure: st
 
 
 def _starts(check: str, *paths: str) -> list[bool]:
-    """Whether a change to each path starts this check on GitHub."""
     workflow = yaml.safe_load((ROOT / '.github/workflows/tests.yml').read_text(encoding='utf-8'))
     step = next(step for step in workflow['jobs']['changes']['steps'] if step.get('id') == 'filter')
     entries = yaml.safe_load(step['with']['filters'])[check]
     globs = [glob for entry in entries for glob in (entry if isinstance(entry, list) else [entry])]
-    # ** is any number of folders, * is anything within one.
     parts = {'**/': '(?:.*/)?', '**': '.*', '*': '[^/]*'}
     rules = [re.sub(r'\\\*\\\*/|\\\*\\\*|\\\*', lambda m: parts[m[0].replace('\\', '')], re.escape(glob)) for glob in globs]
     return [any(re.fullmatch(rule, path) for rule in rules) for path in paths]
@@ -70,7 +66,7 @@ def test_every_file_but_the_readmes_starts_the_checks_of_its_side(folder: str, c
         ('docker-compose.test.yml', 'integration'),
         ('frontend/src/App.tsx', 'frontend'),
         ('tests/frontend/screens.test.mjs', 'frontend'),
-        ('frontend/src/api.ts', 'python frontend'),  # a fast test compares its addresses with the routes
+        ('frontend/src/api.ts', 'python frontend'),
         ('.github/workflows/tests.yml', 'python integration frontend'),
         ('backend/data/README.md', ''),
         ('frontend/README.md', ''),

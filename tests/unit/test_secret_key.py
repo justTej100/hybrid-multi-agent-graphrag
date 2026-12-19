@@ -21,7 +21,7 @@ def test_missing_or_public_secrets_are_replaced_with_a_random_one(monkeypatch, w
     key = config.secret_key()
     assert key not in {'', 'dev-openbook-secret', 'changeme'}
     assert len(key) >= 32
-    assert config.secret_key() == key  # stable within one process
+    assert config.secret_key() == key
 
 
 def test_a_cookie_signed_with_the_old_public_default_is_rejected(monkeypatch) -> None:
@@ -39,7 +39,7 @@ def test_on_your_own_computer_the_key_is_kept_in_a_file(monkeypatch, tmp_path) -
     first = config._saved_secret(file)
     assert len(first) >= 60 and config._saved_secret(file) == first
     file.write_text('short', encoding='utf-8')
-    assert config._saved_secret(file) is None  # never trusted, and never overwritten
+    assert config._saved_secret(file) is None
     assert file.read_text(encoding='utf-8') == 'short'
     assert config._saved_secret(tmp_path / 'missing' / '.secret_key') is None
 

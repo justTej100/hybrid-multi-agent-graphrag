@@ -1,5 +1,3 @@
-"""The guest limit in Postgres, where checking and counting are one statement."""
-
 from __future__ import annotations
 
 import asyncio
@@ -13,8 +11,6 @@ NOW = datetime(2026, 12, 23, 12, 0, tzinfo=timezone.utc)
 
 
 def _run(work):
-    """The asyncpg pool belongs to one event loop, so open and close it inside this one."""
-
     async def main():
         from data import connection
 

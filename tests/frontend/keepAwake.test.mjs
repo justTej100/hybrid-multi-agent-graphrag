@@ -4,7 +4,6 @@ import { GONE_AFTER, PING_EVERY, keepAwake } from '../../frontend/src/keepAwake.
 
 const MINUTE = 60_000;
 
-/** A page whose clock the test turns. */
 function start(t, ping = async () => {}) {
   t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: 1_000_000 });
   const page = Object.assign(new EventTarget(), { visibilityState: 'visible' });

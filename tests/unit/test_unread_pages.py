@@ -1,5 +1,3 @@
-"""Pages a run could not read because its reader was missing or broken: kept usable, and read later."""
-
 from __future__ import annotations
 
 import sys
@@ -8,7 +6,7 @@ import pytest
 
 from data import figures, memory, pages
 from extraction.client import ReaderFailed, ReaderMissing, Tool
-from unit.test_extraction import BOOK, FakeTool, _run, _script, _text, book  # noqa: F401  (book is a fixture)
+from unit.test_extraction import BOOK, FakeTool, _run, _script, _text, book
 
 FORMULA = r'\[E=mc^{2}\]'
 
@@ -32,12 +30,12 @@ def _failing(error: Exception, only: str = '') -> FakeTool:
 async def test_a_later_run_reads_what_a_missing_reader_left(book, on_github) -> None:
     await _run(None)
     assert memory.documents[BOOK]['status'] == 'ready' and 'E = mc2' in _text(2)
-    assert await figures.has_unread()  # so the scheduled check starts a run
+    assert await figures.has_unread()
     embedded = len(book.texts)
     tool = FakeTool()
     await _run(tool)
     assert tool.reads == 2 and FORMULA in _text(2)
-    assert len(book.texts) == embedded + 1  # only the page that changed
+    assert len(book.texts) == embedded + 1
     assert (await _counts())['pages_read'] == 2 and not await figures.has_unread()
     await _run(tool)
     assert tool.reads == 2
@@ -53,7 +51,7 @@ async def test_it_stops_asking_by_itself_but_a_working_reader_still_picks_them_u
     await _run(None)
     assert set(memory.unread.values()) == {figures.MAX_MISSED} and len(book.texts) == before
     assert {row['embed_status'] for row in memory.pages[BOOK].values()} == {'done'}
-    await _run(FakeTool())  # started for some other reason
+    await _run(FakeTool())
     assert FORMULA in _text(2)
 
 
@@ -99,7 +97,6 @@ async def test_waiting_pages_are_counted_and_skipped_ones_are_not(book) -> None:
     await pages.set_skipped(BOOK, [3], [])
     assert await figures.sync_unread(BOOK, [2, 3]) == set()
     assert (await _counts())['pages_waiting'] == 1
-    # The rules for finding pages changed, and this one does not need the reader now.
     assert await figures.sync_unread(BOOK, []) == {2}
     assert (await _counts())['pages_waiting'] == 0
 

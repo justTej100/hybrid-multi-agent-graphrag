@@ -1,4 +1,3 @@
-// The packages (react, vite, jsdom) are installed in frontend/, so the tests here look for them there.
 import { registerHooks } from 'node:module';
 
 const HERE = new URL('./', import.meta.url).href;

@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import { sessionToResume } from '../../frontend/src/components/tutor/resumeSession.ts';
 
 const session = (id, scope) => ({ id, title: id, mode: 'tutor', updated_at: '', message_count: 2, scope });
-// As the API lists them: the latest first.
 const sessions = [
   session('other', { type: 'document', document_id: 'b' }),
   session('library', { type: 'library' }),

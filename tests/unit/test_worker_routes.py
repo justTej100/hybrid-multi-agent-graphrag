@@ -1,5 +1,3 @@
-"""The Cloudflare Worker must forward every API route and leave every page alone."""
-
 from __future__ import annotations
 
 import json
@@ -8,7 +6,6 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 FRONTEND = Path(__file__).resolve().parents[2] / 'frontend'
-# Served by the static build. /graph also answers JSON on the backend, for older clients only.
 PAGES = {'/', '/graph', '/tutor', '/admin', '/login', '/study', '/quiz', '/flashcards', '/library', '/pdf/some-id'}
 
 

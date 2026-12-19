@@ -50,7 +50,6 @@ def test_book_tags_do_not_count_as_prose() -> None:
 
 def test_a_citation_of_the_right_page_in_the_wrong_book_is_caught() -> None:
     chunks = [_chunk('doc-a', 42), _chunk('doc-b', 7)]
-    # Page 42 was retrieved, but only from book a. The old check passed this, whatever the book.
     assert _verify_citations('claim [b1 p42]', chunks) == []
     errors = _verify_citations('claim [b2 p42]', chunks)
     assert errors == ['Citation [b2 p42] was not in the retrieved excerpts.']
@@ -65,7 +64,7 @@ def test_unknown_book_labels_and_unretrieved_pages_are_caught() -> None:
 def test_a_bare_page_found_in_several_books_is_flagged_as_ambiguous() -> None:
     errors = _verify_citations('claim [p42]', TWO_BOOKS)
     assert len(errors) == 1 and 'ambiguous' in errors[0]
-    assert _verify_citations('claim [p7]', TWO_BOOKS) == []  # only one book has page 7
+    assert _verify_citations('claim [p7]', TWO_BOOKS) == []
 
 
 def test_bare_tags_are_fine_when_only_one_book_was_retrieved() -> None:

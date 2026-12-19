@@ -1,5 +1,3 @@
-"""Links in flashcard emails open one page of a book, also for someone who still has to sign in."""
-
 from __future__ import annotations
 
 import pytest
@@ -29,7 +27,6 @@ def test_anything_else_goes_home(path: str | None) -> None:
 
 @pytest.fixture
 def google(monkeypatch: pytest.MonkeyPatch):
-    """Google's side of the sign-in, without the network."""
     from fastapi.responses import RedirectResponse
 
     from api.routers import auth
@@ -59,7 +56,6 @@ def test_signing_in_returns_to_the_page_from_the_email(client, google) -> None:
     response = _sign_in(client, LINK)
     assert response.headers['location'] == LINK
     assert COOKIE_NAME in response.cookies
-    # Used once: the next sign-in starts afresh.
     assert _sign_in(client, None).headers['location'] == '/'
 
 

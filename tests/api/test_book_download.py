@@ -1,5 +1,3 @@
-"""Sending a book's PDF: in pieces, not too often, and only while it is shared."""
-
 from __future__ import annotations
 
 import asyncio

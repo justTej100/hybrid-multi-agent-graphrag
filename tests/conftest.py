@@ -8,14 +8,12 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-# Keep developer .env values from pointing the fast suite at a real database.
 os.environ['OPENBOOK_SKIP_DOTENV'] = '1'
 os.environ['DATABASE_URL'] = ''
 os.environ['DEEPSEEK_API_KEY'] = ''
 os.environ['CLOUDFLARE_ACCOUNT_ID'] = os.environ['CLOUDFLARE_AI_TOKEN'] = ''
 os.environ['GEMINI_API_KEY'] = os.environ['GOOGLE_API_KEY'] = ''
 for _name in list(os.environ):
-    # Model settings of whoever runs the tests must not change the results.
     if _name.startswith('LLM_') or _name.endswith(('_LLM', '_API_KEY_FREE')) or '_API_KEY_' in _name:
         del os.environ[_name]
 os.environ.setdefault('SECRET_KEY', 'test-secret-key')
@@ -30,7 +28,6 @@ _real_connect = socket.socket.connect
 
 
 def _local_only(self, address):
-    """No test may reach a real service, whatever keys or mistakes are around."""
     host = address[0] if isinstance(address, tuple) else 'localhost'
     if host not in {'127.0.0.1', '::1', 'localhost'}:
         raise AssertionError(f'A test tried to connect to {host}.')
@@ -95,8 +92,6 @@ def guest_client(client: TestClient) -> TestClient:
 
 @pytest.fixture
 def admin_and_guest(client: TestClient) -> tuple[TestClient, TestClient]:
-    """Two independent browsers on one app: `authenticated_client` and `guest_client`
-    share a single cookie jar, so a test that needs both at once cannot use them together."""
     from api.main import app
 
     return _session(TestClient(app), 'admin@test.com'), _session(TestClient(app), 'guest@example.com')
@@ -104,7 +99,6 @@ def admin_and_guest(client: TestClient) -> tuple[TestClient, TestClient]:
 
 @pytest.fixture
 async def demo_library():
-    """The offline demo books, loaded into the in-memory store with an in-memory graph."""
     from data import memory
     from evaluation.demo import build_demo_library
     from knowledge_graph.service import set_kg_adapter

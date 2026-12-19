@@ -1,5 +1,3 @@
-"""What GitHub and Render install: exact versions with fingerprints, so a hacked release cannot slip in next to the keys."""
-
 from __future__ import annotations
 
 import re
@@ -32,7 +30,6 @@ def test_every_package_has_an_exact_version_and_a_fingerprint(name: str) -> None
 
 
 def test_the_lock_has_everything_the_app_asks_for() -> None:
-    """Fails when requirements.txt was changed and the lock was not made again."""
     locked = _versions('requirements-lock.txt')
     for wanted in map(Requirement, _entries('requirements.txt')):
         version = locked.get(canonicalize_name(wanted.name))

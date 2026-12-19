@@ -1,5 +1,3 @@
-"""Only backend/data/ may talk to the database. Everything else calls its functions."""
-
 from __future__ import annotations
 
 import ast
@@ -9,7 +7,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / 'backend'
 DRIVERS = {'psycopg', 'psycopg_pool', 'asyncpg', 'pgvector', 'sqlalchemy', 'psycopg2'}
-# Connection helpers that only data/ may use, and methods that run SQL.
 CONNECTION_NAMES = {'connect', 'get_pool', 'execute', 'fetch_all', 'fetch_one'}
 SQL_CALLS = {'execute', 'executemany', 'fetchrow', 'fetchval', 'fetchall', 'fetchone', 'acquire', 'cursor'}
 SQL = re.compile(

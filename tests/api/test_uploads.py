@@ -1,5 +1,3 @@
-"""Uploading, choosing pages, and carrying on: the admin routes."""
-
 from __future__ import annotations
 
 import pytest
@@ -15,8 +13,6 @@ START = {'title': 'Garden Book', 'filename': 'garden.pdf', 'size': 1000}
 
 
 class FakeBucket:
-    """Supabase Storage, as far as uploads need it."""
-
     def __init__(self) -> None:
         self.files: dict[str, bytes] = {}
         self.signed: list[str] = []
@@ -64,13 +60,13 @@ def _listed(client: TestClient, document_id: str) -> dict:
 def test_signed_upload_from_start_to_ready(authenticated_client: TestClient, bucket: FakeBucket) -> None:
     started = authenticated_client.post('/documents/uploads', json={**START, 'description': 'Plants', 'shared': True}).json()
     assert started['mode'] == 'signed'
-    path = f"documents/{started['id']}/book.pdf"  # chosen by the server, not from the file's name
+    path = f"documents/{started['id']}/book.pdf"
     assert bucket.signed == [path] and started['upload_url'].startswith('https://storage.example/')
-    assert authenticated_client.get('/documents').json() == []  # no book until the file is there
+    assert authenticated_client.get('/documents').json() == []
 
     complete = f"/documents/uploads/{started['id']}/complete"
     choice = {'page_count': 4, 'skipped_pages': [1, 4]}
-    assert authenticated_client.post(complete, json=choice).status_code == 409  # not arrived
+    assert authenticated_client.post(complete, json=choice).status_code == 409
     bucket.files[path] = _pdf()
     done = authenticated_client.post(complete, json=choice)
     assert done.status_code == 200, done.text
@@ -80,7 +76,7 @@ def test_signed_upload_from_start_to_ready(authenticated_client: TestClient, buc
     assert (book['status'], book['total_pages'], book['shared'], book['description']) == ('ready', 4, True, 'Plants')
     assert (book['ingestion']['pages'], book['ingestion']['skipped'], book['ingestion']['embedded']) == (2, 2, 2)
     assert {chunk['page_number'] for chunk in memory.chunks} == {2, 3}
-    assert authenticated_client.post(complete, json=choice).status_code == 200  # a second click changes nothing
+    assert authenticated_client.post(complete, json=choice).status_code == 200
     assert len(authenticated_client.get('/documents').json()) == 1
 
 
@@ -101,7 +97,7 @@ def test_the_browser_cannot_name_a_storage_path(authenticated_client: TestClient
 
 @pytest.mark.parametrize('upload_id', [MISSING, '..%2F..%2Fetc', 'not-a-uuid'])
 def test_only_uploads_this_server_started_can_be_confirmed(authenticated_client, bucket: FakeBucket, upload_id: str) -> None:
-    bucket.files[f'documents/{upload_id}/book.pdf'] = _pdf()  # there, but nobody asked for it
+    bucket.files[f'documents/{upload_id}/book.pdf'] = _pdf()
     response = authenticated_client.post(f'/documents/uploads/{upload_id}/complete', json={'page_count': 1})
     assert response.status_code in {404, 405, 422}
     assert authenticated_client.get('/documents').json() == []
@@ -112,13 +108,13 @@ def test_the_size_limit_is_checked_before_and_after(authenticated_client, bucket
     assert too_big.status_code == 413 and '50 MB' in too_big.json()['detail']
     assert authenticated_client.post('/documents/uploads', json={**START, 'filename': 'a.exe'}).status_code == 400
 
-    started = authenticated_client.post('/documents/uploads', json=START).json()  # says 1000 bytes
+    started = authenticated_client.post('/documents/uploads', json=START).json()
     path = bucket.signed[-1]
     bucket.files[path] = _pdf()
     monkeypatch.setattr(bucket, 'info', lambda path: {'size': MAX_PDF_BYTES + 1})
     complete = authenticated_client.post(f"/documents/uploads/{started['id']}/complete", json={'page_count': 4})
     assert complete.status_code == 413
-    assert path not in bucket.files  # and it does not stay in storage
+    assert path not in bucket.files
 
 
 def test_a_storage_failure_is_reported_without_details(authenticated_client, bucket: FakeBucket, monkeypatch) -> None:
@@ -135,7 +131,6 @@ def test_local_storage_uploads_through_the_api(authenticated_client: TestClient)
     document_id = _direct(authenticated_client, skipped_pages='1, 2').json()['id']
     book = _listed(authenticated_client, document_id)
     assert (book['status'], book['ingestion']['pages'], book['ingestion']['skipped']) == ('ready', 2, 2)
-    # No database and no DeepSeek key here: said clearly, not left waiting.
     assert (book['ingestion']['graph_not_built'], book['ingestion']['graph_left']) == (2, 0)
 
 

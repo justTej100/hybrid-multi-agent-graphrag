@@ -1,5 +1,3 @@
-"""The benchmark's Gemini embedder."""
-
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -11,8 +9,6 @@ from ingestion.embeddings import VECTOR_SIZE
 
 
 class _Gemini:
-    """Answers like the real model: one vector per Content, but a list of plain strings gets one merged vector."""
-
     def __init__(self) -> None:
         self.calls: list[dict] = []
         self.short = False
@@ -40,7 +36,7 @@ def test_the_size_matches_the_apps_vectors(gemini: _Gemini) -> None:
     call = gemini.calls[0]
     assert call['model'] == 'gemini-embedding-2'
     assert call['config'].output_dimensionality == VECTOR_SIZE
-    assert call['config'].task_type is None  # this model takes the task in the text
+    assert call['config'].task_type is None
 
 
 def test_questions_and_passages_use_their_own_form(gemini: _Gemini) -> None:

@@ -1,5 +1,3 @@
-"""How a worker is started, and the command line."""
-
 from __future__ import annotations
 
 import logging

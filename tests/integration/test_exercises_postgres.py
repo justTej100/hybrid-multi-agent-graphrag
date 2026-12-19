@@ -1,5 +1,3 @@
-"""Exercises on real Postgres: matching, manuals, the admin's decisions, and what deleting does. Made-up books only."""
-
 from __future__ import annotations
 
 import asyncio
@@ -8,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from fakes import make_pdf
-from integration.test_queue import _book, _rows, _run, database  # noqa: F401  (database is a fixture)
+from integration.test_queue import _book, _rows, _run, database
 
 pytestmark = pytest.mark.integration
 
@@ -18,7 +16,6 @@ GUIDE = 'Chapter 1\n2. The part below ground.\nChapter 2\n1. A young plant.'
 
 
 def _found(book: str, *solutions: str | None, held: bool = False, source: str | None = None) -> list[dict]:
-    """Exercises 1.1, 1.2 and so on, as the worker saves them."""
     return [
         {
             'chapter': 1,
@@ -142,7 +139,6 @@ def test_a_manual_from_link_to_deletion(database) -> None:
 
 
 def test_deleting_a_manual_while_saving_is_safe(database) -> None:
-    """No deadlock, and no solution left from a PDF that is gone."""
     from data.documents import delete_document
     from data.exercises import list_exercises
 

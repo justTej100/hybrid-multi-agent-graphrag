@@ -1,5 +1,3 @@
-"""Reading pages with equations, figures and tables, with made-up pages and a stand-in for the slow reader."""
-
 from __future__ import annotations
 
 import asyncio
@@ -27,7 +25,6 @@ GAP = '[equation, see page 1]'
 
 
 def _pdf(*texts: str) -> bytes:
-    """One line of print per line of text, 20 points apart from 72 down."""
     with fitz.open() as document:
         for text in texts:
             page = document.new_page(width=600, height=800)
@@ -37,7 +34,6 @@ def _pdf(*texts: str) -> bytes:
 
 
 def _box(first: int, last: int | None = None) -> list[float]:
-    """Around lines `first` to `last` of a page made by _pdf."""
     last = first if last is None else last
     return [0.1, (80 + 20 * first - 13) / 800, 0.9, (80 + 20 * last + 6) / 800]
 
@@ -50,9 +46,6 @@ def _compose(text: str, blocks: list[dict], clean: str | None = None):
     with fitz.open(stream=_pdf(text), filetype='pdf') as pdf:
         raw = pdf[0].get_text('text')
         return compose(pdf[0], 1, blocks, raw, raw if clean is None else clean)
-
-
-# ---------------------------------------------------------------- putting it back in place
 
 
 def test_an_equation_stands_where_it_was_printed() -> None:
@@ -72,7 +65,6 @@ def test_formulas_in_a_sentence() -> None:
     parts = [{'text': 'Here '}, {'latex': 'x^{2};'}, {'text': ' is the area.'}]
     page = _compose('Title\nHere x2; is the area.', [{'kind': 'text', 'box': _box(1), 'parts': parts}])
     assert page.text == 'Title\nHere \\(x^{2}\\); is the area.'
-    # One wrong word, and the printed line is kept.
     parts[2] = {'text': ' is the volume of it.'}
     assert _compose('Title\nHere x2; is the area.', [{'kind': 'text', 'box': _box(1), 'parts': parts}]).text.endswith('x2; is the area.')
 
@@ -97,11 +89,11 @@ def test_figures_and_tables_keep_their_captions() -> None:
         [
             {'kind': 'table', 'box': _box(1), 'caption': '', **_picture('0.webp')},
             {'kind': 'figure', 'box': [0.1, 0.3, 0.8, 0.7], 'caption': 'Figure 1-1. A leaf', **_picture('1.webp')},
-            {'kind': 'figure', 'box': [0.1, 0.8, 0.12, 0.82], 'caption': '', **_picture('2.webp')},  # an icon
+            {'kind': 'figure', 'box': [0.1, 0.8, 0.12, 0.82], 'caption': '', **_picture('2.webp')},
         ],
     )
     assert [(p.kind, p.caption) for p in page.pictures] == [('table', 'Table 1-1. Heights'), ('figure', 'Figure 1-1. A leaf')]
-    assert page.text == 'Table 1-1. Heights\n[table, see page 1]'  # no usable table, so the picture stands for it
+    assert page.text == 'Table 1-1. Heights\n[table, see page 1]'
 
 
 def test_a_mention_of_a_figure_is_not_a_caption() -> None:
@@ -143,9 +135,6 @@ def test_only_pages_that_need_it_are_found() -> None:
         assert set(find_pages(pdf)) == {2, 3, 4}
 
 
-# ---------------------------------------------------------------- the other process
-
-
 def _script(tmp_path: Path, body: str) -> Path:
     file = tmp_path / 'tool.py'
     file.write_text('import json, os, sys, time\nsay = lambda v: print(json.dumps(v), flush=True)\n' + textwrap.dedent(body))
@@ -172,9 +161,9 @@ def test_the_reader_process_sees_none_of_our_keys(tmp_path, monkeypatch) -> None
 @pytest.mark.parametrize(
     'body',
     [
-        "say({'error': 'ImportError'})",  # cannot start
-        "say({'ready': True})\nsys.stdin.readline()",  # stops in the middle
-        "say({'ready': True})\nsys.stdin.readline()\ntime.sleep(60)",  # hangs
+        "say({'error': 'ImportError'})",
+        "say({'ready': True})\nsys.stdin.readline()",
+        "say({'ready': True})\nsys.stdin.readline()\ntime.sleep(60)",
         "say({'ready': True})\nsys.stdin.readline()\nprint('nonsense', flush=True)\ntime.sleep(60)",
         "say({'ready': True})\nsys.stdin.readline()\nsay({'error': 'ValueError'})\nsys.stdin.readline()",
     ],
@@ -185,9 +174,6 @@ def test_a_reader_that_breaks_is_reported_and_leaves_nothing_running(tmp_path, b
         tool.read(tmp_path / 'a.pdf', tmp_path)
     tool.close()
     assert tool._process is None
-
-
-# ---------------------------------------------------------------- in the worker
 
 
 class FakeTool:
@@ -261,15 +247,15 @@ def _files(tmp_path: Path) -> int:
 async def test_equations_and_figures_reach_the_chunks(book, tmp_path) -> None:
     tool = FakeTool()
     await _run(tool)
-    assert tool.reads == 2 and tool.closed  # the first page needs no slow reading
+    assert tool.reads == 2 and tool.closed
     assert r'\[E=mc^{2}\]' in _text(2) and _text(1) == 'Leaves are green.'
-    assert 'Figure 1-1. A leaf' in _text(3)  # the caption can be found
+    assert 'Figure 1-1. A leaf' in _text(3)
     [figure] = memory.figures
     assert (figure['kind'], figure['page_number'], figure['bytes']) == ('figure', 3, 4)
     assert images.load_image(figure['storage_path']) == b'webp' and _files(tmp_path) == 1
     assert (await figures.reading_counts())[BOOK] == {
         'pages_read': 2, 'pages_waiting': 0, 'pages_missed': 0, 'pages_plain': 0, 'figures': 1, 'bytes': 4,
-    }  # fmt: skip
+    }
 
 
 async def test_a_page_that_fails_keeps_its_plain_text_and_completes(book) -> None:
@@ -330,9 +316,8 @@ async def test_reading_again_replaces_changed_pages_only(book, tmp_path) -> None
     tool = FakeTool()
     await _run(tool)
     assert r'\[E=mc^{2}\]' in _text(2) and 'E = mc2' not in _text(2)
-    assert [text for text in book.texts[before:]] == [_text(2)]  # pages 1 and 3 came out the same
+    assert [text for text in book.texts[before:]] == [_text(2)]
     assert {number: row['graph_status'] for number, row in rows.items()} == graphs
-    # And once more: the old files make way for the new ones.
     await figures.read_again(BOOK)
     await _run(FakeTool())
     assert len(memory.figures) == _files(tmp_path) == 1
@@ -345,9 +330,6 @@ async def test_a_second_run_does_not_read_a_page_again(book) -> None:
     tool = FakeTool()
     await _run(tool)
     assert tool.reads == 0 and r'\[E=mc^{2}\]' in _text(2)
-
-
-# ---------------------------------------------------------------- AI descriptions
 
 
 def test_descriptions_are_off_by_default(monkeypatch) -> None:

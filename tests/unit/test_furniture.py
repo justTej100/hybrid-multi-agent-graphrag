@@ -1,5 +1,3 @@
-"""Running headers, footers and watermarks. All text here is made up."""
-
 from __future__ import annotations
 
 from fakes import word
@@ -28,8 +26,8 @@ def test_repeated_edge_lines_go_and_the_text_stays() -> None:
     clean = strip_page_furniture(pages)
     assert clean[6]['text'] == _body(7)
     assert clean[7]['page_number'] == 8 and 'Exercises' not in clean[7]['text']
-    assert pages == before  # the input is not changed
-    assert strip_page_furniture(pages) == clean  # and a resumed run gets the same text
+    assert pages == before
+    assert strip_page_furniture(pages) == clean
 
 
 def test_a_heading_equal_to_the_footer_stays_in_the_middle_of_a_page() -> None:
@@ -59,7 +57,6 @@ def test_short_books_and_blank_pages_are_left_alone() -> None:
 
 
 def test_chapter_openings_are_not_one_repeated_line() -> None:
-    """Twelve chapters open with "Chapter N" at the top of a page. Without their digits they would look the same."""
     pages = [{'text': f'Chapter {n}\n{word(n).title()} plants\n{_body(n)}'} for n in range(1, 13)]
     assert strip_page_furniture(pages) == pages
     solutions = [{'text': f'Exercise {n}.{n}\n{_body(n)}'} for n in range(1, 13)]
@@ -73,12 +70,10 @@ def test_a_running_chapter_header_goes_but_the_chapter_keeps_its_heading() -> No
 
     first, *rest = book('Chapter 3')
     assert first == 'Chapter 3' and not any(line.startswith('Chapter') for line in rest)
-    # With a page number in the line it is never a heading.
     assert not any(line.startswith('Chapter') for line in book('Chapter 3: Roots | {n}') + book('Chapter 3 Roots {n}'))
 
 
 def test_the_top_and_the_bottom_are_counted_apart() -> None:
-    """Three times at the top and three at the bottom is not "on many pages" in either place."""
     filler = 'one\ntwo\nthree\nfour\nfive\nsix'
     pages = [{'text': f'Garden tips\n{filler}{n}'} for n in 'abc'] + [{'text': f'{filler}{n}\nGarden tips'} for n in 'def']
     texts = [page['text'] for page in strip_page_furniture(pages)]

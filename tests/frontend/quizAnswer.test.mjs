@@ -7,7 +7,7 @@ test('the right choice is found by its text, whatever spaces surround it', () =>
   const choices = ['spread', ' location ', 'color'];
   assert.deepEqual(choices.map((choice) => isCorrectChoice(choice, 'location')), [false, true, false]);
   assert.equal(isCorrectChoice('spread', 'spread\n'), true);
-  assert.equal(isCorrectChoice('Spread', 'spread'), false); // the backend compares case too
+  assert.equal(isCorrectChoice('Spread', 'spread'), false);
 });
 
 test('every demo question has exactly one right choice, in the backend format', () => {

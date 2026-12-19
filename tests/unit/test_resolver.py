@@ -1,5 +1,3 @@
-"""Concepts a model found on a page, cleaned up before they are stored."""
-
 from __future__ import annotations
 
 from knowledge_graph.resolver import EntityResolver

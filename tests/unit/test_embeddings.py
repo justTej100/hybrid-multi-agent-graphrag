@@ -1,5 +1,3 @@
-"""Embeddings on Cloudflare Workers AI, against a fake server."""
-
 from __future__ import annotations
 
 import json
@@ -22,8 +20,6 @@ from ingestion.pacing import EmbeddingBudget
 
 
 class _Cloudflare:
-    """Answers like the documented API: one vector per text, and the pooling it used."""
-
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
         self.reply = None
@@ -65,7 +61,7 @@ def test_the_request_is_the_documented_one(server, embedder) -> None:
         'https://api.cloudflare.com/client/v4/accounts/account/ai/run/@cf/baai/bge-base-en-v1.5'
     )
     assert request.headers['authorization'] == 'Bearer token'
-    assert server.body == {'text': ['Variance is spread.'], 'pooling': 'cls'}  # no title and no prefix
+    assert server.body == {'text': ['Variance is spread.'], 'pooling': 'cls'}
 
 
 def test_only_questions_get_the_instruction(server, embedder) -> None:
@@ -105,15 +101,15 @@ def test_a_missing_vector_is_an_error_not_a_shifted_book(server, embedder) -> No
 @pytest.mark.parametrize(
     ('status', 'code', 'blocked', 'outage'),
     [
-        (429, 3036, True, False),  # the daily allowance
-        (429, 3040, False, True),  # busy for a moment
+        (429, 3036, True, False),
+        (429, 3040, False, True),
         (408, 3007, False, True),
         (500, 0, False, True),
         (401, 10000, True, False),
         (404, 7003, True, False),
         (400, 7003, True, False),
         (410, 5028, True, False),
-        (400, 3003, False, False),  # this page's own fault
+        (400, 3003, False, False),
         (413, 3006, False, False),
     ],
 )
@@ -132,9 +128,6 @@ def test_missing_keys_are_named(monkeypatch) -> None:
     monkeypatch.setenv('CLOUDFLARE_AI_TOKEN', '')
     with pytest.raises(ServiceBlocked, match='CLOUDFLARE_AI_TOKEN is not set'):
         get_embedder()
-
-
-# ---------------------------------------------------------------- the daily allowance
 
 
 @pytest.fixture(autouse=True)
@@ -157,7 +150,7 @@ async def test_books_stop_before_questions_do(server, embedder, monkeypatch) -> 
     with pytest.raises(ServiceBlocked) as caught:
         await books.documents(embedder, text)
     assert caught.value.daily
-    assert len(server.requests) == 2  # the third was never sent
+    assert len(server.requests) == 2
     assert await EmbeddingBudget.for_questions().question(embedder, 'why?') == [0.0, 1.0]
     assert _used() == pytest.approx(embedder.neurons(text) * 2 + embedder.neurons([QUERY_PREFIX + 'why?']))
 
@@ -191,7 +184,6 @@ async def test_a_refused_request_is_not_counted_but_a_timeout_is(server, embedde
 
 
 def test_the_price_is_cloudflares(embedder) -> None:
-    # 100 texts at the 512-token limit, at 6,058 neurons per million tokens.
     assert embedder.neurons(['x ' * 5000] * 100) == pytest.approx(51_200 * 6058 / 1_000_000)
 
 

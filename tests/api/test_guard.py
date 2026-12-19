@@ -1,5 +1,3 @@
-"""What every request has to get past, and what is limited once it is in."""
-
 from __future__ import annotations
 
 import pytest
@@ -38,7 +36,7 @@ def test_another_website_cannot_make_a_browser_change_anything(authenticated_cli
     assert post('same-origin') == post(None) == 200
     monkeypatch.setenv('CORS_ALLOWED_ORIGINS', 'https://friend.example')
     assert post('cross-site', 'https://friend.example') == 200 and post('cross-site') == 403
-    assert authenticated_client.get('/graph/data', headers={'Sec-Fetch-Site': 'cross-site'}).status_code == 200  # a link
+    assert authenticated_client.get('/graph/data', headers={'Sec-Fetch-Site': 'cross-site'}).status_code == 200
 
 
 def test_every_answer_carries_the_browser_protections(client) -> None:
@@ -107,7 +105,6 @@ def test_a_guest_cannot_use_up_the_mailbox(guest_client, monkeypatch) -> None:
     _study(monkeypatch)
     codes = [guest_client.post('/flashcards/email', json=DECK).status_code for _ in range(ip_limit.EMAILS_PER_HOUR + 1)]
     assert codes == [200] * ip_limit.EMAILS_PER_HOUR + [429]
-    # The other way to get an email counts too.
     body = {'messages': [{'role': 'user', 'content': 'x'}], 'mode': 'flashcards', 'email_flashcards': True}
     assert guest_client.post('/chat', json=body).json()['meta']['email']['sent'] is False
     assert len(sent) == ip_limit.EMAILS_PER_HOUR

@@ -1,11 +1,9 @@
-// Page suggestions and ranges. Every page here is made up.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { formatRanges, parseRanges } from '../../frontend/src/pagePicker/ranges.ts';
 import { suggestSkips, suggestSolutions } from '../../frontend/src/pagePicker/suggestions.ts';
 
 const WORDS = 'soil light water root leaf stem seed bloom frost shade'.split(' ');
-/** An ordinary page: running header, ten lines of prose, page number. */
 const prose = (n) => [
   `Growing Things | ${n}`,
   ...Array.from({ length: 10 }, (_, i) => `The ${WORDS[(n + i) % 10]} needs more ${WORDS[(n * 3 + i) % 10]} than the ${WORDS[(n * 7 + i) % 10]} in a dry year`),
@@ -15,7 +13,6 @@ const reference = (n) => `[${n}] A. Gardener and B. Digger: "On ${WORDS[n % 10]}
 const references = (from) => Array.from({ length: 12 }, (_, i) => reference(from + i));
 const chapter = (n, title) => [`CHAPTER ${n}`, title, ...prose(n).slice(1)];
 
-/** Page number -> lines; everything else is prose. */
 function book(count, special) {
   return Array.from({ length: count }, (_, i) => special[i + 1] ?? prose(i + 1));
 }
@@ -67,7 +64,6 @@ test('back matter is suggested; glossary, appendix and answers stay', () => {
   });
 });
 
-// References at the end of every chapter, as plain text headings that are not in the outline.
 const PER_CHAPTER = {
   10: chapter(1, 'Soil'),
   40: ['Summary', ...prose(40).slice(1), 'References', reference(1), reference(2)],
@@ -85,7 +81,6 @@ const PER_CHAPTER = {
 test('references after each chapter are found, and the page they start on stays', () => {
   const expected = { 41: 'References', 42: 'References', 81: 'References', 82: 'Almost no text', 115: 'References', 116: 'References' };
   assert.deepEqual(suggested(book(120, PER_CHAPTER)), expected);
-  // The same with an outline that lists only the chapters.
   const outline = [
     { title: 'Chapter 1. Soil', page: 10, level: 0 },
     { title: 'Chapter 2. Light', page: 43, level: 0 },
@@ -163,7 +158,7 @@ test('solutions at the back are found up to the next section', () => {
     30: ['Exercises', ...answers(1)],
     100: ['APPENDIX A', 'Exercise Solutions', 'Chapter 1: Soil', ...answers(1)],
     101: ['Chapter 2: Light', ...answers(1)],
-    103: ['Chapter 3: Water', ...answers(1)], // 102 is one long solution
+    103: ['Chapter 3: Water', ...answers(1)],
     104: ['Appendix B', 'Tools', ...answers(1)],
     109: ['Index', ...Array.from({ length: 20 }, (_, i) => `${WORDS[i % 10]}, ${i + 3}, ${i + 40}`)],
   });

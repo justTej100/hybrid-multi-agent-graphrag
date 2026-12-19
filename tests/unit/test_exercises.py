@@ -1,5 +1,3 @@
-"""Pairing exercises with their solutions. Made-up text only: this repository is public."""
-
 from __future__ import annotations
 
 import pytest
@@ -15,7 +13,6 @@ BACK = (
 
 
 def pages(*texts, role=STUDY, first=1):
-    """Pages as the worker hands them over, without running headers."""
     return make_pages([{'page_number': n, 'text': text} for n, text in enumerate(texts, start=first)], {}, role)
 
 
@@ -91,11 +88,7 @@ def test_a_book_without_exercises_gives_nothing() -> None:
     assert result.exercises == [] and result.report['warnings'] == ['No exercises were found.']
 
 
-# --------------------------------------------------- headers, footers and footnotes
-
-
 def big_book(chapters=6, foot='', top_exercises=False):
-    """Every chapter: an opening page, an exercises page, a page the last exercise runs on to."""
     study = []
     for c in range(1, chapters + 1):
         filler = [f'word{c}{i} text' for i in range(6)]
@@ -127,7 +120,6 @@ def test_a_whole_book_with_running_headers(options) -> None:
 
 
 def test_a_running_footer_inside_an_item_does_not_cut_it() -> None:
-    # Too few repeats to be recognised as furniture.
     found = pairs(
         book(
             'CHAPTER 1\nExercises\n1. First half\nExercises\n|\n5',
@@ -163,9 +155,6 @@ def test_a_wrapped_mention_of_a_chapter_is_not_a_heading() -> None:
     assert found[1, 1].endswith('Chapter 7. Fruit.') and found[1, 2] == 'B'
 
 
-# --------------------------------------------------- what the admin said about the pages
-
-
 def test_solutions_on_study_pages_are_not_used_but_reported() -> None:
     result = match('book', book(CH1, CH2, BACK))
     assert [item.solution for item in result.exercises] == [None] * 4
@@ -185,9 +174,6 @@ def test_marked_pages_need_no_heading() -> None:
 def test_a_page_with_the_last_exercise_and_the_first_solution() -> None:
     mixed = 'CHAPTER 1\nExercises\n1. a?\n2. b?\nExercise Solutions\nChapter 1: X\n1. A\n2. B'
     assert answers([Page(1, mixed, SOLUTIONS)]) == {(1, 1): 'A', (1, 2): 'B'}
-
-
-# --------------------------------------------------- other layouts
 
 
 def after_each_chapter(count=3, last_page='APPENDIX A'):
@@ -234,9 +220,6 @@ def test_chapters_in_words_roman_numbers_and_with_a_title(first, second) -> None
 def test_numbered_exercise_headings_name_the_chapter() -> None:
     study = ['Apples\n1.4 Exercises\n1. a?', 'Pears\n2.3 Exercises\n1. b?']
     assert answers(book(*study, back=[BACK])) == {(1, 1): 'A fruit.', (2, 1): 'Another fruit.'}
-
-
-# --------------------------------------------------- a wrong match is worse than none
 
 
 def test_a_second_list_in_a_chapter_makes_its_numbers_unclear() -> None:
@@ -289,16 +272,13 @@ def test_solutions_without_an_exercise_are_reported() -> None:
     assert any('no exercise' in warning for warning in result.report['warnings'])
 
 
-# --------------------------------------------------- a separate manual
-
-
 def manual(*texts):
     return pages(*texts, role=SOLUTIONS)
 
 
 def test_a_manual_fills_what_the_book_leaves_open() -> None:
     found = pairs(book(CH1, CH2, back=[BACK]), manual('Teaching Guide', 'Chapter 1\nSolutions\n1. No.', 'Chapter 2\nExercises\n1. No.\n2. Q'))
-    assert found[1, 1].solution.text == 'A fruit.'  # the book's own comes first
+    assert found[1, 1].solution.text == 'A fruit.'
     assert (found[2, 2].solution.text, found[2, 2].solution.document, found[2, 2].solution.page) == ('Q', 'm0', 3)
 
 

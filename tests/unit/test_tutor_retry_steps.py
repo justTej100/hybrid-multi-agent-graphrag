@@ -1,5 +1,3 @@
-"""A tutor retry keeps its plan, so the plan's step number must keep pointing at the same steps."""
-
 from __future__ import annotations
 
 from langchain_core.messages import AIMessage
@@ -13,8 +11,6 @@ AGAIN = 'whole question\nSTEP 1: something new\nSTEP 2: what is ridge regression
 
 
 class Resplitter(FakeChatModel):
-    """Splits the question differently after a rejected reply."""
-
     refined = 0
 
     def _respond(self, value):

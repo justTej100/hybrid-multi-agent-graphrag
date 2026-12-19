@@ -1,5 +1,3 @@
-"""A concept that touches hundreds of others: which of them the search follows."""
-
 from __future__ import annotations
 
 from data.graph_memory import MemoryGraph

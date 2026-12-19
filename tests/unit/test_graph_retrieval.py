@@ -7,8 +7,6 @@ from knowledge_graph.adapter import KnowledgeGraphAdapter
 
 
 class ScriptedExtractor:
-    """Returns whatever graph was queued for the next page."""
-
     def __init__(self, *graphs: dict):
         self.graphs = list(graphs)
 
@@ -40,7 +38,6 @@ def test_query_ngrams_skip_stopwords_and_one_letter_names() -> None:
     assert 'ridge regression' in grams
     assert 'lasso' in grams
     assert 'what' not in grams and 'the' not in grams
-    # The old substring match let an entity called "R" match any question containing the letter r.
     assert 'r' not in query_ngrams('how does R compute a regression')
 
 
@@ -75,16 +72,16 @@ def test_extract_and_store_tolerates_messy_model_output() -> None:
         {
             'entities': [
                 _entity('Variance'),
-                {'name': 'Bias'},  # no type or description
-                'garbage',  # not an object
-                {'type': 'concept'},  # no name
+                {'name': 'Bias'},
+                'garbage',
+                {'type': 'concept'},
             ],
             'relationships': [
                 _rel('Variance', 'Bias'),
-                _rel('Variance', 'Mystery Term'),  # endpoint never listed as an entity
-                _rel('Variance', 'Bias', 'LOVES'),  # not an allowed relationship
-                {'source': 'x'},  # missing fields
-                _rel('Bias', 'Bias'),  # self loop
+                _rel('Variance', 'Mystery Term'),
+                _rel('Variance', 'Bias', 'LOVES'),
+                {'source': 'x'},
+                _rel('Bias', 'Bias'),
             ],
         }
     )
@@ -92,7 +89,7 @@ def test_extract_and_store_tolerates_messy_model_output() -> None:
     assert {e['key'] for e in stored['entities']} == {'variance', 'bias'}
     assert len(stored['relationships']) == 2
     graph = adapter.store
-    assert 'mystery term' in graph.entities  # stub entity created so the edge is not dropped
+    assert 'mystery term' in graph.entities
     assert ('variance', 'mystery term', 'RELATED_TO') in graph.edges
 
 
@@ -121,7 +118,7 @@ def test_retrieval_follows_edges_to_pages_that_do_not_name_the_query_entity() ->
     result = adapter.retrieve_pages('how does ridge regression behave', book_ids=['book'])
     pages = [p['page_number'] for p in result['pages']]
     assert pages[0] == 1
-    assert 2 in pages  # reached through the edge, though page 2 never says "ridge regression"
+    assert 2 in pages
     assert any('multicollinearity' in fact for fact in result['facts'])
 
 
@@ -155,7 +152,6 @@ def test_search_related_concepts_keeps_the_old_row_shape() -> None:
 
 
 def test_the_graph_can_be_read_without_a_deepseek_key() -> None:
-    """A public, read-only deployment has no DeepSeek key. Reading must still work."""
     import pytest
 
     store = MemoryGraph()

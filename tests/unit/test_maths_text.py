@@ -1,5 +1,3 @@
-"""Formulas in text: checked, never cut, and kept whole by the chunker."""
-
 from __future__ import annotations
 
 import pytest
@@ -37,11 +35,10 @@ def test_only_the_sentences_own_punctuation_is_taken_off() -> None:
 def test_an_equation_must_have_the_letters_that_are_printed() -> None:
     assert doubt(r'E = m c^{2}', 'E = mc2') is None
     assert doubt(r'F = q v B', 'E = mc2')
-    assert doubt(r'E = M c^{2}', 'E = mc2')  # a capital is another symbol
+    assert doubt(r'E = M c^{2}', 'E = mc2')
     assert doubt(r'\Theta + \theta', 'Θ + θ') is None
-    # One wrong letter in a long line with many right ones.
     assert doubt(r'\hat{j} = \mathrm{the~prediction~of~the~first~predictor}', 'ŷ = the prediction of the first predictor')
-    assert doubt(r'E = m c^{2}', '')  # nothing to compare with
+    assert doubt(r'E = m c^{2}', '')
 
 
 @pytest.mark.parametrize('position', range(0, 400, 23))
@@ -90,6 +87,6 @@ def test_every_writing_agent_has_the_rule() -> None:
     for prompt in (
         ResponseAgent.ANSWER_PROMPT, ResponseAgent.SUMMARY_PROMPT, ResponseAgent.QUIZ_PROMPT,
         ResponseAgent.FLASHCARD_PROMPT, TutorAgent.WRITE_PROMPT,
-    ):  # fmt: skip
+    ):
         assert any(RULE in message.prompt.template for message in prompt.messages)
     assert '{' not in RULE

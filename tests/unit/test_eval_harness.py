@@ -22,7 +22,6 @@ async def test_benchmark_scores_every_question_in_every_mode(demo_library) -> No
     assert not [r for r in run.results if r.error]
     rows = score_run(run, [1, 3, 5])
     assert {row['mode'] for row in rows} == {'vector', 'graph', 'hybrid'}
-    # Hybrid never does worse than having no graph signal at all on this toy library.
     summary = summarize(rows, run.modes, ['hit@3'])
     assert summary['all']['hybrid']['hit@3'] >= summary['all']['vector']['hit@3'] - 1e-9
 
@@ -90,8 +89,6 @@ def test_run_command_reports_a_clean_error_for_a_missing_file(capsys) -> None:
 
 
 class _ScriptedLLM:
-    """Answers each drafting prompt with a fixed question."""
-
     def __init__(self) -> None:
         self.calls = 0
 

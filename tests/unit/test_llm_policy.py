@@ -26,7 +26,7 @@ def test_unconfigured_providers_are_not_offered(monkeypatch) -> None:
 def test_defaults_follow_the_account_type(monkeypatch) -> None:
     monkeypatch.setenv('GEMINI_API_KEY', 'g')
     assert default_provider(False) == 'gemini'
-    assert default_provider(True) == 'gemini'  # no DeepSeek key yet
+    assert default_provider(True) == 'gemini'
     monkeypatch.setenv('DEEPSEEK_API_KEY', 'd')
     assert default_provider(True) == 'deepseek'
     assert default_provider(False) == 'gemini'
@@ -44,7 +44,7 @@ def test_a_guest_cannot_pick_deepseek_but_the_admin_can(monkeypatch) -> None:
     with pytest.raises(ProviderNotAllowed):
         choose_provider(False, 'deepseek')
     assert choose_provider(True, 'deepseek') == 'deepseek'
-    assert choose_provider(False, None) is None and choose_provider(False, 'default') is None  # nothing picked
+    assert choose_provider(False, None) is None and choose_provider(False, 'default') is None
     assert default_provider(False) == 'gemini'
 
 

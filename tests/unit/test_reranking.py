@@ -1,5 +1,3 @@
-"""The second look at search results: what is sent, what it costs, and that a failure changes nothing."""
-
 from __future__ import annotations
 
 import json
@@ -23,8 +21,6 @@ def _chunks(count: int) -> list[dict]:
 
 
 class Backwards:
-    """Prefers whatever came last."""
-
     def __init__(self, cost: float = 1.0):
         self.cost = cost
         self.seen: list[int] = []
@@ -56,7 +52,6 @@ def _cloudflare(reply) -> tuple[CloudflareReranker, list[httpx.Request]]:
 
 
 def test_the_request_and_the_order_of_the_answer() -> None:
-    # Cloudflare names each passage by its place in the request, best first.
     rows = [{'id': 1, 'score': 3.5}, {'id': 0, 'score': -2.0}]
     reranker, requests = _cloudflare(httpx.Response(200, json={'success': True, 'result': {'response': rows}}))
     assert reranker.scores('why', ['a', 'b']) == [-2.0, 3.5]
@@ -73,7 +68,7 @@ def test_an_incomplete_answer_is_an_error(rows) -> None:
 
 def test_a_full_question_costs_a_few_neurons() -> None:
     reranker, _ = _cloudflare(httpx.Response(200))
-    page = 'The variance of a sample shows how far the values are spread around their mean. ' * 15  # 1,200 characters
+    page = 'The variance of a sample shows how far the values are spread around their mean. ' * 15
     assert 1 < reranker.neurons('How is the variance of a sample computed?', [page] * CANDIDATES) < 5
 
 
@@ -105,7 +100,7 @@ async def test_it_stops_before_the_allowance_for_searching_is_touched() -> None:
 
 
 async def test_it_can_be_turned_off_and_needs_keys(monkeypatch) -> None:
-    assert get_reranker() is None  # no database and no keys in the tests
+    assert get_reranker() is None
     set_reranker(Backwards())
     monkeypatch.setenv('RERANK', 'no')
     assert get_reranker() is None
@@ -125,7 +120,6 @@ async def test_every_mode_ranks_pages_by_their_best_chunk(demo_library, mode) ->
     after = await retrieve(question, LIBRARY, mode, k=5)
     assert (before.meta['rerank'], after.meta['rerank']) == ('off', 'ok')
     first, second, third = [hit.key for hit in before.pages[:3]]
-    # Where the graph had a say, its order still counts and one opinion does not overrule it.
     expected = [third, first, second] if mode == 'vector' else [first, third, second]
     assert [hit.key for hit in after.pages[:3]] == expected
     assert [(c['document_id'], c['page_number']) for c in after.chunks[:5]] == [hit.key for hit in after.pages]
@@ -139,7 +133,7 @@ async def test_the_tutor_reranks_too_and_steps_share_the_candidates(demo_library
     set_reranker(reranker)
     state = {'user_input': 'q', 'mode': 'chat', 'scope': LIBRARY, 'retry_count': 2}
     await build_pipeline(llm=FakeChatModel()).ainvoke(state)
-    assert reranker.seen == [12]  # all there is in the demo library
+    assert reranker.seen == [12]
     reranker.seen.clear()
     final = await build_pipeline(llm=Splitter()).ainvoke(state)
     assert len(reranker.seen) == 2 and sum(reranker.seen) <= CANDIDATES

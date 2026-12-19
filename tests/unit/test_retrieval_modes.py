@@ -19,7 +19,7 @@ async def test_graph_mode_returns_pages_facts_and_readable_chunks(demo_library) 
     result = await retrieve('how are ridge regression and multicollinearity related', {'type': 'library'}, 'graph', k=3)
     assert result.pages and all(hit.sources == ['graph'] for hit in result.pages)
     assert result.graph_facts
-    assert result.chunks  # graph hits are turned into page text the tutor can read
+    assert result.chunks
     pages = {(c['document_id'], c['page_number']) for c in result.chunks}
     assert pages <= {hit.key for hit in result.pages}
 
@@ -31,7 +31,7 @@ async def test_hybrid_fuses_both_rankings(demo_library) -> None:
     scores = [hit.score for hit in result.pages]
     assert scores == sorted(scores, reverse=True)
     both = [hit for hit in result.pages if len(hit.sources) == 2]
-    assert both and result.pages[0] in both  # agreement between the two rankings floats to the top
+    assert both and result.pages[0] in both
 
 
 async def test_hybrid_falls_back_to_vector_when_the_question_names_no_known_entity(demo_library) -> None:

@@ -1,5 +1,3 @@
-"""Questions that need several facts: split, searched step by step, and taught one step at a time."""
-
 from __future__ import annotations
 
 import pytest
@@ -17,8 +15,6 @@ STEP 2: how is the strength of [1] chosen"""
 
 
 class Splitter(FakeChatModel):
-    """Splits every question, and fills in a step when asked."""
-
     def __init__(self, refined=TWO_STEPS, filled='how is the strength of the penalty chosen', **options):
         super().__init__(**options)
         self.refined, self.filled = refined, filled
@@ -46,7 +42,6 @@ class Splitter(FakeChatModel):
 
 
 def _one_book() -> dict:
-    """The stand-in model cites [p3], which is only clear when one book is searched."""
     book = next(book for book in memory.documents.values() if book['title'] == 'Regression Notes')
     return {'type': 'document', 'document_id': book['id']}
 
@@ -85,16 +80,14 @@ async def test_a_simple_question_makes_the_same_calls_as_before(demo_library) ->
 async def test_a_split_question_searches_each_step_and_merges_the_pages(demo_library) -> None:
     llm = Splitter()
     final = await build_pipeline(llm=llm).ainvoke(_state(scope=_one_book()))
-    # The call that picks a tool is not needed, so one filled-in step costs nothing overall.
     assert llm.calls == ['refine', 'fill', 'write', 'EvalResult']
     first, second = final['retrieval_meta']['steps']
     assert second['question'] == 'how is the strength of (the answer to step 1) chosen'
     assert second['searched'] == 'how is the strength of the penalty chosen'
     pages = {(chunk['document_id'], chunk['page_number']) for chunk in final['retrieved_chunks']}
-    for step in (first, second):  # the best page of each step reached the answer
+    for step in (first, second):
         assert (step['pages'][0]['document_id'], step['pages'][0]['page_number']) in pages
     assert final['retrieval_meta']['mode'] == 'hybrid' and final['retrieval_meta']['extra_calls'] == 1
-    # The earlier step's pages are what the later one is filled in from.
     assert 'penalty on the squared size' in next(prompt for prompt in llm.seen_prompts if 'A search depends on' in prompt)
 
 
@@ -119,7 +112,7 @@ async def test_extra_calls_stay_capped_when_the_answer_is_retried(demo_library) 
     three = TWO_STEPS + '\nSTEP 3: what happens without [1]'
     llm = Splitter(refined=three, fail_grounding=99)
     final = await build_pipeline(llm=llm).ainvoke(_state(retrieval_mode='vector'))
-    assert llm.calls.count('refine') == 3  # it was retried twice
+    assert llm.calls.count('refine') == 3
     assert llm.calls.count('fill') == final['extra_calls'] == MAX_EXTRA_CALLS
 
 
@@ -134,7 +127,6 @@ async def test_the_tutor_plans_one_step_and_later_answers_stay_hidden(demo_libra
     final = await build_pipeline(llm=llm).ainvoke(_state('tutor'))
     plan = next(prompt for prompt in llm.seen_prompts if 'Socratic tutor talking' in prompt)
     assert 'Do not give away the answers to these later questions: how is the strength' in plan
-    # A reply that may state this step's answer is still checked for the next one's.
     assert 'LeakCheck' in llm.calls and final['eval_passed']
 
 

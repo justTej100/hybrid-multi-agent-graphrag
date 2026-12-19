@@ -1,5 +1,3 @@
-// The screens themselves, in an imitated browser: what people see and what their clicks send.
-// The server is replaced by the answers below. Every book and question here is made up.
 import assert from 'node:assert/strict';
 import { after, afterEach, before, test } from 'node:test';
 import { JSDOM } from 'jsdom';
@@ -11,14 +9,11 @@ for (const name of ['window', 'document', 'navigator', 'HTMLElement', 'Node', 'E
 }
 globalThis.localStorage = dom.window.localStorage;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-// React looks for the browser when it is loaded, so it comes after the lines above.
 const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
-// Vite picks the wrong build of the router for tests, so it is given the copy that Node loads.
 const router = (globalThis.testRouter = await import('react-router-dom'));
 const ROUTER = `export const { ${Object.keys(router).filter((name) => /^[A-Za-z]\w*$/.test(name) && name !== 'default').join(', ')} } = globalThis.testRouter;`;
 
-// These draw on a canvas, which the imitated browser does not have.
 const DRAWN = /\/(PdfViewer|GraphCanvas|PagePicker)$/;
 const realFetch = globalThis.fetch;
 let vite, App, root, calls;
@@ -56,7 +51,6 @@ const reply = (extra) => ({
   eval: { passed: true, score: 1, citation_errors: [], explanation: '' }, ...extra,
 });
 
-/** Open an address. `answers` maps 'METHOD /path' to a body, a refusal, or a function that gives one. */
 async function open(address, answers = {}) {
   calls = [];
   const all = { 'GET /documents': [BOOK], 'GET /graph/data': { enabled: true, nodes: [], edges: [] }, 'GET /sessions': [], 'GET /flashcards/offers': [], ...answers };
@@ -147,7 +141,6 @@ test('a server that is away is not a sign-out, and "Try again" works', async () 
 });
 
 test('a sleeping server is explained while the page waits, and not once it answers', async (t) => {
-  // The notice waits four seconds. Here it is told when they are over; all other timers run as usual.
   const later = globalThis.setTimeout;
   let slow = [];
   t.mock.method(globalThis, 'setTimeout', (run, ms, ...rest) => (ms === 4000 ? slow.push(run) : later(run, ms, ...rest)));

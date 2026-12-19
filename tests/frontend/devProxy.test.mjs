@@ -1,9 +1,7 @@
-// The dev server must send the same paths to the API as the Cloudflare Worker does.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import config from '../../frontend/vite.config.ts';
 
-/** How Vite matches a proxy key: a leading ^ makes it a pattern, anything else is a prefix. */
 const goesToApi = (url) =>
   Object.keys(config.server.proxy).some((key) => (key.startsWith('^') ? new RegExp(key).test(url) : url.startsWith(key)));
 

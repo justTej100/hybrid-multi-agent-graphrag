@@ -1,5 +1,3 @@
-"""The ingestion worker against the in-memory queue, with stand-ins for Cloudflare, DeepSeek and storage."""
-
 from __future__ import annotations
 
 import asyncio
@@ -31,8 +29,6 @@ class ServiceError(Exception):
 
 
 class CountingEmbedder(HashEmbedder):
-    """Counts how often each page is embedded, and fails on demand."""
-
     def __init__(self) -> None:
         self.seen: Counter[str] = Counter()
         self.concepts: Counter[str] = Counter()
@@ -40,7 +36,7 @@ class CountingEmbedder(HashEmbedder):
         self.fail = lambda texts: None
 
     def embed_documents(self, texts, title=''):
-        if not texts[0].startswith('Page'):  # concepts, which come after the pages
+        if not texts[0].startswith('Page'):
             self.concepts.update(texts)
             return super().embed_documents(texts, title)
         self.requests.append(len(texts))
@@ -51,8 +47,6 @@ class CountingEmbedder(HashEmbedder):
 
 
 class CountingExtractor(FakeGraphExtractor):
-    """Counts how often each page is read, and how many at once."""
-
     def __init__(self, seconds: float = 0) -> None:
         self.seen: Counter[str] = Counter()
         self.titles: set[str] = set()
@@ -81,7 +75,6 @@ class CountingExtractor(FakeGraphExtractor):
 def embedder(monkeypatch: pytest.MonkeyPatch):
     embedder = CountingEmbedder()
     memory.reset()
-    # The queue stays in memory, but the worker makes embeddings as it does with Postgres.
     monkeypatch.setattr(module, 'using_postgres', lambda: True)
     set_embedder(embedder)
     yield embedder
@@ -122,10 +115,9 @@ async def test_a_whole_book(embedder, extractor, monkeypatch) -> None:
     state = await _progress()
     assert (state['pages'], state['skipped'], state['embedded'], state['graph_built']) == (37, 3, 37, 37)
     assert (await get_document(BOOK))['status'] == 'ready'
-    # Skipped pages were never sent anywhere, and nothing was sent twice.
     assert _numbers(embedder.seen) == _numbers(extractor.seen) == dict.fromkeys(range(3, 40), 1)
     assert {chunk['page_number'] for chunk in memory.chunks} == set(range(3, 40))
-    assert len(embedder.requests) == 2  # 37 pages, up to 32 in one request
+    assert len(embedder.requests) == 2
     assert extractor.titles == {'Garden Book'}
 
 
@@ -139,17 +131,17 @@ async def test_interrupted_mid_book_then_resumed_without_repeating_a_page(embedd
     await asyncio.gather(run, return_exceptions=True)
     halfway = await _progress()
     assert 5 <= halfway['graph_built'] < 40
-    assert not halfway['active']  # the pages in progress were given back
+    assert not halfway['active']
     finished = {number for number, row in memory.pages[BOOK].items() if row['graph_status'] == 'done'}
 
-    await asyncio.sleep(0.05)  # let the abandoned threads end
+    await asyncio.sleep(0.05)
     first = Counter(extractor.seen)
     await _worker().run()
     assert (await _progress())['graph_built'] == 40
     assert set(_numbers(embedder.seen).values()) == {1}
     again = _numbers(extractor.seen - first)
-    assert not finished & set(again)  # no finished page was paid for twice
-    assert sum(_numbers(extractor.seen).values()) <= 40 + 2  # at most the pages in progress
+    assert not finished & set(again)
+    assert sum(_numbers(extractor.seen).values()) <= 40 + 2
 
 
 async def test_pages_of_a_killed_worker_come_back_when_the_lease_ends(embedder, extractor, monkeypatch) -> None:
@@ -157,12 +149,11 @@ async def test_pages_of_a_killed_worker_come_back_when_the_lease_ends(embedder, 
     dead = await pages.claim_pages('embed', 2, seconds=60)
     assert [claim.page_number for claim in dead] == [1, 2]
     assert [claim.page_number for claim in await pages.claim_pages('embed', 9, seconds=60)] == [3]
-    assert await pages.claim_pages('embed', 9, seconds=60) == []  # all held
+    assert await pages.claim_pages('embed', 9, seconds=60) == []
     for row in memory.pages[BOOK].values():
         row['lease_until'] -= timedelta(seconds=61)
     fresh = await pages.claim_pages('embed', 9, seconds=60)
     assert [claim.page_number for claim in fresh] == [1, 2, 3]
-    # The first worker was only slow. Its late result is refused, because the page is no longer its own.
     assert await pages.save_embedded([pages.EmbeddedPage(dead[0])], None) == 0
     assert await pages.save_embedded([pages.EmbeddedPage(fresh[0])], None) == 1
 
@@ -175,7 +166,7 @@ async def test_a_page_whose_worker_keeps_dying_is_marked_failed(embedder, extrac
     await _worker().run()
     state = await _progress()
     assert state['failed_pages'] == [{'page_number': 1, 'step': 'embedding', 'error': pages.CRASHED}]
-    assert (await get_document(BOOK))['status'] == 'ready'  # the rest of the book works
+    assert (await get_document(BOOK))['status'] == 'ready'
 
 
 async def test_a_bad_page_fails_after_three_tries_and_retry_gives_it_another_chance(embedder, extractor, monkeypatch) -> None:
@@ -185,14 +176,14 @@ async def test_a_bad_page_fails_after_three_tries_and_retry_gives_it_another_cha
     await _worker().run()
     state = await _progress()
     assert state['failed_pages'] == [
-        {'page_number': 2, 'step': 'embedding', 'error': 'ValueError'},  # the type only, never the message
+        {'page_number': 2, 'step': 'embedding', 'error': 'ValueError'},
         {'page_number': 4, 'step': 'graph', 'error': 'ValueError'},
     ]
     assert _numbers(extractor.seen)[4] == pages.MAX_TRIES
     assert (await get_document(BOOK))['status'] == 'ready'
 
     embedder.fail = extractor.fail = lambda _: None
-    assert await pages.requeue(BOOK, failed=False)  # resume leaves failed pages alone
+    assert await pages.requeue(BOOK, failed=False)
     assert (await _progress())['failed'] == 2
     assert await pages.requeue(BOOK, failed=True)
     await _worker().run()
@@ -210,7 +201,7 @@ async def test_a_rate_limit_saves_progress_and_costs_no_tries(embedder, extracto
     assert all(row['embed_tries'] == 0 for row in memory.pages[BOOK].values() if row['embed_status'] == 'pending')
     assert all(row['graph_tries'] == 0 for row in memory.pages[BOOK].values() if row['graph_status'] == 'pending')
     assert 'rate limit' in memory.documents[BOOK]['ingest_note']
-    assert (await get_document(BOOK))['status'] == 'processing'  # 8 pages cannot be searched yet
+    assert (await get_document(BOOK))['status'] == 'processing'
 
     embedder.fail = extractor.fail = lambda _: None
     await _worker().run()
@@ -261,7 +252,7 @@ async def test_without_deepseek_the_missing_graph_is_recorded_and_can_be_built_l
     finally:
         set_kg_adapter(None)
     assert (await _progress())['graph_built'] == 4
-    assert len(embedder.requests) == 1  # nothing was embedded again
+    assert len(embedder.requests) == 1
 
 
 async def test_deleting_a_book_while_it_is_processed(embedder, extractor, monkeypatch) -> None:
@@ -271,7 +262,7 @@ async def test_deleting_a_book_while_it_is_processed(embedder, extractor, monkey
     while (await _progress())['graph_built'] < 3:
         await asyncio.sleep(0.005)
     await delete_document(BOOK)
-    await run  # no error
+    await run
     from data import graph
 
     assert memory.documents == {} and memory.pages == {} and memory.chunks == []
@@ -344,17 +335,17 @@ async def test_changing_the_pages_after_processing(embedder, extractor, monkeypa
     edge = ('variance', 'data', 'ESTIMATES')
     assert {page for _, page in store.edges[edge]} == {1, 2, 3}
 
-    await pages.set_skipped(BOOK, [1, 2])  # leave out two finished pages, take in page 4
+    await pages.set_skipped(BOOK, [1, 2])
     assert {chunk['page_number'] for chunk in memory.chunks} == {3}
-    assert {page for _, page in store.edges[edge]} == {3}  # page 3 also says so, so it stays
+    assert {page for _, page in store.edges[edge]} == {3}
     assert 'variance' in store.entities
     assert (await _progress())['failed'] == 0
     before = Counter(embedder.seen)
     await _worker().run()
-    assert _numbers(embedder.seen - before) == {4: 1}  # only the new page
+    assert _numbers(embedder.seen - before) == {4: 1}
     assert await pages.skipped_pages(BOOK) == [1, 2]
 
-    await pages.set_skipped(BOOK, [3, 4, 1])  # now only page 2, which was removed and must be queued again
+    await pages.set_skipped(BOOK, [3, 4, 1])
     assert store.entities == {} and store.edges == {}
     assert (await get_document(BOOK))['status'] == 'processing'
     await _worker().run()
@@ -372,15 +363,15 @@ async def test_a_page_skipped_while_it_is_read_is_not_brought_back(embedder, ext
 async def test_the_daily_allowance_pauses_the_book_and_the_next_day_finishes_it(embedder, extractor, monkeypatch) -> None:
     await _queue(monkeypatch, 40)
     embedder.neurons = lambda texts: 100.0 * len(texts)
-    monkeypatch.setenv('INGEST_NEURONS_PER_DAY', '3500')  # room for the first 32 pages
+    monkeypatch.setenv('INGEST_NEURONS_PER_DAY', '3500')
     monkeypatch.setenv('INGEST_RUNNER', 'github')
     await _worker().run()
     state = await _progress()
     assert (state['embedded'], state['embed_left'], state['failed']) == (32, 8, 0)
     assert 'after 00:00 UTC' in (await get_document(BOOK))['ingest_note']
-    assert len(embedder.requests) == 1  # stopped before calling
+    assert len(embedder.requests) == 1
 
-    memory.neurons.clear()  # a new day
+    memory.neurons.clear()
     await _worker().run()
     assert (await _progress())['embedded'] == 40
     assert set(_numbers(embedder.seen).values()) == {1}
