@@ -1,10 +1,3 @@
-"""A tiny offline library so the harness can be tried with no keys and no databases.
-
-The "vector" arm here is the app's in-memory keyword-overlap search, not real
-embeddings, and the graph is built by a glossary matcher instead of DeepSeek.
-The numbers prove the plumbing works. They say nothing about your real books.
-"""
-
 from __future__ import annotations
 
 import re
@@ -56,8 +49,6 @@ GLOSSARY = [
 
 
 class GlossaryExtractor:
-    """Finds glossary terms on a page and links terms that share a sentence."""
-
     def extract(self, text: str, title: str = '') -> dict:
         sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', text) if s.strip()]
         found: list[str] = []
@@ -79,7 +70,6 @@ class GlossaryExtractor:
 
 
 async def build_demo_library() -> KnowledgeGraphAdapter:
-    """Load the demo books into the in-memory store and graph. Returns the graph adapter."""
     from data import memory
     from data.chunks import remember_chunks
     from data.documents import create_document, update_document_status

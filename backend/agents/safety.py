@@ -1,9 +1,3 @@
-"""Keeps text from books and students from being taken for orders.
-
-No wording can stop every trick, so nothing important rests on it: the agents have no tool besides
-searching the books, the code checks citations, and admin rights never pass through a model.
-"""
-
 from __future__ import annotations
 
 import re
@@ -18,5 +12,4 @@ _MARK = re.compile(r'<\s*(?:/\s*)?material\b[^>]*>', re.IGNORECASE)
 
 
 def material(text: str) -> str:
-    """`text` between marks that it cannot close itself."""
     return f'<material>\n{_MARK.sub("", text)}\n</material>'

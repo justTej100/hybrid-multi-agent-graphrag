@@ -1,5 +1,3 @@
-"""Turn a Run into scores, a comparison table, and a readable report."""
-
 from __future__ import annotations
 
 import csv
@@ -16,7 +14,6 @@ from evaluation.runner import Run
 
 
 def score_run(run: Run, ks: list[int], slack: int = 0) -> list[dict]:
-    """One row per (question, mode) with every metric."""
     by_id = {question.id: question for question in run.questions}
     rows = []
     for result in run.results:
@@ -43,7 +40,6 @@ def _mean(values: list[float]) -> float:
 
 
 def summarize(rows: list[dict], modes: list[str], metrics: list[str]) -> dict[str, dict[str, dict]]:
-    """{'all', type or hop group: {mode: {metric: mean, 'n': count, 'p50_ms': latency}}}"""
     groups: dict[str, list[dict]] = defaultdict(list)
     for row in rows:
         groups['all'].append(row)
@@ -63,7 +59,6 @@ def summarize(rows: list[dict], modes: list[str], metrics: list[str]) -> dict[st
 
 
 def paired_bootstrap(differences: list[float], iterations: int = 2000, seed: int = 0) -> tuple[float, float, float]:
-    """Mean difference and a 95% bootstrap interval, resampling questions."""
     if not differences:
         return 0.0, 0.0, 0.0
     rng = random.Random(seed)
@@ -73,7 +68,6 @@ def paired_bootstrap(differences: list[float], iterations: int = 2000, seed: int
 
 
 def compare(rows: list[dict], baseline: str, mode: str, metric: str, group: str | None = None) -> dict:
-    """Paired comparison of `mode` against `baseline` on one metric, for one type or hop group or for all."""
     rows = [row for row in rows if group in (None, row['type'], row.get('hops'))]
     base = {r['id']: r[metric] for r in rows if r['mode'] == baseline}
     other = {r['id']: r[metric] for r in rows if r['mode'] == mode}

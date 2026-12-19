@@ -1,16 +1,3 @@
-"""Splitting a question that needs several facts into at most three smaller searches.
-
-The Refiner decides while it rewrites the question, so this costs no extra model
-call. It writes the whole question first and then, only if needed, lines such as
-
-    STEP 1: which algorithm decides the leader in Raft
-    STEP 2: what does [1] need to stay correct
-
-[1] stands for what step 1 finds. Filling it in takes one short model call, and
-one question never makes more than MAX_EXTRA_CALLS of them, retries included.
-Whatever goes wrong, the caller falls back to one search for the whole question.
-"""
-
 from __future__ import annotations
 
 import re
@@ -45,11 +32,10 @@ If the excerpts do not say what belongs there, reply UNKNOWN."""
 
 
 class CannotSplit(Exception):
-    """The steps cannot be carried out. Search for the whole question instead."""
+    pass
 
 
 def parse(text: str) -> tuple[str, list[str]]:
-    """The whole query, and its steps. No steps when one search is enough or the steps make no sense."""
     whole, steps = [], []
     for line in (text or '').splitlines():
         match = _STEP.match(line)
@@ -67,7 +53,6 @@ def parse(text: str) -> tuple[str, list[str]]:
 
 
 def readable(steps: list[str]) -> list[str]:
-    """The steps as a person would ask them."""
     return [_REFERENCE.sub(r'(the answer to step \1)', step) for step in steps]
 
 
@@ -76,7 +61,6 @@ def needs_filling(step: str) -> bool:
 
 
 async def fill(llm, steps: list[str], number: int, found: list[list[dict]]) -> str:
-    """Step `number` (from 0) with the earlier findings in place of [1] and [2]. One model call."""
     findings = []
     for reference in sorted({int(n) for n in _REFERENCE.findall(steps[number])}):
         excerpts = '\n---\n'.join(shorten(str(chunk.get('text') or ''), 1000) for chunk in found[reference - 1][:4])

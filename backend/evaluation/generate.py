@@ -1,14 +1,3 @@
-"""Draft benchmark questions from your own books, and review them.
-
-A question drafted from a passage already knows its gold page(s), so the slow
-part left for you is checking the wording. Drafts are saved with
-`reviewed: false` and are skipped by `run` until you approve them.
-
-Caveat: a question written while looking at a passage tends to share its
-vocabulary, which flatters keyword and embedding search. The prompts ask the
-model to paraphrase, but rewording the questions yourself is better.
-"""
-
 from __future__ import annotations
 
 import json
@@ -67,7 +56,6 @@ def _parse_json(text: str) -> dict:
 
 
 def _usable(text: str, min_chars: int) -> bool:
-    """Skip indexes, reference lists, and tables of numbers."""
     stripped = text.strip()
     if len(stripped) < min_chars:
         return False
@@ -95,7 +83,6 @@ async def generate_questions(
     min_page_gap: int = 20,
     progress: Callable[[str], None] = lambda message: None,
 ) -> list[Question]:
-    """Draft questions. `per_type` maps single-fact / cross-chapter / cross-book to a count."""
     from data.chunks import list_chunks
     from data.documents import list_documents
     from retrieval import search_chunks
@@ -130,7 +117,6 @@ async def generate_questions(
     def passage(chunk: dict) -> str:
         return chunk['text'].strip()[:1500]
 
-    # ---------------------------------------------------------------- single-fact
     wanted = per_type.get('single-fact', 0)
     pool = [chunk for chunks in chunks_by_doc.values() for chunk in chunks]
     rng.shuffle(pool)
@@ -154,7 +140,6 @@ async def generate_questions(
         )
         progress(f'single-fact: {text}')
 
-    # ------------------------------------------------------- cross-chapter / book
     async def paired(kind: str) -> None:
         count_wanted = per_type.get(kind, 0)
         if not count_wanted:
@@ -213,10 +198,6 @@ def review_questions(
     ask: Callable[[str], str] = input,
     show: Callable[[str], None] = print,
 ) -> tuple[list[Question], int]:
-    """Walk through unreviewed drafts. Returns (questions, number approved).
-
-    k = keep as is, e = edit the wording, d = delete, s = skip for now, q = stop.
-    """
     approved = 0
     kept: list[Question] = []
     pending = [q for q in questions if not q.reviewed]

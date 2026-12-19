@@ -12,11 +12,9 @@ class EntityResolver:
 
     @staticmethod
     def key(name: str) -> str:
-        """Graph key: lowercase, punctuation-free, last word singularised."""
         return entity_key(name)
 
     def resolve_entities(self, entities: list[dict]) -> list[dict]:
-        """Drop duplicates and malformed entities, filling in missing fields."""
         unique: dict[str, dict] = {}
         for entity in entities or []:
             if not isinstance(entity, dict):

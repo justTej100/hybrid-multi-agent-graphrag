@@ -1,18 +1,5 @@
 from __future__ import annotations
 
-"""What happens when a model fails: try the next one, or stop and say why.
-
-The next one is tried when the provider is busy, out of quota, too slow or
-down. A refused request is a mistake to fix, so it stops there and is logged.
-So is a refused key, unless the same model has another free key.
-
-Free keys for the same model take turns, one call each. Paid keys do not: a paid
-backup is only used when the ones before it fail.
-
-There can be any number of keys. They help against a quota, not against an outage,
-so when a service is down only two of its keys are tried.
-"""
-
 import logging
 import random
 import threading
@@ -26,21 +13,17 @@ from llm_providers import NEEDS_STRUCTURED, NEEDS_TOOLS, Choice
 logger = logging.getLogger(__name__)
 
 COOLDOWN_SECONDS = 60
-REFUSED_KEY_SECONDS = 3600  # a refused key does not mend itself
-# How long to wait for a model when there is another one behind it.
+REFUSED_KEY_SECONDS = 3600
 HURRY_SECONDS = 45
-TRIES_WHEN_DOWN = 2  # keys of one model to try when the service itself is down
+TRIES_WHEN_DOWN = 2
 
 _resting: dict[tuple[str, int, str], float] = {}
-# When each key last had its turn, as a running number.
 _turns = count(1)
 _last_turn: dict[tuple[str, int, str], int] = {}
-_turn_lock = threading.Lock()  # pages are read in several threads
+_turn_lock = threading.Lock()
 
 
 class ModelError(Exception):
-    """A model could not do its job. `str()` is safe for anyone, `detail` is for the admin. Neither quotes the provider."""
-
     def __init__(self, message: str, status_code: int, detail: str):
         super().__init__(message)
         self.status_code = status_code
@@ -48,7 +31,7 @@ class ModelError(Exception):
 
 
 class NoStructuredAnswer(Exception):
-    """The model answered, but not in the form it was asked for."""
+    pass
 
 
 def _id(choice: Choice) -> tuple[str, int, str]:
@@ -56,14 +39,10 @@ def _id(choice: Choice) -> tuple[str, int, str]:
 
 
 def in_order(choices: list[Choice]) -> list[Choice]:
-    """The order for one call: as configured, with free keys for the same model taking turns, and
-    with models that failed a moment ago moved to the end."""
     now = time.monotonic()
     with _turn_lock:
         turns: list[Choice] = []
         for (_, _, free), keys in groupby(choices, key=lambda choice: (choice.provider.name, choice.model, choice.key.free)):
-            # Keys that had no turn yet come in any order: the server restarts often, and
-            # always starting with the first key would wear that one out.
             turns += sorted(keys, key=lambda choice: (_last_turn.get(_id(choice), 0), random.random())) if free else keys
         order = sorted(turns, key=lambda choice: _resting.get(_id(choice), 0) > now)
         if order:
@@ -72,13 +51,11 @@ def in_order(choices: list[Choice]) -> list[Choice]:
 
 
 def forget_failures() -> None:
-    """Forget failures and whose turn it is (tests)."""
     _resting.clear()
     _last_turn.clear()
 
 
 def _status(exc: BaseException | None) -> int | None:
-    """The HTTP status, also when a library wrapped the error in its own."""
     while exc is not None:
         if code := status_code(exc):
             return code
@@ -101,15 +78,13 @@ def _key_refused(exc: BaseException | None) -> bool:
     if _status(exc) in (401, 403):
         return True
     while exc is not None:
-        if any(sign in str(exc) for sign in ('API_KEY_INVALID', 'API key not valid')):  # Gemini says 400
+        if any(sign in str(exc) for sign in ('API_KEY_INVALID', 'API key not valid')):
             return True
         exc = exc.__cause__
     return False
 
 
 class Attempts:
-    """The models to try for one call, in order: `for choice, more in attempts`. Tell it about each failure."""
-
     def __init__(self, role: str, choices: list[Choice]):
         self.role = role
         self._left = in_order(choices)
@@ -121,7 +96,6 @@ class Attempts:
             yield choice, bool(self._left)
 
     def failed(self, choice: Choice, exc: Exception) -> bool:
-        """Log the failure. True when the next model should be tried."""
         code = _status(exc)
         what = f'{type(exc).__name__} ({code})' if code else describe(exc)
 

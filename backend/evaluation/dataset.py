@@ -1,27 +1,3 @@
-"""Question files: what is asked, and which book pages answer it.
-
-File format (JSON):
-
-    {"questions": [
-      {
-        "id": "q001",
-        "question": "Why does ridge regression shrink coefficients but never to exactly zero?",
-        "type": "single-fact",                      # single-fact | cross-chapter | cross-book | unanswerable
-        "hops": 1,                                  # facts that must be combined; optional
-        "gold": [{"book": "ESL", "pages": [64, 65]}],
-        "reviewed": true,
-        "notes": ""
-      }
-    ]}
-
-`book` is a document id or a title (case-insensitive; a unique fragment is enough).
-Pages are the PDF page numbers the app stores and cites.
-`hops` defaults to 1 for single-fact and 2 for the cross types. Set it when a
-cross-chapter question can be answered from either place, or needs three facts.
-An unanswerable question has no `gold`: the right answer is that the books do
-not cover it. Only `python -m evaluation answers` uses those.
-"""
-
 from __future__ import annotations
 
 import json
@@ -33,7 +9,7 @@ TYPES = ('single-fact', 'cross-chapter', 'cross-book', UNANSWERABLE)
 
 
 class DatasetError(ValueError):
-    """The question file is malformed or refers to a book that is not in the library."""
+    pass
 
 
 @dataclass
@@ -51,7 +27,7 @@ class Question:
     reviewed: bool = False
     notes: str = ''
     source: dict = field(default_factory=dict)
-    hops: int = 0  # facts to combine; follows from the type when not given, and stays 0 when unanswerable
+    hops: int = 0
 
     def __post_init__(self) -> None:
         if not self.hops and self.answerable:
@@ -152,7 +128,6 @@ def save_questions(path: str | Path, questions: list[Question]) -> None:
 
 
 def resolve_book(book: str, documents: list[dict]) -> str:
-    """Map a gold `book` (id or title) to a document id."""
     wanted = book.strip().lower()
     for document in documents:
         if str(document['id']).lower() == wanted:
@@ -170,7 +145,6 @@ def resolve_book(book: str, documents: list[dict]) -> str:
 
 
 def resolve_gold(question: Question, documents: list[dict]) -> set[tuple[str, int]]:
-    """Gold as a set of (document_id, page_number)."""
     gold: set[tuple[str, int]] = set()
     for ref in question.gold:
         document_id = resolve_book(ref.book, documents)

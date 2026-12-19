@@ -1,5 +1,3 @@
-"""Run every question through every retrieval mode, or every embedding model, and record the ranked pages."""
-
 from __future__ import annotations
 
 import asyncio
@@ -36,7 +34,6 @@ class Run:
 
 
 def _scope_for(question: Question, kind: str, document_ids: dict[str, str]) -> dict:
-    """Library scope searches every book. Document scope searches only the first gold book."""
     if kind == 'document' and question.type != 'cross-book':
         return {'type': 'document', 'document_id': document_ids[question.gold[0].book]}
     return {'type': 'library'}
@@ -51,7 +48,6 @@ async def run_benchmark(
     concurrency: int = 1,
     rerank: bool = True,
 ) -> Run:
-    """Retrieve `depth` pages per question and mode, using the app's own retrieval code."""
     from knowledge_graph.service import get_kg_adapter
 
     unknown = [mode for mode in modes if mode not in MODES]
@@ -78,7 +74,6 @@ async def compare_embedders(
     scope: str = 'library',
     progress=print,
 ) -> Run:
-    """Vector search with each embedding model over the same chunks. In the result, the "modes" are the models."""
     from evaluation.embedders import MODELS, open_searches
 
     unknown = [name for name in models if name not in MODELS]
@@ -87,7 +82,7 @@ async def compare_embedders(
     if not using_postgres():
         raise DatasetError('Comparing embedding models needs DATABASE_URL and uploaded books.')
     documents = await _ready_documents()
-    for question in questions:  # a mistake in the file should show before any quota is used
+    for question in questions:
         resolve_gold(question, documents)
     ids = [str(document['id']) for document in documents]
     searches = await open_searches(models, folder, ids, [q.question for q in questions], progress)
@@ -123,7 +118,7 @@ async def _run_all(
             started = time.perf_counter()
             try:
                 result = await search(question.question, _scope_for(question, scope, book_ids), mode)
-            except Exception as exc:  # recorded, scored as a miss, and reported
+            except Exception as exc:
                 return ModeResult(question.id, mode, [], (time.perf_counter() - started) * 1000, error=str(exc)[:300])
             elapsed = (time.perf_counter() - started) * 1000
             return ModeResult(

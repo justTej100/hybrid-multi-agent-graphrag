@@ -1,19 +1,6 @@
-"""Citation parsing and link generation for page-level citation tags.
-
-Two forms exist. With one book in play a tag is `[p12]`. When excerpts come
-from several books, a page number alone is ambiguous (page 42 exists in every
-book), so each book gets a short label and the tag is `[b2 p42]`.
-
-Used by ResponseAgent (to label excerpts), EvalAgent (to check citations),
-the Gmail flashcard emails, and tests. Legacy [pN:sM] sentence tags are still
-parsed for backward compatibility.
-"""
-
 from __future__ import annotations
 
-# How every answer starts when the books have nothing on the question. The checker and the benchmark look for it.
 NOT_COVERED = "Your books don't cover this."
-# What a quiz or a deck says when the books may cover the topic, but nothing passed the checks.
 NOT_RELIABLE = {
     'quiz': 'No reliable questions could be made from your books. Try a narrower topic.',
     'flashcards': 'No reliable flashcards could be made from your books. Try a narrower topic.',
@@ -22,18 +9,12 @@ NOT_RELIABLE = {
 import re
 from urllib.parse import quote
 
-# Primary formats: [p12] and [b2 p12]. Legacy [p12:s4] still parsed for old messages.
 PAGE_CITATION_PATTERN = re.compile(r'\[p(\d+)\]')
 BOOK_CITATION_PATTERN = re.compile(r'\[(b\d+)\s*p(\d+)\]', re.IGNORECASE)
 LEGACY_CITATION_PATTERN = re.compile(r'\[p(\d+):s(\d+)\]')
 
 
 def assign_book_labels(chunks: list[dict]) -> dict[str, str]:
-    """Map 'b1', 'b2', ... to document ids in order of first appearance.
-
-    Deterministic for a given chunk list, so the agent that writes the context
-    and the agent that checks the answer arrive at the same labels.
-    """
     labels: dict[str, str] = {}
     seen: set[str] = set()
     for chunk in chunks or []:
@@ -50,7 +31,6 @@ def citation_tag(label: str | None, page: int) -> str:
 
 
 def strip_citation_tags(text: str) -> str:
-    """Remove page citation tags and collapse whitespace."""
     cleaned = LEGACY_CITATION_PATTERN.sub('', text or '')
     cleaned = BOOK_CITATION_PATTERN.sub('', cleaned)
     cleaned = PAGE_CITATION_PATTERN.sub('', cleaned)
@@ -58,7 +38,6 @@ def strip_citation_tags(text: str) -> str:
 
 
 def is_citation_only(text: str, *, min_words: int = 18) -> bool:
-    """True when the model returned mostly citation tags with no real explanation."""
     prose = strip_citation_tags(text)
     if not prose or prose.lower() in {'references:', 'references', 'refs:'}:
         return True
@@ -66,7 +45,6 @@ def is_citation_only(text: str, *, min_words: int = 18) -> bool:
 
 
 def extract_citation_refs(text: str) -> list[tuple[str | None, int]]:
-    """Ordered unique (book label or None, page) pairs from every tag form."""
     found: list[tuple[int, str | None, int]] = []
     for match in BOOK_CITATION_PATTERN.finditer(text or ''):
         found.append((match.start(), match.group(1).lower(), int(match.group(2))))
@@ -83,18 +61,11 @@ def extract_citation_refs(text: str) -> list[tuple[str | None, int]]:
 
 
 def parse_citation_tag(tag: str) -> tuple[str | None, int] | None:
-    """Parse one tag such as '[p3]', '[b2 p3]' or '[p3:s1]'."""
     refs = extract_citation_refs(tag)
     return refs[0] if refs else None
 
 
 def resolve_document_id(page: int, sources: list[dict], label: str | None = None) -> str | None:
-    """Pick the document a citation points to among the retrieved sources.
-
-    With a book label the match is exact. Without one, a page found in a single
-    book resolves to it; a page found in several books falls back to the first,
-    which is why labelled tags exist.
-    """
     if label:
         for source in sources:
             if str(source.get('book_label') or '').lower() == label.lower():
@@ -112,11 +83,9 @@ def resolve_document_id(page: int, sources: list[dict], label: str | None = None
 
 
 def pdf_href(document_id: str, page: int) -> str:
-    """Build a viewer URL for one page."""
     return f'/pdf/{quote(document_id, safe="")}?page={page}'
 
 
 def says_not_covered(text: str) -> bool:
-    """Whether an answer opens by saying the books have nothing on the question."""
     opening = re.sub(r'[^a-z ]', '', text.replace('\u2019', "'").lower()).strip()
     return opening.startswith(re.sub(r'[^a-z ]', '', NOT_COVERED.lower()))

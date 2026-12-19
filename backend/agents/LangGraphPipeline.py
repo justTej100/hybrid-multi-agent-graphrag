@@ -1,19 +1,3 @@
-"""
-Pipeline
---------
-Wires the four agents into a LangGraph state machine:
-
-    RefinerAgent -> QueryAgent -> ResponseAgent -> EvalAgent
-         ^                                             |
-         |______________ retry (fail) ________________|
-
-Run the compiled graph with `.ainvoke()`. Pass `llm=` and `retriever=` to
-`build_pipeline` when tests need to stand in for Gemini and pgvector.
-
-Which model each agent talks to: `llm_providers.py` (settings) and `llm_policy.py`
-(who may use what).
-"""
-
 import os
 from typing import Literal, Optional
 
@@ -33,7 +17,6 @@ StudyMode = Literal['chat', 'quiz', 'flashcards', 'summary', 'tutor']
 
 
 def get_llm(provider: Optional[str] = None):
-    """One model for command line tools, such as drafting benchmark questions."""
     name = (provider or os.getenv('LLM_PROVIDER') or DEFAULT_PROVIDER).lower()
     known = providers()
     if name not in known:
@@ -48,11 +31,11 @@ class PipelineState(TypedDict, total=False):
     retrieval_mode: Optional[str]
     retrieval_meta: Optional[dict]
     tutor_plan: Optional[dict]
-    exercise: Optional[dict]  # {question, solution}, private to the planner and the checker
+    exercise: Optional[dict]
 
     refined_query: Optional[str]
-    steps: Optional[list[str]]  # smaller searches, when one is not enough
-    extra_calls: int  # model calls spent on filling in steps, over all retries
+    steps: Optional[list[str]]
+    extra_calls: int
     retrieved_chunks: Optional[list[dict]]
     retrieved_graph_facts: Optional[list[str]]
 
@@ -74,13 +57,6 @@ def build_pipeline(
     is_admin: bool = False,
     used: dict[str, list[str]] | None = None,
 ):
-    """Compile the study graph. `llm` and `retriever` override the real services.
-
-    `provider` is the one the person picked, if any. The agents' models depend on
-    `is_admin`, because guests may not cost money. `used` collects which model
-    each agent really used.
-    """
-
     def model(role: str):
         return llm if llm is not None else AgentModel(role, models_for(role, is_admin=is_admin, picked=provider), used)
 

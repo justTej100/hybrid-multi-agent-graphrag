@@ -1,11 +1,3 @@
-"""Pure functions for graph retrieval: no database access, easy to test.
-
-The graph stores entities, entity-to-entity edges, and "mentions" that tie an
-entity to the (book, page) where it was found. Retrieval turns a question into
-seed entities, spreads weight along edges, and ranks the pages that mention
-the weighted entities.
-"""
-
 from __future__ import annotations
 
 import math
@@ -25,7 +17,6 @@ DEFAULT_DECAY = 0.5
 
 
 def entity_key(name: str) -> str:
-    """Normalise an entity name so 'Confidence Intervals' and 'confidence interval' match."""
     text = re.sub(r'[^a-z0-9\s\-]', ' ', (name or '').lower())
     words = text.split()
     if not words:
@@ -37,7 +28,6 @@ def entity_key(name: str) -> str:
 
 
 def query_ngrams(query: str) -> list[str]:
-    """Candidate entity keys from a question: 1 to 4 word n-grams, longest first."""
     tokens = re.findall(r'[a-z0-9][a-z0-9\-]*', (query or '').lower())
     seen: set[str] = set()
     grams: list[str] = []
@@ -57,11 +47,6 @@ def query_ngrams(query: str) -> list[str]:
 
 
 def seed_weights(matched: dict[str, int], mention_counts: dict[str, int]) -> dict[str, float]:
-    """Weight each seed entity: longer names and rarer entities count for more.
-
-    `matched` maps entity key -> number of words in the matched n-gram.
-    `mention_counts` maps entity key -> number of pages that mention it.
-    """
     weights: dict[str, float] = {}
     for key, words in matched.items():
         mentions = max(1, mention_counts.get(key, 1))
@@ -73,12 +58,6 @@ def seed_weights(matched: dict[str, int], mention_counts: dict[str, int]) -> dic
 def add_meaning(
     seeds: dict[str, float], similar: dict[str, float], mention_counts: dict[str, int], threshold: float
 ) -> dict[str, float]:
-    """Add concepts that are close in meaning to the question.
-
-    `similar` maps entity key -> similarity, all at or above `threshold`. They
-    count for less than a named concept: at most its weight, and at most half of
-    it when the question also names one.
-    """
     most = 0.5 if seeds else 1.0
     combined = dict(seeds)
     plain = seed_weights(dict.fromkeys(similar, 1), mention_counts)
@@ -94,10 +73,6 @@ def spread(
     neighbours_by_hop: list[dict[str, set[str]]],
     decay: float = DEFAULT_DECAY,
 ) -> dict[str, float]:
-    """Give every entity within a few hops a share of the seed weight.
-
-    `neighbours_by_hop[h]` maps an entity key to its neighbours found at hop h+1.
-    """
     scores: dict[str, float] = defaultdict(float)
     for key, weight in seeds.items():
         scores[key] += weight
@@ -117,11 +92,6 @@ def spread(
 def strongest_neighbours(
     rows: list[dict], weights: dict[str, float], seen: set[str], book_ids: list[str] | None, limit: int
 ) -> list[str]:
-    """Which new neighbours to continue from when a concept touches more than `limit` others.
-
-    `rows` are statements of relationships, one per page that makes them. A neighbour counts for
-    every page of the searched books that links it to a concept in `weights`, times that concept's weight.
-    """
     allowed = {str(book) for book in book_ids} if book_ids is not None else None
     support: dict[str, float] = {}
     for row in rows:
@@ -136,7 +106,6 @@ def rank_pages(
     entity_scores: dict[str, float],
     mentions: list[tuple[str, str, int]],
 ) -> list[dict]:
-    """Rank (book_id, page) by the summed score of the entities mentioned there."""
     page_scores: dict[tuple[str, int], float] = defaultdict(float)
     page_entities: dict[tuple[str, int], list[str]] = defaultdict(list)
     for key, book_id, page in mentions:

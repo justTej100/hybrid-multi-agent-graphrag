@@ -1,11 +1,3 @@
-"""Does the app say so when the books do not cover a question?
-
-This asks the whole app, not only the search, because "I don't know" is
-something the answer says. Every question goes through every retrieval mode.
-Unanswerable questions should be turned down, and answerable ones should not:
-an app that always says no would score perfectly on the first alone.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -13,7 +5,6 @@ from typing import Awaitable, Callable
 
 from evaluation.dataset import DatasetError, Question
 
-# Failures in a row after which the rest would only fail too: a spent quota, a wrong key.
 GIVE_UP = 3
 
 
@@ -29,7 +20,6 @@ Ask = Callable[[Question, str], Awaitable[bool]]
 
 
 async def ask_app(question: Question, mode: str, provider: str | None = None, study: str = 'chat') -> bool:
-    """Ask as the admin would, with the models set up for the admin. True when the app says it is not covered."""
     from agents.service import run_study
 
     result = await run_study(

@@ -1,11 +1,5 @@
 from __future__ import annotations
 
-"""The kinds of link the graph may hold, with the meaning the extractor is given for each.
-
-Chosen to fit any textbook, from biology to databases. Anything else the model
-invents is dropped, so the graph keeps a small, readable vocabulary.
-"""
-
 RELATIONSHIPS = {
     'IS_A': 'source is a kind of target',
     'PART_OF': 'source is a component or stage of target',

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-"""The chat model each agent talks to: a list of models that stand in for one another."""
-
 from typing import Callable
 
 from langchain_core.exceptions import OutputParserException
@@ -14,11 +12,10 @@ from llm_providers import GEMINI, Choice
 
 
 def open_client(choice: Choice, hurry: bool = False):
-    """A LangChain chat model. `hurry` gives up quickly, for when another model is waiting."""
     if choice.provider.name == GEMINI:
         from langchain_google_genai import ChatGoogleGenerativeAI
 
-        limits = {'timeout': HURRY_SECONDS, 'max_retries': 1} if hurry else {}  # 1 means one attempt here
+        limits = {'timeout': HURRY_SECONDS, 'max_retries': 1} if hurry else {}
         return ChatGoogleGenerativeAI(model=choice.model, google_api_key=choice.key.value, temperature=0, **limits)
 
     from langchain_openai import ChatOpenAI
@@ -32,8 +29,6 @@ def open_client(choice: Choice, hurry: bool = False):
 
 
 class AgentModel(Runnable):
-    """Looks like one chat model to an agent, and notes in `used` which one really answered."""
-
     def __init__(self, role: str, choices: list[Choice], used: dict[str, list[str]] | None = None, prepare=None, structured=False):
         self.role = role
         self.choices = choices
@@ -72,7 +67,6 @@ class AgentModel(Runnable):
         if isinstance(exc, (OutputParserException, ValidationError)):
             exc = NoStructuredAnswer()
         if not attempts.failed(choice, exc):
-            # Without the original error: its text can hold part of a key or the book.
             raise explain(self.role, choice, exc) from None
 
     def invoke(self, input, config=None, **kwargs):

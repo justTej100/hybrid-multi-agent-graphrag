@@ -1,25 +1,3 @@
-"""
-TutorAgent
-----------
-A Socratic tutor built from two small steps, so that deciding what to do is kept
-apart from writing the reply:
-
-  1. plan   Decide what the student has shown, which single idea they should reach
-            next (the "target idea"), and the next move: ask, hint, probe a
-            misconception, confirm and extend, or reveal.
-  2. write  Write a short reply that carries out that move and, unless the move
-            is "reveal" or "confirm_and_extend", does not state the target idea.
-
-EvalAgent then runs `make_leak_checker` on the reply. Tutors drift toward giving
-the answer when a student pushes, so a reply that gives it away is rewritten, and
-if it still does after the retries it is replaced by the plan's safe question.
-
-With an exercise from the book, the planner also sees the printed solution, to
-check the student's attempt against it. Nobody else does: the writer gets only the
-plan, and no move may state the solution. Showing it is a button in the app, not
-the tutor's decision, so no clever message can talk the tutor into it.
-"""
-
 from __future__ import annotations
 
 import re
@@ -33,13 +11,9 @@ from agents.steps import readable
 from citations import NOT_COVERED
 from maths import RULE as MATHS_RULE
 
-# Moves that may state the idea. Everything else must only ask or hint.
 REVEALING_MOVES = {'reveal', 'confirm_and_extend'}
 
-# Used when the replies about an exercise keep giving it away. Fixed, because a model that has
-# seen the solution would otherwise write it.
 EXERCISE_FALLBACK = 'What have you worked out so far, and which part of the exercise are you least sure about?'
-# This many words in a row from the solution, that the student has not written, count as giving it away.
 COPIED_WORDS = 6
 
 
@@ -149,18 +123,16 @@ def _words(text: str) -> list[str]:
 
 
 def copies_solution(draft: str, solution: str, known: str) -> bool:
-    """True when the draft repeats the solution word for word, beyond what is in `known`. Needs no model."""
     words = _words(solution)
     size = min(COPIED_WORDS, len(words))
     if len(''.join(words)) < 3:
-        return False  # "4" or "b" is in many harmless sentences. The model judges those
+        return False
     said, seen = f' {" ".join(_words(draft))} ', f' {" ".join(_words(known))} '
     runs = (f' {" ".join(words[start : start + size])} ' for start in range(len(words) - size + 1))
     return any(run in said and run not in seen for run in runs)
 
 
 def exercise_block(exercise: dict) -> str:
-    """Tells the planner about the exercise and its solution."""
     return (
         'The student works on this EXERCISE from the book:\n'
         f'{exercise["question"]}\n\n'
@@ -175,7 +147,6 @@ def exercise_block(exercise: dict) -> str:
 
 
 def _exercise_plan(plan: TutorPlan) -> TutorPlan:
-    """Hold the plan to what an exercise allows, whatever the model chose."""
     changes: dict = {'fallback_question': EXERCISE_FALLBACK, 'step': 0}
     if plan.move == 'reveal':
         changes.update(move='hint', hint_level=3)
@@ -185,12 +156,10 @@ def _exercise_plan(plan: TutorPlan) -> TutorPlan:
 
 
 def feedback_block(feedback: str | None) -> str:
-    """Reviewer feedback for the writer, or nothing."""
     return f'The reviewer rejected your previous draft. Fix this:\n{feedback}\n\n' if feedback else ''
 
 
 def steps_block(steps: list[str] | None) -> str:
-    """Tells the planner to take a question with several steps one step at a time."""
     if not steps:
         return ''
     lines = '\n'.join(f'{number}. {step}' for number, step in enumerate(readable(steps), start=1))
@@ -204,17 +173,11 @@ def steps_block(steps: list[str] | None) -> str:
 
 
 def later_steps(steps: list[str] | None, plan: dict) -> list[str]:
-    """The steps after the one being worked on. Their answers are still the student's to find.
-
-    The plan carries the steps its number was chosen from. A retry keeps the plan but may split the
-    question differently, and then the number would point to the wrong step of `steps`.
-    """
     steps = plan.get('steps', steps)
     return readable(steps or [])[max(int(plan.get('step') or 1), 1) :]
 
 
 def make_tutor_writer(llm) -> Callable[[dict, str], Awaitable[tuple[str, dict]]]:
-    """Return async fn(state, context) -> (reply text, plan dict)."""
     plan_chain = PLAN_PROMPT | llm.with_structured_output(TutorPlan)
     write_chain = WRITE_PROMPT | llm
 
@@ -222,7 +185,6 @@ def make_tutor_writer(llm) -> Callable[[dict, str], Awaitable[tuple[str, dict]]]
         conversation = state['user_input']
         existing = state.get('tutor_plan')
         exercise = state.get('exercise')
-        # A retry keeps the plan so the writer is judged against the same target.
         if existing and state.get('eval_feedback'):
             plan, steps = TutorPlan(**existing), existing.get('steps')
         else:
@@ -265,7 +227,6 @@ def make_tutor_writer(llm) -> Callable[[dict, str], Awaitable[tuple[str, dict]]]
 
 
 def make_leak_checker(llm) -> Callable[[str, dict, list[str]], Awaitable[LeakCheck]]:
-    """Return async fn(draft, plan, later steps). A plan whose move may state its idea is checked for later steps only."""
     chain = LEAK_PROMPT | llm.with_structured_output(LeakCheck)
 
     async def check(draft: str, plan: dict, later: list[str]) -> LeakCheck:
@@ -277,7 +238,6 @@ def make_leak_checker(llm) -> Callable[[str, dict, list[str]], Awaitable[LeakChe
 
 
 def make_exercise_checker(llm) -> Callable[[str, dict, str], Awaitable[bool]]:
-    """Return async fn(draft, exercise, conversation) -> whether the draft gives the solution away. Every move is checked."""
     chain = EXERCISE_LEAK_PROMPT | llm.with_structured_output(LeakCheck)
 
     async def check(draft: str, exercise: dict, conversation: str) -> bool:

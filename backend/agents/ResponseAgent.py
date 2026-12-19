@@ -1,13 +1,3 @@
-"""
-ResponseAgent
--------------
-Writes the student-facing draft from retrieved chunks.
-- chat / summary: prose with [pN] page citations
-- tutor: a Socratic reply (see TutorAgent)
-- quiz / flashcards: structured output, with page tags on every item. No items means
-  the books do not cover the topic
-"""
-
 import json
 from typing import Callable, List
 
@@ -126,7 +116,6 @@ FLASHCARD_PROMPT = ChatPromptTemplate.from_messages(
 
 
 def _format_context(chunks: list[dict] | None, graph_facts: list[str] | None) -> str:
-    """Excerpts tagged for citation. Tags carry a book label only when several books appear."""
     labels = assign_book_labels(chunks or [])
     label_of = {document_id: label for label, document_id in labels.items()}
     multiple = len(labels) > 1
@@ -140,7 +129,6 @@ def _format_context(chunks: list[dict] | None, graph_facts: list[str] | None) ->
 
 
 def _mended(value):
-    """Structured answers with the backslashes of their formulas put back."""
     if isinstance(value, str):
         return mend(value)
     if isinstance(value, list):
@@ -149,19 +137,16 @@ def _mended(value):
 
 
 def _tags(citations: list[str]) -> list[str]:
-    """The page tags among these, each in the usual form. Models also write p3 without brackets."""
     refs = [ref for text in citations for ref in extract_citation_refs(text if '[' in text else f'[{text.strip()}]')]
     return [citation_tag(label, page) for label, page in dict.fromkeys(refs)]
 
 
 def _items(key: str, answer: BaseModel | None) -> dict:
-    """The questions or cards the model wrote, ready to check."""
     items = _mended(answer.model_dump())[key] if answer else []
     return {key: [{**item, 'citations': _tags(item['citations'])} for item in items]}
 
 
 def make_response_node(llm, tutor_llm=None) -> Callable[[dict], dict]:
-    """Return an async LangGraph node bound to the given LLM client. Tutor replies can have their own."""
     answer_chain = ANSWER_PROMPT | llm | StrOutputParser()
     summary_chain = SUMMARY_PROMPT | llm | StrOutputParser()
     quiz_chain = QUIZ_PROMPT | llm.with_structured_output(QuizSet)
@@ -177,7 +162,6 @@ def make_response_node(llm, tutor_llm=None) -> Callable[[dict], dict]:
 
         structured = None
         if mode == 'quiz':
-            # Without excerpts there is no page to cite, so there is nothing to ask.
             structured = _items('questions', await quiz_chain.ainvoke(payload) if chunks else None)
             draft = json.dumps(structured, indent=2, ensure_ascii=False) if structured['questions'] else NOT_COVERED
         elif mode == 'flashcards':

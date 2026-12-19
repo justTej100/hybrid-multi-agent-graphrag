@@ -1,12 +1,3 @@
-"""
-RefinerAgent
-------------
-LCEL chain: prompt -> llm -> string output.
-Rewrites raw user input (+ EvalAgent feedback on retry) into a retrieval-
-ready query (answer mode) or topic description (quiz mode). A question that needs
-several facts also gets a list of smaller searches (see steps.py).
-"""
-
 from typing import Callable
 
 from langchain_core.prompts import ChatPromptTemplate
@@ -44,9 +35,6 @@ QUIZ_PROMPT = ChatPromptTemplate.from_messages(
 
 
 def make_refiner_node(llm) -> Callable[[dict], dict]:
-    """
-    Returns an async LangGraph node function bound to the given LLM client.
-    """
     answer_chain = ANSWER_PROMPT | llm | StrOutputParser()
     quiz_chain = QUIZ_PROMPT | llm | StrOutputParser()
 

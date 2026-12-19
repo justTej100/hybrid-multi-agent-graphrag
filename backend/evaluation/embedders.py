@@ -1,14 +1,3 @@
-"""Compare embedding models on the same questions.
-
-Each model searches the same chunks of the same books, so only the vectors
-differ. Vectors the app already has are read from the database. The others are
-made here and kept in a file next to the results, never in the database, so the
-live search is not touched and an interrupted run carries on.
-
-The search is exact: every chunk is compared. The app uses an index, which can
-miss a few, and that would blur the comparison.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -27,7 +16,6 @@ from ingestion.embeddings import MAX_BATCH, Embedder, get_embedder
 from ingestion.errors import as_blocked, describe, status_code
 from ingestion.pacing import EmbeddingBudget
 
-# Gemini has limits per minute and per day. If waiting a minute this often does not help, it is the daily one.
 WAITS = 2
 
 
@@ -39,7 +27,6 @@ class Model:
 
 
 def _bge() -> Model:
-    """The app's own model, counted towards the same daily allowance as the app."""
     embedder = get_embedder()
     books, questions = EmbeddingBudget.for_books(), EmbeddingBudget.for_questions()
     return Model(
@@ -77,8 +64,6 @@ MODELS: dict[str, Callable[[], Model]] = {'bge': _bge, 'gemini': _gemini}
 
 
 class VectorFile:
-    """Vectors on disk, one per line, added as they are made. Holds hashes of the texts, not the texts."""
-
     def __init__(self, path: Path):
         self._path = path
         self._vectors: dict[str, array] = {}
@@ -90,7 +75,7 @@ class VectorFile:
                 key, data = json.loads(line)
                 self._vectors[key] = array('f', base64.b64decode(data))
             except ValueError:
-                continue  # cut off when a run was killed
+                continue
         if text and not text.endswith('\n'):
             with path.open('a', encoding='utf-8') as file:
                 file.write('\n')
@@ -116,8 +101,6 @@ def _unit(vector) -> array:
 
 
 class ExactSearch:
-    """One model's vectors for the whole library, compared one by one."""
-
     def __init__(self, name: str, model: Model, file: VectorFile):
         self.name = name
         self._model = model
@@ -133,7 +116,7 @@ class ExactSearch:
 
     async def load(self, document_ids: list[str], progress=print) -> None:
         chunks = await chunks_with_vectors(document_ids, self._model.embedder.model)
-        missing: dict[str, dict[str, str]] = {}  # title -> key -> text, so equal texts are embedded once
+        missing: dict[str, dict[str, str]] = {}
         for chunk in chunks:
             chunk['key'] = VectorFile.key('passage', chunk['title'], chunk['text'])
             if chunk['vector'] is None and self._file.get(chunk['key']) is None:
@@ -151,7 +134,6 @@ class ExactSearch:
         self._chunks = [(chunk, _unit(chunk.pop('vector') or self._file.get(chunk['key']))) for chunk in chunks]
 
     async def prepare(self, questions: list[str]) -> None:
-        """Embed the questions beforehand, so waiting for a limit does not end up in the timings."""
         for question in questions:
             key = VectorFile.key('question', question)
             if self._file.get(key) is None:
@@ -169,7 +151,6 @@ class ExactSearch:
 async def open_searches(
     names: list[str], folder: Path, document_ids: list[str], questions: list[str], progress=print
 ) -> dict[str, ExactSearch]:
-    """A search per model name, with everything embedded."""
     searches = {}
     for name in names:
         model = MODELS[name]()

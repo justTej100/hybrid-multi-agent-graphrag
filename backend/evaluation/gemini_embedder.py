@@ -1,9 +1,3 @@
-"""gemini-embedding-2, only here so the benchmark can compare it with the model the app uses.
-
-It takes no task_type. The task goes in the text instead, in one form for
-questions and another for passages: https://aistudio.google.com/docs/embeddings
-"""
-
 from __future__ import annotations
 
 from ingestion.embeddings import MAX_BATCH, VECTOR_SIZE
@@ -21,8 +15,6 @@ def document_text(passage: str, title: str = '') -> str:
 
 
 class GeminiEmbedder:
-    """gemini-embedding-2 at 768 dimensions. The model normalises shortened vectors itself."""
-
     def __init__(self, api_key: str, model: str = GEMINI_MODEL):
         from google import genai
         from google.genai import types
@@ -33,7 +25,6 @@ class GeminiEmbedder:
         self._config = types.EmbedContentConfig(output_dimensionality=VECTOR_SIZE)
 
     def _embed(self, texts: list[str]) -> list[list[float]]:
-        # One Content per text. A plain list of strings would come back as a single merged vector.
         contents = [self._types.Content(parts=[self._types.Part(text=text)]) for text in texts]
         response = self.client.models.embed_content(model=self.model, contents=contents, config=self._config)
         vectors = [list(embedding.values) for embedding in response.embeddings or []]
@@ -45,7 +36,6 @@ class GeminiEmbedder:
         return self._embed([query_text(text)])[0]
 
     def embed_documents(self, texts: list[str], title: str = '') -> list[list[float]]:
-        """One request for up to MAX_BATCH passages from the same book."""
         if not texts:
             return []
         if len(texts) > MAX_BATCH:

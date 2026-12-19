@@ -1,22 +1,3 @@
-"""
-QueryAgent
-----------
-Two ways to retrieve, chosen by `state["retrieval_mode"]`:
-
-  "auto" (default)  The LLM decides which tool(s) to call (vector_search,
-                    graph_search). Execution is dispatched to the async
-                    retrieval helpers, because those need `await`.
-  "vector" | "graph" | "hybrid"
-                    No LLM decision. The named strategy from `retrieval.py`
-                    runs, the same code the benchmark scores.
-
-A question the Refiner split into steps skips that decision: every step runs the
-named strategy (hybrid for "auto") and the page rankings are merged.
-
-`state["scope"]` is the same scope dict the API uses
-({"type": "library"} or {"type": "document", "document_id": "..."}).
-"""
-
 import asyncio
 import logging
 from typing import Awaitable, Callable
@@ -34,17 +15,19 @@ from retrieval import MODES, Retrieval, merge, retrieve
 Retriever = Callable[[str, dict | None], Awaitable[list[dict]]]
 
 
-@tool
+@tool(
+    description='Search the vector store for document chunks relevant to the query.\n'
+    "Best for specific, fact-level questions ('what does page 12 say about X')."
+)
 def vector_search(query: str) -> str:
-    """Search the vector store for document chunks relevant to the query.
-    Best for specific, fact-level questions ('what does page 12 say about X')."""
     raise NotImplementedError('executed via query_agent node, not called directly')
 
 
-@tool
+@tool(
+    description='Traverse the knowledge graph for relationships and higher-level context.\n'
+    "Best for 'how do these things relate' or 'summarize across documents' questions."
+)
 def graph_search(query: str) -> str:
-    """Traverse the knowledge graph for relationships and higher-level context.
-    Best for 'how do these things relate' or 'summarize across documents' questions."""
     raise NotImplementedError('executed via query_agent node, not called directly')
 
 
@@ -53,7 +36,6 @@ MAX_SEARCHES = 4
 
 
 async def _run_vector_search(query: str, scope: dict | None, candidates: int = CANDIDATES) -> list[dict]:
-    """Return chunk dicts with page_number and text so later agents can cite pages."""
     from data.documents import get_scope_document_ids
     from retrieval import search_chunks
 
@@ -65,10 +47,6 @@ async def _run_vector_search(query: str, scope: dict | None, candidates: int = C
 
 
 async def _run_graph_search(query: str, scope: dict | None, embedded: str) -> str:
-    """Return related-concept lines, or an empty string when the graph is off.
-
-    `embedded` is a text the vector search embeds anyway, so meaning costs nothing extra here.
-    """
     from data.documents import get_scope_document_ids
     from knowledge_graph.service import get_kg_adapter
     from retrieval import vector_for_graph
@@ -81,7 +59,7 @@ async def _run_graph_search(query: str, scope: dict | None, embedded: str) -> st
     if scope and scope.get('type') == 'document':
         document_ids = await get_scope_document_ids(scope)
         if not document_ids:
-            return ''  # not ready, or gone. Without a book the graph would search them all.
+            return ''
         book_id = document_ids[0]
 
     try:
@@ -103,11 +81,9 @@ async def _run_graph_search(query: str, scope: dict | None, embedded: str) -> st
 
 
 def make_query_node(llm, retriever: Retriever | None = None) -> Callable[[dict], dict]:
-    """Return an async LangGraph node. Run the graph with `.ainvoke()`."""
     llm_with_tools = llm.bind_tools(TOOLS)
 
     async def search_steps(steps: list[str], scope: dict | None, mode: str, used: list[int]) -> Retrieval:
-        """Run the steps in order. `used` counts the extra model calls, also when this fails."""
         results: list[Retrieval] = []
         searched: list[str] = []
         for number, step in enumerate(steps):
@@ -177,7 +153,6 @@ def make_query_node(llm, retriever: Retriever | None = None) -> Callable[[dict],
         )
         ai_msg = await llm_with_tools.ainvoke([HumanMessage(content=instruction)])
 
-        # A model that asks for a dozen searches would use up the day's allowance for everyone.
         tool_calls = ai_msg.tool_calls[:MAX_SEARCHES] or [
             {'name': 'vector_search', 'args': {'query': query}},
         ]
@@ -206,7 +181,6 @@ def make_query_node(llm, retriever: Retriever | None = None) -> Callable[[dict],
                     graph_facts.append(result)
 
         if not chunks:
-            # The model chose only the graph, or the graph found nothing. Never answer from no text.
             chunks = await search(query)
 
         return {

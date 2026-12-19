@@ -1,15 +1,3 @@
-"""Command line for the retrieval benchmark.
-
-Run from backend:
-
-    python -m evaluation demo                      # offline smoke test, no keys needed
-    python -m evaluation generate --out ../eval/questions.json --single 20 --cross-chapter 10 --cross-book 10
-    python -m evaluation review   ../eval/questions.json
-    python -m evaluation run      ../eval/questions.json --modes vector,graph,hybrid
-    python -m evaluation answers  ../eval/questions.json --modes vector,hybrid
-    python -m evaluation embedders ../eval/questions.json --models bge,gemini
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -45,7 +33,7 @@ def _csv_modes(text: str) -> list[str]:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog='python -m evaluation', description=__doc__.split('\n\n')[0])
+    parser = argparse.ArgumentParser(prog='python -m evaluation', description='Command line for the retrieval benchmark.')
     sub = parser.add_subparsers(dest='command', required=True)
 
     run = sub.add_parser('run', help='score retrieval modes on a question file')
@@ -125,7 +113,6 @@ async def _answers(args: argparse.Namespace, questions: list[Question], out_dir:
 
 
 def _with_pages(questions: list[Question]) -> list[Question]:
-    """The questions a search can be scored on. The others have no right page to find."""
     kept = [question for question in questions if question.answerable]
     if len(kept) < len(questions):
         _print(f'{len(questions) - len(kept)} unanswerable question(s) left out. `answers` uses them.\n')
@@ -204,7 +191,7 @@ def cmd_review(args: argparse.Namespace) -> int:
 
 
 def cmd_demo(args: argparse.Namespace) -> int:
-    os.environ['DATABASE_URL'] = ''  # the toy books stay in memory, whatever .env says
+    os.environ['DATABASE_URL'] = ''
 
     from evaluation.demo import build_demo_library
 

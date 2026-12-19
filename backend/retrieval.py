@@ -1,17 +1,3 @@
-"""One entry point for every retrieval strategy.
-
-    vector  : embedding similarity over chunks (pgvector)
-    graph   : knowledge-graph entity match + spreading weight, ranked by page
-    hybrid  : reciprocal-rank fusion of the vector and graph page rankings
-
-The best results then get a second look by a reranker, if there is one (reranking.py).
-
-Every mode returns the same thing: a ranked list of (document, page) hits plus
-context chunks for the answer model. The evaluation harness scores the ranked
-pages, and the chat pipeline reads the chunks, so what gets benchmarked is
-exactly what the tutor sees.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -36,7 +22,7 @@ Retriever = Callable[[str, dict | None], Awaitable[list[dict]]]
 
 
 class GraphUnavailable(RuntimeError):
-    """The knowledge graph is not configured or holds nothing for this query."""
+    pass
 
 
 @dataclass
@@ -61,7 +47,6 @@ class Retrieval:
 
 
 def _pages_from_chunks(chunks: list[dict]) -> list[PageHit]:
-    """Collapse ranked chunks into ranked pages, keeping each page's best position."""
     hits: dict[tuple[str, int], PageHit] = {}
     for chunk in chunks:
         key = (str(chunk['document_id']), int(chunk['page_number']))
@@ -72,7 +57,6 @@ def _pages_from_chunks(chunks: list[dict]) -> list[PageHit]:
 
 
 def _fuse(*rankings: list[PageHit]) -> list[PageHit]:
-    """Reciprocal-rank fusion: each ranking adds 1 / (RRF_K + rank) to a page's score."""
     fused: dict[tuple[str, int], PageHit] = {}
     for ranking in rankings:
         for rank, hit in enumerate(ranking, start=1):
@@ -82,13 +66,11 @@ def _fuse(*rankings: list[PageHit]) -> list[PageHit]:
     return sorted(fused.values(), key=lambda hit: (-hit.score, hit.document_id, hit.page_number))
 
 
-# Vectors of the last questions, so that a question is embedded once however many searches use it.
 _KEEP_VECTORS = 256
 _vectors: OrderedDict[tuple[str, str], list[float]] = OrderedDict()
 
 
 async def question_vector(query: str) -> tuple[list[float], str]:
-    """The question's embedding and the model that made it."""
     from ingestion.embeddings import get_embedder
     from ingestion.pacing import EmbeddingBudget
 
@@ -102,7 +84,6 @@ async def question_vector(query: str) -> tuple[list[float], str]:
 
 
 async def vector_for_graph(query: str) -> tuple[list[float] | None, str]:
-    """The same, for finding concepts by meaning. Without it the graph still finds them by name."""
     if not using_postgres():
         return None, ''
     try:
@@ -115,7 +96,6 @@ async def vector_for_graph(query: str) -> tuple[list[float] | None, str]:
 
 
 async def search_chunks(query: str, document_ids: list[str], limit: int = 12) -> list[dict]:
-    """The chunks closest to a question. Embeds the question here, so the data layer never calls a model."""
     if not document_ids:
         return []
     if not using_postgres():
@@ -130,7 +110,6 @@ async def _context_chunks(
     max_pages: int,
     max_chunks: int,
 ) -> list[dict]:
-    """Chunks for the answer model, in page-rank order."""
     by_page: dict[tuple[str, int], list[dict]] = {}
     for chunk in vector_chunks:
         by_page.setdefault((str(chunk['document_id']), int(chunk['page_number'])), []).append(chunk)
@@ -151,7 +130,6 @@ async def _context_chunks(
 
 
 async def merge(results: list[Retrieval], *, k: int = 10, chunk_limit: int = 12) -> Retrieval:
-    """One result from several searches. The best page of each search comes before the second best of any."""
     pages = _fuse(*(result.pages for result in results))[:k]
     found = [chunk for result in results for chunk in result.chunks]
     chunks = await _context_chunks(pages, found, max_pages=k, max_chunks=chunk_limit)
@@ -171,13 +149,6 @@ async def retrieve(
     strict: bool = False,
     candidates: int = CANDIDATES,
 ) -> Retrieval:
-    """Run one retrieval strategy.
-
-    `k` is how many ranked pages to return. `strict=True` raises GraphUnavailable,
-    or the graph's own error, instead of quietly falling back to vector search. The
-    benchmark uses it so a missing graph can never make 'hybrid' secretly equal
-    'vector'. `candidates` is how many chunks the reranker may look at, 0 for none.
-    """
     if mode not in MODES:
         raise ValueError(f'Unknown retrieval mode {mode!r}; use one of {", ".join(MODES)}.')
 
@@ -215,7 +186,7 @@ async def retrieve(
                 logger.warning('The knowledge graph failed (%s)', describe(exc))
                 if mode == 'graph':
                     raise GraphUnavailable('The concept graph did not answer. Try again, or choose another search.') from None
-                meta['graph'] = 'failed'  # hybrid goes on with the vector results
+                meta['graph'] = 'failed'
             else:
                 graph_pages = [
                     PageHit(row['document_id'], int(row['page_number']), float(row['score']), ['graph'])
@@ -244,8 +215,6 @@ async def retrieve(
             by_key = {hit.key: hit for hit in pages}
             best = list(dict.fromkeys((str(chunk['document_id']), int(chunk['page_number'])) for chunk in ordered))
             reranked = [by_key.pop(key) for key in best if key in by_key] + list(by_key.values())
-            # The reranker compares a page with the words of the question. The graph finds pages that matter
-            # without sharing them, so where it had a say, both orders count.
             pages = reranked if mode == 'vector' else _fuse(pages, reranked)
             vector_chunks = ordered + vector_chunks
 
