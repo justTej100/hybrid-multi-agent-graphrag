@@ -1,9 +1,3 @@
-"""In-memory graph store with the same method names as PostgresGraph.
-
-Used by tests and by `python -m evaluation demo` so the graph logic can run
-without a database.
-"""
-
 from __future__ import annotations
 
 from collections import defaultdict
@@ -13,10 +7,9 @@ from math import sqrt, sumprod
 class MemoryGraph:
     def __init__(self) -> None:
         self.entities: dict[str, dict] = {}
-        # (source, target, type) -> {(book, page): evidence}
         self.edges: dict[tuple[str, str, str], dict[tuple[str, int], str]] = {}
         self.mentions_by_entity: dict[str, set[tuple[str, int]]] = defaultdict(set)
-        self.vectors: dict[str, tuple[str, str, list[float]]] = {}  # key -> (model, text, vector)
+        self.vectors: dict[str, tuple[str, str, list[float]]] = {}
 
     def upsert_entity(self, key: str, name: str, entity_type: str, description: str) -> None:
         current = self.entities.get(key)
@@ -37,8 +30,6 @@ class MemoryGraph:
             pages[(str(book_id), int(page_number))] = edge['evidence']
 
     def delete_pages(self, book_id: str, pages: list[int] | None = None) -> None:
-        """Remove what these pages (or the whole book) added, keeping what other pages also state."""
-
         def gone(place: tuple[str, int]) -> bool:
             return place[0] == str(book_id) and (pages is None or place[1] in pages)
 
@@ -126,7 +117,6 @@ class MemoryGraph:
         return dict(entity) if entity else None
 
     def list_entities(self, limit: int) -> list[dict]:
-        """The most-mentioned concepts first, each with its first page."""
         ordered = sorted(
             self.entities.values(),
             key=lambda entity: (-len(self.mentions_by_entity.get(entity['key'], ())), entity['key']),
@@ -149,7 +139,6 @@ class MemoryGraph:
         return rows
 
     def list_edges(self, limit: int, keys: list[str] | None = None) -> list[dict]:
-        """Edges with names resolved. With `keys`, only edges between those concepts."""
         wanted = set(keys) if keys is not None else None
         rows = []
         for (source, target, rel) in sorted(self.edges):

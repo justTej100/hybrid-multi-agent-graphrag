@@ -1,16 +1,5 @@
 from __future__ import annotations
 
-"""Public, read-only view of the knowledge graph.
-
-Anyone can browse it, signed in or not. /graph serves the SPA to a browser
-navigation. The app reads /graph/data. (/graph still answers JSON to a
-non-HTML Accept header, for older clients.)
-
-Excerpts are kept short (EXCERPT_CHARS) and capped per concept, because the
-graph is public and the books may not be yours to republish. Opening the full
-PDF needs a sign-in and still follows the per-book sharing setting.
-"""
-
 import asyncio
 import re
 import threading
@@ -35,7 +24,7 @@ FRONTEND_DIST = Path(__file__).resolve().parents[3] / 'frontend' / 'dist'
 EXCERPT_CHARS = 320
 MAX_EXCERPTS = 6
 
-KEEP_SECONDS = 60  # anyone may ask for the graph, as often as they like, and each time it is the same
+KEEP_SECONDS = 60
 _kept: tuple[float, dict] | None = None
 _loading = threading.Lock()
 
@@ -46,7 +35,6 @@ def _wants_html(request: Request) -> bool:
 
 
 def forget_graph() -> None:
-    """Read it from the database next time (tests)."""
     global _kept
     _kept = None
 
@@ -56,7 +44,7 @@ def _load_graph() -> dict:
     adapter = get_kg_adapter()
     if adapter is None:
         return {'enabled': False, 'nodes': [], 'edges': [], 'totals': {'entities': 0, 'edges': 0}}
-    with _loading:  # of many visitors at once, one asks the database
+    with _loading:
         if _kept is None or time.monotonic() - _kept[0] > KEEP_SECONDS:
             _kept = (time.monotonic(), {'enabled': True, **adapter.list_graph()})
         return _kept[1]
@@ -64,7 +52,6 @@ def _load_graph() -> dict:
 
 @router.get('/graph/data')
 async def graph_data() -> dict:
-    """The graph as JSON. A path of its own, so a browser never serves the cached page in its place."""
     return await asyncio.to_thread(_load_graph)
 
 
@@ -82,13 +69,11 @@ async def graph(request: Request):
 
 
 def excerpt(text: str, term: str, limit: int = EXCERPT_CHARS) -> str:
-    """A short window of `text` around the first mention of `term`, cut at word boundaries."""
     clean = re.sub(r'\s+', ' ', text or '').strip()
     if len(clean) <= limit:
         return clean
     match = re.search(re.escape(term), clean, re.IGNORECASE) if term else None
     if match is None:
-        # Try the term without a trailing plural "s" ("confidence intervals" -> "confidence interval").
         stem = term[:-1] if term.endswith('s') else ''
         match = re.search(re.escape(stem), clean, re.IGNORECASE) if stem else None
     centre = match.start() if match else 0
@@ -107,7 +92,6 @@ def excerpt(text: str, term: str, limit: int = EXCERPT_CHARS) -> str:
 
 
 def _spread_mentions(mentions: list[dict], limit: int) -> list[dict]:
-    """Pick up to `limit` mentions, taking one per book in turn so every book is represented."""
     by_book: dict[str, list[dict]] = {}
     for mention in mentions:
         by_book.setdefault(mention['book_id'], []).append(mention)
@@ -121,7 +105,6 @@ def _spread_mentions(mentions: list[dict], limit: int) -> list[dict]:
 
 @router.get('/graph/concepts/{key}', dependencies=[Depends(limit_public_graph)])
 async def concept(key: str, request: Request) -> dict:
-    """One concept: what it is, short excerpts from the pages that mention it, and its links."""
     adapter = get_kg_adapter()
     if adapter is None:
         raise HTTPException(status_code=404, detail='The knowledge graph is not configured.')
@@ -134,7 +117,6 @@ async def concept(key: str, request: Request) -> dict:
     admin = is_admin_email(email)
     mentions = [m for m in detail['mentions'] if m['book_id'] in documents]
 
-    # The PDF route needs a sign-in, and guests may open only shared books.
     can_open = {book_id: may_open(doc, admin=admin, signed_in=bool(email)) for book_id, doc in documents.items()}
 
     excerpts: list[dict] = []
@@ -157,7 +139,6 @@ async def concept(key: str, request: Request) -> dict:
             }
         )
 
-    # This page is public. A figure is listed only for someone who could open it.
     name = detail['name'].lower()
     figures = [
         figure

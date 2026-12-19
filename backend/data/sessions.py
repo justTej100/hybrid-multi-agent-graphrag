@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-"""The admin's saved study threads."""
-
 import asyncio
 from datetime import datetime, timezone
 from typing import Any
@@ -149,7 +147,6 @@ def _load(session_id: str, email: str) -> dict[str, Any] | None:
 
 
 async def get_study_session(session_id: str, email: str) -> dict[str, Any] | None:
-    """One thread with its messages, if it belongs to `email`."""
     if not using_postgres():
         session = memory.sessions.get(session_id)
         if session is None or session['email'] != email:

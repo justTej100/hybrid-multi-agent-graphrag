@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-"""Admin dashboard endpoints: config, stats, chunk inspection."""
-
 from fastapi import APIRouter, Depends, HTTPException
 
 from api.routers.auth import require_admin
@@ -26,7 +24,6 @@ async def admin_config() -> dict:
 
 @router.get('/models')
 async def admin_models() -> dict:
-    """Which model each agent uses, and whether each provider has a key. Never the keys."""
     return overview()
 
 
@@ -51,7 +48,6 @@ async def admin_stats() -> dict:
         'document_count': len(docs),
         'total_vectors': total_vectors,
         'documents': per_doc,
-        # Chunks without a vector from the current model cannot be found by search.
         'embedding': {**await embedding_status(EMBED_MODEL), 'concepts_missing': await concepts_missing(EMBED_MODEL)},
     }
 

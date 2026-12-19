@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-"""Uploads that have started but are not confirmed. A book exists only once its PDF has arrived."""
-
 import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -11,7 +9,6 @@ from data.connection import connect, execute, fetch_all, fetch_one, using_postgr
 from data.exercises import want, want_in_memory
 from data.pages import set_pages
 
-# An upload may be confirmed for a day. Its file is only cleared away a day after that.
 CONFIRM_HOURS = 24
 FORGET_HOURS = 48
 
@@ -41,7 +38,6 @@ async def create_upload(
 
 
 async def get_upload(upload_id: str) -> dict[str, Any] | None:
-    """An upload that can still be confirmed."""
     if not using_postgres():
         upload = memory.uploads.get(upload_id)
         limit = datetime.now(timezone.utc) - timedelta(hours=CONFIRM_HOURS)
@@ -89,10 +85,6 @@ def _confirm(upload_id: str, page_count: int, skipped: list[int], solutions: lis
 
 
 async def confirm_upload(upload_id: str, page_count: int, skipped: list[int], solutions: list[int] | None = None) -> bool:
-    """Turn the upload into a queued book with the same id. False if it was already confirmed or never existed.
-
-    `solutions` are pages with printed solutions. In a solution manual that is every page not skipped.
-    """
     if using_postgres():
         return await asyncio.to_thread(_confirm, upload_id, page_count, skipped, solutions or [])
     upload = memory.uploads.pop(upload_id, None)
@@ -114,7 +106,6 @@ async def confirm_upload(upload_id: str, page_count: int, skipped: list[int], so
 
 
 async def stale_uploads() -> list[dict[str, Any]]:
-    """Uploads nobody confirmed. Their files can be deleted."""
     if not using_postgres():
         limit = datetime.now(timezone.utc) - timedelta(hours=FORGET_HOURS)
         return [upload for upload in memory.uploads.values() if upload['created_at'] < limit]

@@ -1,11 +1,5 @@
 from __future__ import annotations
 
-"""Guest chat rate limits: cooldown between messages + daily cap.
-
-Admins (ADMIN_EMAIL) skip limits. Guests are keyed by lowercased email.
-The counts are stored by data/usage.py.
-"""
-
 import os
 from datetime import date, datetime, timezone
 from typing import Any
@@ -40,7 +34,6 @@ def _now_utc() -> datetime:
 
 
 async def get_chat_usage(email: str) -> dict[str, Any]:
-    """Today's usage for one email. A row from an earlier day counts as zero."""
     key = email.strip().lower()
     today = _today_utc()
     row = await load_usage(key) or {}
@@ -54,7 +47,6 @@ async def get_chat_usage(email: str) -> dict[str, Any]:
 
 
 def usage_status(usage: dict[str, Any], *, is_admin: bool) -> dict[str, Any]:
-    """Public chat quota snapshot for GET /me."""
     cooldown = guest_cooldown_seconds()
     daily_limit = guest_daily_limit()
     if is_admin:
@@ -91,7 +83,6 @@ def usage_status(usage: dict[str, Any], *, is_admin: bool) -> dict[str, Any]:
 
 
 async def check_and_record_chat(email: str, *, is_admin: bool) -> None:
-    """Allow admins; enforce guest cooldown + daily cap; record a successful attempt."""
     if is_admin:
         return
 
@@ -103,11 +94,10 @@ async def check_and_record_chat(email: str, *, is_admin: bool) -> None:
     if await record_chat(email.strip().lower(), _now_utc(), cooldown, daily_limit):
         return
 
-    # Refused. Look up why, for the message.
     status = usage_status(await get_chat_usage(email), is_admin=False)
     retry_after = status['retry_after_seconds']
     if retry_after or status['remaining_today']:
-        retry_after = retry_after or 1  # the wait ran out between the two questions to the database
+        retry_after = retry_after or 1
         raise HTTPException(
             status_code=429,
             detail={

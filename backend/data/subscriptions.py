@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-"""Flashcard signup: guests subscribe to admin-opened textbooks."""
-
 from typing import Any
 
 from data import memory
@@ -10,7 +8,6 @@ from data.documents import get_document, list_documents
 
 
 async def set_flashcards_open(document_id: str, enabled: bool) -> dict | None:
-    """Toggle whether guests may subscribe to flashcards for this document."""
     pool = await get_pool()
     if pool is None:
         doc = await get_document(document_id)
@@ -36,7 +33,6 @@ async def set_flashcards_open(document_id: str, enabled: bool) -> dict | None:
 
 
 async def subscribe(email: str, document_id: str) -> None:
-    """Subscribe an email to flashcards for an open, ready document."""
     key = email.strip().lower()
     doc = await get_document(document_id)
     if not doc:
@@ -63,7 +59,6 @@ async def subscribe(email: str, document_id: str) -> None:
 
 
 async def unsubscribe(email: str, document_id: str) -> None:
-    """Remove a flashcard subscription."""
     key = email.strip().lower()
     pool = await get_pool()
     if pool is None:
@@ -83,7 +78,6 @@ async def unsubscribe(email: str, document_id: str) -> None:
 
 
 async def list_subscriber_emails(document_id: str) -> list[str]:
-    """Emails subscribed to a document."""
     pool = await get_pool()
     if pool is None:
         return sorted(email for email, doc_id in memory.subscriptions if doc_id == document_id)
@@ -100,7 +94,6 @@ async def list_subscriber_emails(document_id: str) -> list[str]:
 
 
 async def list_flashcard_offers(email: str | None) -> list[dict[str, Any]]:
-    """Ready textbooks open for signup, with subscription state for the viewer."""
     docs = await list_documents()
     offers: list[dict[str, Any]] = []
     for doc in docs:

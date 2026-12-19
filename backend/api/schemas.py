@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-"""Shared Pydantic request/response models used across router modules."""
-
 import re
 from typing import Annotated, Literal
 
@@ -9,19 +7,17 @@ from uuid import UUID
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
-MAX_QUESTION = 4_000  # characters
-MAX_TURN = 8_000  # of an earlier message. The rest is cut off
+MAX_QUESTION = 4_000
+MAX_TURN = 8_000
 
 _CONTROL = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')
 
 
 def _clean(value):
-    """Without control characters. Postgres refuses one of them, and none belongs in text."""
     return _CONTROL.sub('', value) if isinstance(value, str) else value
 
 
 def _clip(length: int) -> BeforeValidator:
-    """Clean, and cut to `length`."""
     return BeforeValidator(lambda value: _clean(value)[:length] if isinstance(value, str) else value)
 
 
@@ -43,7 +39,7 @@ class ChatRequest(BaseModel):
     provider: str = Field('default', max_length=40)
     email_flashcards: bool = False
     session_id: str | None = Field(default=None, max_length=100)
-    exercise_id: UUID | None = None  # tutor only: work on this exercise from the book
+    exercise_id: UUID | None = None
 
 
 class Card(BaseModel):
@@ -53,8 +49,6 @@ class Card(BaseModel):
 
 
 class CardSource(BaseModel):
-    """What is needed to turn a page tag into a link."""
-
     document_id: str | None = Field(default=None, max_length=100)
     page_number: int = -1
     book_label: str | None = Field(default=None, max_length=20)
@@ -83,15 +77,13 @@ class FlashcardBroadcastRequest(FlashcardEmailRequest):
 
 
 class UploadRequest(BaseModel):
-    """What the browser says about a PDF before sending it. Where it is stored is never the browser's choice."""
-
     model_config = ConfigDict(extra='forbid')
 
     title: str = Field(min_length=1, max_length=300)
     description: str | None = Field(default=None, max_length=2000)
     shared: bool = False
     filename: str = Field(max_length=500)
-    manual_for: UUID | None = None  # the book this PDF holds the solutions of
+    manual_for: UUID | None = None
     size: int = Field(gt=0)
 
 
@@ -113,7 +105,7 @@ class PagesRequest(BaseModel):
 class ManualRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
-    book_id: UUID | None  # None makes it an ordinary book again
+    book_id: UUID | None
 
 
 class MatchRequest(BaseModel):
@@ -123,8 +115,6 @@ class MatchRequest(BaseModel):
 
 
 class SolutionDecision(BaseModel):
-    """set: use this text and page. keep: it is right as it is. remove: there is none. undo: match it again."""
-
     model_config = ConfigDict(extra='forbid')
 
     action: Literal['set', 'keep', 'remove', 'undo']

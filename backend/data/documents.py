@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-"""Books: title, status, sharing and where the PDF is stored."""
-
 import asyncio
 from datetime import datetime, timezone
 from typing import Any
@@ -94,7 +92,6 @@ async def list_documents() -> list[dict[str, Any]]:
 
 
 async def _update(document_id: str, **fields: Any) -> None:
-    """Change some columns. Does nothing when the book no longer exists."""
     fields = {key: value for key, value in fields.items() if key in _UPDATABLE}
     if not fields:
         return
@@ -110,7 +107,6 @@ async def _update(document_id: str, **fields: Any) -> None:
 
 
 async def set_document_shared(document_id: str, shared: bool) -> dict[str, Any] | None:
-    """Allow or forbid guests from opening this book's PDF."""
     if await get_document(document_id) is None:
         return None
     await _update(document_id, shared=bool(shared))
@@ -135,7 +131,6 @@ async def update_document_status(
 
 
 def _delete_in_postgres(document_id: str) -> None:
-    # Chunks, vectors, mentions, edges, exercises and subscriptions go with the row (ON DELETE CASCADE).
     with connect() as conn:
         row = conn.execute('SELECT manual_for FROM documents WHERE id = %s FOR UPDATE', (document_id,)).fetchone()
         if row and row['manual_for']:
@@ -146,7 +141,6 @@ def _delete_in_postgres(document_id: str) -> None:
 
 
 async def delete_document(document_id: str) -> None:
-    """Remove a book and everything made from it."""
     document_id = str(document_id)
     store = graph.get_store()
     if using_postgres():
@@ -166,7 +160,6 @@ async def delete_document(document_id: str) -> None:
 
 
 async def get_scope_document_ids(scope: dict | None) -> list[str]:
-    """Document ids a query is allowed to retrieve. Only ready documents qualify, and never a solution manual."""
     documents = await list_documents()
     ready = [str(document['id']) for document in documents if document.get('status') == 'ready' and not document.get('manual_for')]
     if not scope or scope.get('type', 'library') == 'library':

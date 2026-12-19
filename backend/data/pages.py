@@ -1,20 +1,5 @@
 from __future__ import annotations
 
-"""The ingestion queue: one row per page of every book, saying what is done and what is left.
-
-Postgres is the queue. A worker claims pages with FOR UPDATE SKIP LOCKED, so two
-workers never get the same one, and holds them on a lease. Each result is saved
-in the same transaction that marks its page finished, and only while the lease
-is still the worker's own. So a page is never half done, a crashed worker's
-pages come back when the lease runs out, and work on a deleted or skipped page
-is thrown away instead of bringing it back.
-
-Two stages: 'embed' (chunks and vectors) and then 'graph' (concepts). A book is
-ready to study once no page is waiting for the first.
-
-Lock order, to avoid deadlocks: the document row, then page rows, then the graph, then exercises.
-"""
-
 import asyncio
 import uuid
 from dataclasses import dataclass, field
@@ -34,8 +19,6 @@ STAGES = ('embed', 'graph')
 
 @dataclass(frozen=True)
 class Claim:
-    """One page this worker holds."""
-
     document_id: str
     page_number: int
     token: str
@@ -49,18 +32,13 @@ class EmbeddedPage:
 
 
 def _waiting(stage: str) -> str:
-    """SQL: page p still needs this stage."""
     if stage == 'embed':
         return "p.embed_status = 'pending'"
     return "p.embed_status = 'done' AND p.graph_status = 'pending'"
 
 
 def _due(stage: str) -> str:
-    """SQL: page p still needs this stage and has tries left."""
     return f'{_waiting(stage)} AND p.{stage}_tries < {MAX_TRIES}'
-
-
-# ---------------------------------------------------------------- Postgres
 
 
 class _Postgres:
@@ -110,7 +88,6 @@ class _Postgres:
 
     @staticmethod
     def _finish(conn, claim: Claim, changes: str, values: tuple = ()) -> bool:
-        """Mark the page finished if this worker still holds it and the book still exists."""
         if not conn.execute('SELECT 1 FROM documents WHERE id = %s FOR KEY SHARE', (claim.document_id,)).fetchone():
             return False
         updated = conn.execute(
@@ -127,7 +104,6 @@ class _Postgres:
         saved = 0
         with connect() as conn:
             for page in sorted(pages, key=lambda page: (page.claim.document_id, page.claim.page_number)):
-                # A blank page has nothing for the graph either.
                 changes = "embed_status = 'done'" + ('' if page.chunks else ", graph_status = 'done'")
                 if not self._finish(conn, page.claim, changes):
                     continue
@@ -192,7 +168,6 @@ class _Postgres:
                     error_message = CASE WHEN p.done > 0 OR p.is_manual THEN NULL WHEN p.failed > 0 THEN %s ELSE %s END
                 FROM (
                     SELECT document_id,
-                           -- A solution manual has nothing to embed. It is ready as it is.
                            BOOL_OR(is_solutions) AND EXISTS (
                                SELECT 1 FROM documents m WHERE m.id = document_id AND m.manual_for IS NOT NULL
                            ) AS is_manual,
@@ -323,7 +298,6 @@ class _Postgres:
             )
             if not found.rowcount:
                 return False
-            # Stop waiting between tries, and build a graph that had no key last time.
             conn.execute(
                 """
                 UPDATE ingestion_pages
@@ -368,7 +342,6 @@ class _Postgres:
                 """,
                 (document_id, skipped),
             )
-            # Clearing the lease makes a worker that is on the page right now throw its result away.
             left_out = conn.execute(
                 """
                 UPDATE ingestion_pages
@@ -385,7 +358,6 @@ class _Postgres:
                     'DELETE FROM chunks WHERE document_id = %s AND page_number = ANY(%s::int[])', (document_id, pages)
                 )
                 graph.delete_pages(conn, document_id, pages)
-            # settle() decides again whether the book is ready, unless it can already be studied.
             conn.execute(
                 """
                 UPDATE documents d SET status = 'processing', error_message = NULL
@@ -429,19 +401,13 @@ class _Postgres:
         )
 
 
-# ---------------------------------------------------------------- memory
-
-
 class _Memory:
-    """The same queue without a database, for one process. Mirrors _Postgres method for method."""
-
     @staticmethod
     def _now() -> datetime:
         return datetime.now(timezone.utc)
 
     @staticmethod
     def _books(stage: str, skip: list[str]):
-        """Every page still waiting for this stage: books nobody can study yet first, then the oldest."""
         for book in sorted(memory.documents.values(), key=lambda book: (book['status'] == 'ready', book['uploaded_at'])):
             if book['status'] == 'error' or book['id'] in skip:
                 continue
@@ -691,9 +657,6 @@ class _Memory:
         return result
 
 
-# ---------------------------------------------------------------- the functions everything else calls
-
-
 async def _run(method: str, *args) -> Any:
     if using_postgres():
         return await asyncio.to_thread(getattr(_Postgres(), method), *args)
@@ -701,53 +664,43 @@ async def _run(method: str, *args) -> Any:
 
 
 async def claim_pages(stage: str, limit: int, seconds: float, skip: set[str] | None = None) -> list[Claim]:
-    """Take up to `limit` waiting pages for `seconds`: books nobody can study yet first, then the oldest. Counts as a try until released."""
     return await _run('claim', stage, limit, seconds, sorted(skip or ()))
 
 
 async def seconds_until_due(stage: str, skip: set[str] | None = None) -> float | None:
-    """How long until a page that is held or waiting between tries can be taken. None when there is none."""
     return await _run('seconds_until_due', stage, sorted(skip or ()))
 
 
 async def save_embedded(pages: list[EmbeddedPage], model: str | None) -> int:
-    """Store chunks and vectors and mark their pages done, together. Returns how many were still ours."""
     return await _run('save_embedded', pages, model)
 
 
 async def save_graph(claim: Claim, entities: list[dict], edges: list[dict], builder: str = 'ai') -> bool:
-    """Store one page's concepts and mark it done, together. False if the page was no longer ours."""
     return await _run('save_graph', claim, entities, edges, builder)
 
 
 async def fail_page(claim: Claim, stage: str, message: str, wait: float = 0) -> None:
-    """Record a failed try. The page waits (`wait` x tries squared seconds), or is marked failed after MAX_TRIES."""
     await _run('fail', claim, stage, message, wait)
 
 
 async def release_pages(claims: list[Claim], stage: str) -> None:
-    """Give pages back without counting a try."""
     if claims:
         await _run('release', claims, stage)
 
 
 async def settle() -> None:
-    """Fail pages whose worker kept dying, then mark books with nothing left to embed ready (or error)."""
     await _run('settle')
 
 
 async def mark_graph_not_built() -> int:
-    """Record that these pages have no graph because nothing could build it."""
     return await _run('graph_not_built')
 
 
 async def books_to_open() -> list[str]:
-    """Books whose pages have not been counted yet."""
     return await _run('books_to_open')
 
 
 async def has_work() -> bool:
-    """True when a worker would find something to do, now or once a lease runs out."""
     return bool(await books_to_open() or await exercises.due_matches()) or await _run('has_waiting')
 
 
@@ -758,40 +711,26 @@ async def set_pages(
     scan_warning: bool | None = None,
     solutions: list[int] | None = None,
 ) -> bool:
-    """Make the rows match the PDF's page count. Pages already listed keep their state. False if the book is gone."""
     return await _run('set_pages', str(document_id), count, list(skipped or []), scan_warning, list(solutions or []))
 
 
 async def book_failed(document_id: str, message: str, final: bool = False) -> None:
-    """Record that the PDF could not be opened. After MAX_TRIES (or when final) the book is an error.
-
-    A book that is ready already stays ready, because students can still use the text it has.
-    Only its waiting pages fail, and the admin can retry those.
-    """
     await _run('book_failed', str(document_id), message, final)
 
 
 async def set_note(note: str | None, stage: str | None = None) -> None:
-    """Say why work is paused, on every book still waiting for `stage`. Without a stage, replace every note."""
     await _run('set_note', note, stage)
 
 
 async def requeue(document_id: str, failed: bool) -> bool:
-    """Make waiting pages available now. With `failed`, give failed pages (and a failed book) fresh tries."""
     return await _run('requeue', str(document_id), failed)
 
 
 async def set_skipped(document_id: str, skipped: list[int], solutions: list[int] | None = None) -> None:
-    """Leave out exactly these pages, some of them because they hold solutions, and match the exercises again.
-
-    Newly included pages are queued. The others lose what they added to the search and the graph.
-    In a solution manual every page that is not skipped holds solutions.
-    """
     await _run('set_skipped', str(document_id), list(skipped), list(solutions or []))
 
 
 async def progress() -> dict[str, dict[str, Any]]:
-    """Per book: counts for the Admin page, and which pages failed and why."""
     result = {row.pop('document_id'): {**row, 'failed_pages': []} for row in await _run('counts')}
     for row in await _run('notable', None):
         if row['embed_status'] != 'skipped' and row['document_id'] in result:
@@ -803,18 +742,15 @@ async def progress() -> dict[str, dict[str, Any]]:
 
 
 async def skipped_pages(document_id: str) -> list[int]:
-    """The pages that are not studied from: those the admin left out, and those with solutions."""
     rows = await _run('notable', str(document_id))
     return [row['page_number'] for row in rows if row['embed_status'] == 'skipped']
 
 
 async def page_choice(document_id: str) -> tuple[list[int], list[int]]:
-    """The admin's choice: (pages to skip, pages with solutions)."""
     rows = [row for row in await _run('notable', str(document_id)) if row['embed_status'] == 'skipped']
     skipped = [row['page_number'] for row in rows if not row['is_solutions']]
     return skipped, [row['page_number'] for row in rows if row['is_solutions']]
 
 
 async def is_listed(document_id: str) -> bool:
-    """Whether the book's pages are in the queue. Books from before the queue existed are not."""
     return any(row['document_id'] == str(document_id) for row in await _run('counts'))

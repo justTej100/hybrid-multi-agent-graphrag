@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-"""Document upload, page choice, listing, status, deletion, and file retrieval."""
-
 import asyncio
 import logging
 from contextlib import aclosing
@@ -52,7 +50,6 @@ def _is_admin(request: Request) -> bool:
     return is_admin_email(get_session_email(request))
 
 
-# Where the file lives and how ingestion is going are the owner's business.
 _ADMIN_ONLY = {'storage_path', 'ingest_note', 'ingest_tries', 'manual_for'}
 
 
@@ -65,7 +62,6 @@ async def documents(request: Request) -> list[dict]:
             {**row, 'ingestion': states.get(row['id']), 'exercises': runs.get(row['id']), 'extraction': read.get(row['id'])}
             for row in rows
         ]
-    # Solution manuals are not for students, not even their titles.
     return [
         {key: value for key, value in row.items() if key not in _ADMIN_ONLY} for row in rows if not row['manual_for']
     ]
@@ -81,7 +77,6 @@ def _check_pdf(filename: str, size: int) -> None:
 
 
 def _check_choice(skipped: list[int], solutions: list[int], page_count: int, manual: bool) -> tuple[list[int], list[int]]:
-    """(pages to skip, pages with solutions). In a manual every page that is not skipped holds solutions."""
     left_out, solved = set(skipped), set() if manual else set(solutions)
     pages = left_out | solved
     if pages and (min(pages) < 1 or max(pages) > page_count):
@@ -94,7 +89,6 @@ def _check_choice(skipped: list[int], solutions: list[int], page_count: int, man
 
 
 async def _check_manual(book_id: UUID | None, document_id: str | None = None) -> str | None:
-    """The id of the book a manual is for, when that is possible."""
     if book_id is None:
         return None
     book = await get_document(str(book_id))
@@ -107,11 +101,6 @@ async def _check_manual(book_id: UUID | None, document_id: str | None = None) ->
 
 @router.post('/uploads', dependencies=[Depends(require_admin)])
 async def start_upload(body: UploadRequest) -> dict:
-    """Step 1 of an upload: where to send the PDF. Nothing is queued yet.
-
-    With Supabase the browser sends the file straight to storage, at an address
-    that works once and for a short time. With local storage it posts to /documents.
-    """
     _check_pdf(body.filename, body.size)
     if storage_backend() == 'local':
         return {'mode': 'direct'}
@@ -128,11 +117,10 @@ async def start_upload(body: UploadRequest) -> dict:
 
 @router.post('/uploads/{upload_id}/complete', dependencies=[Depends(require_admin)])
 async def complete_upload(upload_id: UUID, body: CompleteUploadRequest) -> dict:
-    """Step 2: the browser has sent the file. Check that it is there, then queue the chosen pages."""
     document_id = str(upload_id)
     upload = await get_upload(document_id)
     if upload is None:
-        if await get_document(document_id):  # a repeated click
+        if await get_document(document_id):
             return {'id': document_id, 'status': 'processing', 'worker': 'waiting'}
         raise HTTPException(status_code=404, detail='This upload does not exist or is too old. Start again.')
     skipped, solutions = _check_choice(
@@ -168,7 +156,6 @@ async def upload_document(
     solution_pages: str = Form(''),
     manual_for: UUID | None = Form(None),
 ) -> dict:
-    """Upload through the API, for local storage. The page lists are separated by commas."""
     book_id = await _check_manual(manual_for)
     payload = await file.read(MAX_PDF_BYTES + 1)
     _check_pdf(file.filename or '', len(payload))
@@ -196,13 +183,11 @@ async def _queued_book(document_id: UUID) -> dict:
 
 
 async def _drop_left_out(document_id: str) -> None:
-    """Pages that are not studied keep no figures either."""
     await asyncio.to_thread(delete_images, await forget_left_out(document_id))
 
 
 @router.get('/{document_id}/pages', dependencies=[Depends(require_admin)])
 async def document_pages(document_id: UUID) -> dict:
-    """What each page of this book is for: skipped, solutions, or (not listed) study."""
     document = await _queued_book(document_id)
     skipped, solutions = await page_choice(document['id'])
     return {'page_count': document['total_pages'], 'skipped_pages': skipped, 'solution_pages': solutions}
@@ -210,7 +195,6 @@ async def document_pages(document_id: UUID) -> dict:
 
 @router.put('/{document_id}/pages', dependencies=[Depends(require_admin)])
 async def choose_document_pages(document_id: UUID, body: PagesRequest) -> dict:
-    """Change what pages are for. Included pages are queued; the others lose everything made from them."""
     document = await _queued_book(document_id)
     skipped, solutions = _check_choice(
         body.skipped_pages, body.solution_pages, document['total_pages'], bool(document['manual_for'])
@@ -228,10 +212,6 @@ async def choose_document_pages(document_id: UUID, body: PagesRequest) -> dict:
 
 @router.put('/{document_id}/manual', dependencies=[Depends(require_admin)])
 async def choose_manual(document_id: UUID, body: ManualRequest) -> dict:
-    """Make this PDF the solution manual of a book, or an ordinary book again.
-
-    As a manual it leaves the search and the graph. As a book its pages are embedded.
-    """
     document = await _queued_book(document_id)
     book_id = await _check_manual(body.book_id, document['id'])
     skipped, _ = await page_choice(document['id'])
@@ -243,7 +223,6 @@ async def choose_manual(document_id: UUID, body: ManualRequest) -> dict:
 
 @router.post('/{document_id}/ingestion/{action}', dependencies=[Depends(require_admin)])
 async def continue_ingestion(document_id: UUID, action: Literal['retry', 'resume']) -> dict:
-    """resume carries on with waiting pages. retry also gives failed pages, or a failed book, another go."""
     if not await requeue(str(document_id), failed=action == 'retry'):
         raise HTTPException(status_code=404, detail='Document not found.')
     if action == 'retry' and await is_listed(str(document_id)):
@@ -304,7 +283,6 @@ async def get_document_file(document_id: str, request: Request) -> FastAPIRespon
     storage_path = document.get('storage_path') or ''
     if not storage_path:
         raise HTTPException(status_code=404, detail='PDF has not been stored yet.')
-    # The browser keeps its copy, but asks every time, because the owner can stop sharing a book.
     tag = f'"{document['id']}"'
     headers = {'Cache-Control': 'private, no-cache', 'ETag': tag}
     if tag in request.headers.get('if-none-match', ''):
@@ -313,7 +291,7 @@ async def get_document_file(document_id: str, request: Request) -> FastAPIRespon
         raise HTTPException(status_code=429, detail='That is enough books for now. Try again in an hour.')
     pieces = read_pdf(storage_path)
     try:
-        first = await anext(pieces, b'')  # errors show up here, while there is still time to say so
+        first = await anext(pieces, b'')
     except FileNotFoundError:
         raise HTTPException(
             status_code=404,

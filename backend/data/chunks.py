@@ -1,10 +1,5 @@
 from __future__ import annotations
 
-"""Chunk text and its embeddings. Embeddings are made elsewhere; this module only stores and compares them.
-
-A chunk id ends in the chunk's number on its page (_c2, _c10), so ids are sorted by length first.
-"""
-
 import asyncio
 import json
 import re
@@ -31,7 +26,6 @@ def _public(row: dict[str, Any], **extra) -> dict[str, Any]:
 
 
 def insert_chunks(conn, document_id: str, chunks: list[dict[str, Any]], vectors: list[list[float]], model: str) -> None:
-    """Write chunks and their embeddings inside the caller's transaction."""
     with conn.cursor() as cur:
         cur.executemany(
             """
@@ -60,7 +54,6 @@ def insert_chunks(conn, document_id: str, chunks: list[dict[str, Any]], vectors:
 
 
 def remember_chunks(document_id: str, chunks: list[dict[str, Any]]) -> None:
-    """Without a database: keep chunk text in memory, replacing any chunk with the same id. There are no vectors."""
     ids = {chunk['chunk_id'] for chunk in chunks}
     memory.chunks[:] = [chunk for chunk in memory.chunks if chunk['chunk_id'] not in ids]
     memory.chunks.extend(
@@ -79,7 +72,6 @@ def _in_memory(document_id: str) -> list[dict[str, Any]]:
 
 
 async def keyword_search(query: str, document_ids: list[str], limit: int = 12) -> list[dict[str, Any]]:
-    """Word overlap over the in-memory chunks. Stands in for embeddings when there is no database."""
     allowed = {str(document_id) for document_id in document_ids}
     wanted = set(re.findall(r'[a-z0-9]+', query.lower()))
     scored: list[tuple[float, dict[str, Any]]] = []
@@ -93,13 +85,6 @@ async def keyword_search(query: str, document_ids: list[str], limit: int = 12) -
 
 
 def _hnsw_settings(version: str) -> dict[str, str]:
-    """How thoroughly to look through the vector index, for this version of pgvector.
-
-    The index knows nothing of books: it returns its nearest vectors (40 by default) and the ones
-    from other books are dropped afterwards, which can leave too few. Since 0.8 it can go on until
-    enough are left. Older versions can only look at more vectors to begin with.
-    https://github.com/pgvector/pgvector#filtering
-    """
     numbers = [int(part) for part in re.findall(r'\d+', version)[:2]]
     if numbers >= [0, 8]:
         return {'hnsw.ef_search': '100', 'hnsw.iterative_scan': 'relaxed_order', 'hnsw.max_scan_tuples': '100000'}
@@ -110,16 +95,14 @@ def _nearest(sql: str, params: tuple) -> list[dict[str, Any]]:
     with connect() as conn:
         version = conn.execute("SELECT extversion FROM pg_extension WHERE extname = 'vector'").fetchone()['extversion']
         for name, value in _hnsw_settings(version).items():
-            conn.execute('SELECT set_config(%s, %s, true)', (name, value))  # true: for this transaction only
+            conn.execute('SELECT set_config(%s, %s, true)', (name, value))
         rows = [dict(row) for row in conn.execute(sql, params).fetchall()]
-    # relaxed_order finds more than strict_order, but may return neighbours slightly out of order.
     return sorted(rows, key=lambda row: row['similarity'] or 0.0, reverse=True)
 
 
 async def nearest_chunks(
     vector: list[float], model: str, document_ids: list[str], limit: int = 12
 ) -> list[dict[str, Any]]:
-    """The chunks whose embeddings are closest to `vector`, best first. Only vectors made by `model` count."""
     if not document_ids:
         return []
     literal = vector_literal(vector)
@@ -140,7 +123,6 @@ async def nearest_chunks(
 
 
 async def get_page_chunks(document_id: str, page_number: int) -> list[dict[str, Any]]:
-    """Every chunk stored for one page, in order. Used to give graph hits readable context."""
     if not using_postgres():
         rows = [chunk for chunk in _in_memory(document_id) if int(chunk['page_number']) == int(page_number)]
     else:
@@ -153,7 +135,6 @@ async def get_page_chunks(document_id: str, page_number: int) -> list[dict[str, 
 
 
 async def list_chunks(document_id: str, limit: int | None = None) -> list[dict[str, Any]]:
-    """A book's chunks in page order: all of them, or the first `limit`."""
     if not using_postgres():
         rows = _in_memory(document_id)[:limit]
     else:
@@ -166,7 +147,6 @@ async def list_chunks(document_id: str, limit: int | None = None) -> list[dict[s
 
 
 async def count_vectors(document_id: str | None = None) -> int:
-    """Embedded chunks in one book, or in the whole library."""
     if not using_postgres():
         return len(_in_memory(document_id)) if document_id else len(memory.chunks)
     if document_id:
@@ -179,7 +159,6 @@ async def count_vectors(document_id: str | None = None) -> int:
 
 
 async def chunks_with_vectors(document_ids: list[str], model: str) -> list[dict[str, Any]]:
-    """Every chunk of these books with its title, and its vector if `model` made one. For the benchmark."""
     rows = await asyncio.to_thread(
         fetch_all,
         """
@@ -197,8 +176,6 @@ async def chunks_with_vectors(document_ids: list[str], model: str) -> list[dict[
     ]
 
 
-# ------------------------------------------------------------- changing the model
-
 _MISSING = """
     FROM chunks c
     LEFT JOIN chunk_embeddings v ON v.chunk_id = c.chunk_id AND v.model = %s
@@ -207,7 +184,6 @@ _MISSING = """
 
 
 async def embedding_status(model: str) -> dict[str, Any]:
-    """How many chunks `model` has not embedded yet, and whether the old 3072-dimension table is still there."""
     if not using_postgres():
         return {'model': None, 'missing': 0, 'old_vectors': False}
     row = await asyncio.to_thread(
@@ -219,7 +195,6 @@ async def embedding_status(model: str) -> dict[str, Any]:
 
 
 async def next_unembedded(model: str, limit: int) -> list[dict[str, Any]]:
-    """The next chunks `model` still has to embed, all from one book, with the book's title."""
     return await asyncio.to_thread(
         fetch_all,
         f"""
@@ -237,7 +212,6 @@ async def next_unembedded(model: str, limit: int) -> list[dict[str, Any]]:
 
 def _save_embeddings(chunks: list[dict[str, Any]], vectors: list[list[float]], model: str) -> None:
     with connect() as conn, conn.cursor() as cur:
-        # Selecting from chunks skips any that were deleted while the model was working.
         cur.executemany(
             """
             INSERT INTO chunk_embeddings (chunk_id, document_id, model, embedding)
@@ -255,7 +229,6 @@ def _save_embeddings(chunks: list[dict[str, Any]], vectors: list[list[float]], m
 
 
 async def save_embeddings(chunks: list[dict[str, Any]], vectors: list[list[float]], model: str) -> None:
-    """Store new embeddings for chunks that already exist."""
     await asyncio.to_thread(_save_embeddings, chunks, vectors, model)
 
 
@@ -269,5 +242,4 @@ def _drop_old_vectors(model: str) -> bool:
 
 
 async def drop_old_vectors(model: str) -> bool:
-    """Delete the old 3072-dimension table. Refuses (False) while any chunk still lacks a new embedding."""
     return await asyncio.to_thread(_drop_old_vectors, model)

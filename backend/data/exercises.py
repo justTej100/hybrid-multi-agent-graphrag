@@ -1,18 +1,5 @@
 from __future__ import annotations
 
-"""Exercises, their solutions, and which books still need matching.
-
-A solution is kept in a table of its own. Reading an exercise for a student never
-touches it, so it cannot slip into an answer by accident: `for_students` returns
-none, and only `get_exercise` and `list_exercises` return them.
-
-`exercise_runs` is the queue. Every change that matters (a new book, other pages,
-a manual) raises `wanted`, and a finished match writes the number it started from
-into `done`. A change made while a match is running therefore causes another one.
-
-Lock order: the document rows (by id), then the run, then exercises and solutions.
-"""
-
 import asyncio
 import uuid
 from typing import Any
@@ -39,12 +26,10 @@ _WITH_SOLUTION = """
 
 
 def want(conn, document_id: str) -> None:
-    """Match this book again. Part of the caller's transaction. Does nothing for a book that is gone or a manual."""
     conn.execute(_WANT, (document_id,))
 
 
 def _lock_documents(conn, ids: set[str]) -> None:
-    # Before anything else, so that deleting a book and saving its exercises cannot wait for each other.
     conn.execute('SELECT 1 FROM documents WHERE id = ANY(%s::uuid[]) ORDER BY id FOR KEY SHARE', (sorted(ids),))
 
 
@@ -93,7 +78,6 @@ class _Postgres:
                 (document_id, [row['chapter'] for row in found], [row['number'] for row in found]),
             )
             with conn.cursor() as cur:
-                # What the admin has decided stays: the hold, and the solution or the lack of one.
                 cur.executemany(
                     """
                     INSERT INTO exercises (document_id, chapter, number, question, page_number, last_page, held)
@@ -114,7 +98,6 @@ class _Postgres:
                     """,
                     (document_id,),
                 )
-                # Going through both tables leaves out a manual that was deleted in the meantime.
                 cur.executemany(
                     """
                     INSERT INTO exercise_solutions (exercise_id, document_id, page_number, last_page, content, pointer)
@@ -220,7 +203,6 @@ class _Postgres:
 
 
 def forget_solutions(conn, document_id: str) -> None:
-    """Drop what other books took from this one, and let them be matched again even where the admin had decided."""
     conn.execute(
         """
         UPDATE exercises SET locked = false
@@ -238,8 +220,6 @@ def forget_solutions(conn, document_id: str) -> None:
 
 
 class _Memory:
-    """The same without a database. Mirrors _Postgres method for method."""
-
     def want(self, document_id: str) -> None:
         book = memory.documents.get(document_id)
         if book is None or book.get('manual_for'):
@@ -355,7 +335,6 @@ class _Memory:
 
     @staticmethod
     def forget(document_id: str) -> None:
-        """Remove a book's exercises and the solutions other books took from it."""
         memory.exercise_runs.pop(document_id, None)
         for row in list(memory.exercises.values()):
             if row['document_id'] == document_id:
@@ -380,74 +359,56 @@ async def _run(method: str, *args) -> Any:
 
 
 def want_in_memory(document_id: str) -> None:
-    """`want` for the other modules' memory versions."""
     _Memory().want(document_id)
 
 
 def forget_in_memory(document_id: str) -> None:
-    """What ON DELETE CASCADE does in Postgres."""
     _Memory().forget(document_id)
 
 
 async def want_match(document_id: str, trusted: bool = False) -> None:
-    """Match this book again. `trusted` also accepts manuals that do not seem to fit, until the next change."""
     await _run('trust' if trusted else 'want', str(document_id))
 
 
 async def due_matches() -> list[dict[str, Any]]:
-    """Books to match: {document_id, wanted, trusted}."""
     return await _run('due')
 
 
 async def list_manuals(document_id: str) -> list[dict[str, Any]]:
-    """The separate solution manuals of a book, oldest first."""
     return await _run('manuals', str(document_id))
 
 
 async def save_match(document_id: str, wanted: int, found: list[dict], report: dict) -> bool:
-    """Replace a book's exercises, all at once. False when something changed since the match began.
-
-    Each is {chapter, number, question, page_number, last_page, held, solution: None or
-    {document_id, page_number, last_page, text, pointer}}. Ids stay the same, and so does what the admin decided.
-    """
     return await _run('save', str(document_id), wanted, found, report)
 
 
 async def match_failed(document_id: str, wanted: int, message: str, final: bool = False) -> None:
-    """Record a failed try. After MAX_TRIES, or when final, the book waits for the admin."""
     await _run('failed', str(document_id), wanted, message, final)
 
 
 async def match_runs() -> dict[str, dict[str, Any]]:
-    """Per book: waiting, error, report, and how many exercises were found and matched."""
     return {row.pop('document_id'): row for row in await _run('runs')}
 
 
 async def list_exercises(document_id: str) -> list[dict[str, Any]]:
-    """Every exercise of a book WITH its solution. For the admin."""
     return await _run('listing', str(document_id))
 
 
 async def get_exercise(exercise_id: str) -> dict[str, Any] | None:
-    """One exercise WITH its solution. The caller decides who may see it."""
     return await _run('get', str(exercise_id))
 
 
 async def for_students(document_id: str | None = None) -> list[dict[str, Any]]:
-    """Exercises with a real solution, without that solution. For one book, or for all."""
     return await _run('for_students', str(document_id) if document_id else None)
 
 
 async def decide_solution(exercise_id: str, solution: dict | None) -> None:
-    """The admin's word on one solution: {document_id, page_number, text}, or None for "it has none"."""
     await _run('decide', str(exercise_id), solution)
 
 
 async def undo_decision(exercise_id: str) -> None:
-    """Forget the admin's decision and match the book again."""
     await _run('undo', str(exercise_id))
 
 
 async def set_manual_for(document_id: str, book_id: str | None) -> None:
-    """Make this PDF the solution manual of another book, or an ordinary book again (None)."""
     await _run('set_manual', str(document_id), str(book_id) if book_id else None)

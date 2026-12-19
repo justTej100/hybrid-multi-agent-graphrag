@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-"""Chat / study endpoints: /chat and /search (alias)."""
-
 import asyncio
 import logging
 
@@ -93,7 +91,6 @@ async def chat(request: Request, body: ChatRequest) -> StudyResponse:
 
 
 async def _save_admin_session(email: str, body: ChatRequest, query: str, scope: dict, result) -> str:
-    # chat() has checked that a given session exists and is this admin's.
     session_id = body.session_id or await create_study_session(email, query, body.mode, scope)
     await append_study_message(session_id, 'user', query)
     await append_study_message(
@@ -122,7 +119,6 @@ async def session_detail(session_id: str, request: Request) -> dict:
 
 
 async def _maybe_email_flashcards(request: Request, body: ChatRequest, result: StudyResponse) -> dict | None:
-    """Email the cards when asked to. Whatever goes wrong, the cards are still returned, and this says what happened."""
     if body.mode != 'flashcards' or not body.email_flashcards:
         return None
     items = (result.structured or {}).get('items', [])

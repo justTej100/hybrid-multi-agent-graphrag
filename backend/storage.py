@@ -1,11 +1,5 @@
 from __future__ import annotations
 
-"""PDF storage: Supabase Storage (production) or local uploaded_pdfs/ (dev).
-
-Set STORAGE_BACKEND=supabase for cloud storage (requires SUPABASE_URL +
-SUPABASE_SERVICE_KEY). Production defaults to supabase when ENVIRONMENT=production.
-"""
-
 import asyncio
 import logging
 import os
@@ -18,7 +12,6 @@ logger = logging.getLogger(__name__)
 
 LOCAL_UPLOAD_DIR = Path(__file__).parent / 'uploaded_pdfs'
 DEFAULT_BUCKET = 'openbook-pdfs'
-# Supabase's free plan refuses larger files: https://supabase.com/docs/guides/storage/uploads/file-limits
 MAX_PDF_MB = 50
 MAX_PDF_BYTES = MAX_PDF_MB * 1024 * 1024
 _PIECE = 256 * 1024
@@ -26,7 +19,7 @@ _PUBLISHABLE_KEY_WARNING_EMITTED = False
 
 
 class StorageError(RuntimeError):
-    """Raised when storage operations fail or are misconfigured."""
+    pass
 
 
 def _bucket_name() -> str:
@@ -39,7 +32,6 @@ def _is_publishable_supabase_key(key: str) -> bool:
 
 
 def supabase_write_key() -> str | None:
-    """Return a Supabase key suitable for server-side Storage writes."""
     for env_name in ('SUPABASE_SERVICE_KEY', 'SUPABASE_SERVICE_ROLE_KEY'):
         value = os.environ.get(env_name, '').strip()
         if value:
@@ -52,7 +44,6 @@ def supabase_write_key() -> str | None:
 
 
 def storage_backend() -> str:
-    """Return configured storage backend: supabase or local."""
     explicit = os.environ.get('STORAGE_BACKEND', '').strip().lower()
     if explicit in {'supabase', 'local'}:
         return explicit
@@ -93,7 +84,6 @@ def _warn_if_publishable_key_configured() -> None:
 
 
 def _bucket():
-    """The bucket's file API, from a client that holds the service key."""
     return _client().storage.from_(_bucket_name())
 
 
@@ -105,7 +95,6 @@ def _client():
 
 
 def ensure_private_bucket(storage, name: str, max_bytes: int, mime_type: str) -> None:
-    """Create a bucket if it does not exist yet. One that was made public by hand is made private again."""
     options = {'public': False, 'file_size_limit': max_bytes, 'allowed_mime_types': [mime_type]}
     try:
         bucket = storage.get_bucket(name)
@@ -137,20 +126,17 @@ def _upload_supabase(document_id: str, filename: str, data: bytes) -> str:
 
 
 def create_upload_url(document_id: str) -> tuple[str, str]:
-    """A private address the browser may send one PDF to, and where the file will be. Supabase keeps it open for 2 hours."""
     storage_path = f'documents/{document_id}/book.pdf'
     _ensure_bucket()
     return _bucket().create_signed_upload_url(storage_path)['signed_url'], storage_path
 
 
 def stored_size(storage_path: str) -> int | None:
-    """The size in bytes of a file in Supabase Storage, or None when it is not there."""
     try:
         info = _bucket().info(storage_path)
     except StorageError:
         raise
     except Exception as exc:
-        # Supabase answers 400 as well as 404 for a missing object.
         if str(getattr(exc, 'status', '')) in {'400', '404'}:
             return None
         raise StorageError('Supabase Storage did not answer.') from exc
@@ -158,7 +144,6 @@ def stored_size(storage_path: str) -> int | None:
 
 
 def upload_pdf(document_id: str, filename: str, data: bytes) -> str:
-    """Store a PDF and return the storage path used later for retrieval."""
     if _use_supabase_storage():
         return _upload_supabase(document_id, filename, data)
 
@@ -173,7 +158,6 @@ def upload_pdf(document_id: str, filename: str, data: bytes) -> str:
 
 
 def download_pdf(storage_path: str) -> bytes:
-    """Load a stored PDF from local disk or Supabase Storage."""
     path = Path(storage_path)
     if path.exists():
         return path.read_bytes()
@@ -185,7 +169,6 @@ def download_pdf(storage_path: str) -> bytes:
 
 
 def _private_address(storage_path: str) -> str:
-    """Where this server can fetch a PDF for the next minute. Never sent to a browser."""
     try:
         return _bucket().create_signed_url(storage_path, 60)['signedURL']
     except StorageError:
@@ -197,7 +180,6 @@ def _private_address(storage_path: str) -> str:
 
 
 async def read_pdf(storage_path: str) -> AsyncIterator[bytes]:
-    """A stored PDF piece by piece, so that many readers at once do not fill the server's memory."""
     path = Path(storage_path)
     if path.is_file():
         with path.open('rb') as file:
@@ -216,12 +198,10 @@ async def read_pdf(storage_path: str) -> AsyncIterator[bytes]:
             async for piece in answer.aiter_bytes(_PIECE):
                 yield piece
     except httpx.HTTPError:
-        # The error itself would quote the address.
         raise StorageError('Supabase Storage did not answer.') from None
 
 
 def delete_pdf(storage_path: str) -> None:
-    """Delete a stored PDF from local disk or Supabase Storage."""
     if not storage_path:
         return
 
@@ -247,7 +227,6 @@ def delete_pdf(storage_path: str) -> None:
 
 
 def supabase_project_ref() -> str | None:
-    """Extract project ref from SUPABASE_URL for dashboard links."""
     url = os.environ.get('SUPABASE_URL', '').strip()
     if not url:
         return os.environ.get('SUPABASE_PROJECT_REF', '').strip() or None
@@ -260,7 +239,6 @@ def supabase_project_ref() -> str | None:
 
 
 def supabase_dashboard_urls() -> dict[str, str | None]:
-    """Build Supabase dashboard URLs for tables and storage."""
     ref = supabase_project_ref()
     if not ref:
         return {'tableEditorUrl': None, 'storageUrl': None}

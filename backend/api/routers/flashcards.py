@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-"""Flashcard email delivery + subscription management."""
-
 import asyncio
 import logging
 

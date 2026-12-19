@@ -1,11 +1,5 @@
 from __future__ import annotations
 
-"""Session-cookie auth helpers + Google OAuth routes + /me + /logout.
-
-Google OAuth accepts any signed-in Google account. ADMIN_EMAIL (comma-separated)
-marks admin users who get unlimited chat and mutation/admin routes.
-"""
-
 import os
 import re
 from time import time
@@ -24,18 +18,13 @@ COOKIE_NAME = 'openbook_session'
 MAX_AGE_SECONDS = 60 * 60 * 24 * 30
 
 
-# ---------------------------------------------------------------------------
-# Session-cookie helpers (used as FastAPI dependencies by other routers)
-# ---------------------------------------------------------------------------
 def _signer() -> TimestampSigner:
-    """Return the signer used for the session cookie."""
     from config import secret_key
 
     return TimestampSigner(secret_key())
 
 
 def _secure_cookie() -> bool:
-    """Return True when cookies should be marked secure in production."""
     return is_production()
 
 
@@ -44,12 +33,10 @@ def _session_payload(email: str) -> str:
 
 
 def issue_session_token(email: str) -> str:
-    """Return a signed session token for the given email (tests only)."""
     return _signer().sign(_session_payload(email).encode()).decode()
 
 
 def set_session_cookie(response: Response, email: str) -> None:
-    """Set the signed session cookie for an authenticated user."""
     token = issue_session_token(email)
     response.set_cookie(
         COOKIE_NAME,
@@ -63,7 +50,6 @@ def set_session_cookie(response: Response, email: str) -> None:
 
 
 def clear_session_cookie(response: Response) -> None:
-    """Remove the session cookie."""
     response.delete_cookie(
         COOKIE_NAME,
         httponly=True,
@@ -74,7 +60,6 @@ def clear_session_cookie(response: Response) -> None:
 
 
 def allowed_emails() -> set[str]:
-    """Return admin emails from comma-separated ADMIN_EMAIL."""
     raw = os.environ.get('ADMIN_EMAIL', '')
     emails = {part.strip().lower() for part in raw.split(',') if part.strip()}
     if not emails:
@@ -83,7 +68,6 @@ def allowed_emails() -> set[str]:
 
 
 def is_admin_email(email: str | None) -> bool:
-    """Return True when email is in the ADMIN_EMAIL allowlist."""
     if not email:
         return False
     try:
@@ -93,21 +77,18 @@ def is_admin_email(email: str | None) -> bool:
 
 
 def normalize_login_email(email: str | None) -> str:
-    """Accept any non-empty Google email for session creation."""
     if not email or not str(email).strip():
         raise HTTPException(status_code=400, detail='Google account did not provide an email.')
     return str(email).strip()
 
 
 def verified_email(userinfo: dict | None) -> str:
-    """The email Google vouches for. An unverified one could be somebody else's, even the admin's."""
     if not userinfo or str(userinfo.get('email_verified')).lower() != 'true':
         raise HTTPException(status_code=400, detail='Google has not verified this email address.')
     return normalize_login_email(userinfo.get('email'))
 
 
 def session_is_valid(request: Request) -> bool:
-    """Check whether the request carries a valid login cookie."""
     token = request.cookies.get(COOKIE_NAME)
     if not token:
         return False
@@ -120,7 +101,6 @@ def session_is_valid(request: Request) -> bool:
 
 
 def get_session_email(request: Request) -> str | None:
-    """Return the authenticated email from the session cookie, if any."""
     token = request.cookies.get(COOKIE_NAME)
     if not token:
         return None
@@ -135,22 +115,17 @@ def get_session_email(request: Request) -> str | None:
 
 
 def require_session(request: Request) -> None:
-    """Raise HTTP 401 when the request is not authenticated."""
     if not session_is_valid(request):
         raise HTTPException(status_code=401, detail='Login required.')
 
 
 def require_admin(request: Request) -> None:
-    """Raise 401 if logged out, 403 if logged in but not an admin."""
     require_session(request)
     email = get_session_email(request)
     if not is_admin_email(email):
         raise HTTPException(status_code=403, detail='Admin access required.')
 
 
-# ---------------------------------------------------------------------------
-# OAuth client + routes
-# ---------------------------------------------------------------------------
 oauth = OAuth()
 oauth.register(
     name='google',
@@ -163,13 +138,10 @@ oauth.register(
 router = APIRouter(tags=['Auth'])
 
 
-# Pages of the app someone may be sent back to after signing in. A list of what is allowed, so that
-# another site ("//evil.example", "/\\evil.example") or a route such as /logout can never get in.
 _RETURN_TO = re.compile(r'/(?:(?:graph|tutor|admin|study|quiz|flashcards|library|pdf/[A-Za-z0-9-]+)(?:\?[\x21-\x5b\x5d-\x7e]*)?)?')
 
 
 def safe_next(path: str | None) -> str:
-    """`path` when it is a page of this app, otherwise Home. Kept short, because it travels in a cookie."""
     if path and len(path) <= 1000 and _RETURN_TO.fullmatch(path):
         return path
     return '/'
@@ -184,7 +156,6 @@ def _sign_in_failed(next_path: str) -> RedirectResponse:
 
 @router.get('/auth/google')
 async def auth_google(request: Request, next: str | None = None):
-    # The address of the site is enough. GOOGLE_REDIRECT_URI is for when Google must return somewhere else.
     site = os.environ.get('APP_BASE_URL', '').strip().rstrip('/')
     redirect_uri = os.environ.get('GOOGLE_REDIRECT_URI', '').strip() or (f'{site}/auth/google/callback' if site else '')
     if not redirect_uri:

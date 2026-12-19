@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-"""Pictures cut from the books, for whoever may open the book's PDF, and reading a book again to get them."""
-
 import asyncio
 import logging
 from uuid import UUID
@@ -38,15 +36,12 @@ async def figure_image(document_id: UUID, figure_id: UUID, request: Request) -> 
     except Exception as exc:
         logger.warning('A figure could not be loaded (%s)', type(exc).__name__)
         raise HTTPException(status_code=503, detail='The picture could not be loaded. Try again later.') from None
-    # Checked with the server every time, because the owner can stop sharing a book.
     headers = {'Cache-Control': 'private, no-cache', 'X-Content-Type-Options': 'nosniff'}
     return Response(content=data, media_type='image/webp', headers=headers)
 
 
 @router.post('/{document_id}/extract', dependencies=[Depends(require_admin)])
 async def extract_again(document_id: UUID, only_failed: bool = False) -> dict:
-    """Read a book's pages again for equations, figures and tables, without uploading it.
-    `only_failed`: just the pages the reader did not manage."""
     document = await get_document(str(document_id))
     if not document:
         raise HTTPException(status_code=404, detail='Document not found.')

@@ -1,20 +1,3 @@
-"""Postgres storage for the knowledge graph (works on Supabase).
-
-Tables (created by database/schema.sql):
-    kg_entities  (key, name, type, description)       one row per concept
-    kg_mentions  (entity_key, document_id, page_number) where a concept appears
-    kg_entity_embeddings (entity_key, model, text_md5, embedding) the concept's name and description as a vector
-    kg_edges     (source_key, target_key, relationship, evidence, document_id, page_number) one row per page that says so
-
-`key` is the normalised entity name, so the same concept found in different
-books is one row, tied to each book's pages through kg_mentions. The method
-names match MemoryGraph, so KnowledgeGraphAdapter works with either.
-
-Mentions and edges reference documents(id) with ON DELETE CASCADE, so deleting
-a book removes its graph rows. delete_book() also drops concepts left with no
-mentions.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -25,23 +8,16 @@ _store_override = None
 
 
 def set_store(store) -> None:
-    """Use this graph store instead of Postgres (tests and the offline demo). None restores the default."""
     global _store_override
     _store_override = store
 
 
 def get_store():
-    """Where the graph lives: Postgres, or None when there is no database."""
     if _store_override is not None:
         return _store_override
     return PostgresGraph() if using_postgres() else None
 
 
-# Saving a page adds concepts and then their mentions. Deleting unused concepts in
-# between would remove one that is about to be mentioned, so savers share this
-# lock and the clean-up takes it alone. It ends with the transaction.
-# Take it before touching any graph row: a clean-up that deleted rows first and
-# locked second would deadlock with a saver that holds the lock and wants those rows.
 _GRAPH_LOCK = 7_301_002
 
 
@@ -50,7 +26,6 @@ def _lock_for_cleanup(conn) -> None:
 
 
 def delete_unused_entities(conn) -> None:
-    """Drop concepts that no page mentions any more."""
     _lock_for_cleanup(conn)
     conn.execute(
         'DELETE FROM kg_entities e WHERE NOT EXISTS (SELECT 1 FROM kg_mentions m WHERE m.entity_key = e.key)'
@@ -58,7 +33,6 @@ def delete_unused_entities(conn) -> None:
 
 
 def delete_pages(conn, document_id: str, pages: list[int]) -> None:
-    """Remove what these pages added. Concepts and relationships that other pages state stay."""
     _lock_for_cleanup(conn)
     for table in ('kg_edges', 'kg_mentions'):
         conn.execute(f'DELETE FROM {table} WHERE document_id = %s AND page_number = ANY(%s)', (document_id, pages))
@@ -66,10 +40,8 @@ def delete_pages(conn, document_id: str, pages: list[int]) -> None:
 
 
 def write_page(conn, document_id: str, page_number: int, entities: list[dict], edges: list[dict]) -> None:
-    """Add one page's concepts and relationships inside the caller's transaction. Safe to repeat."""
     conn.execute('SELECT pg_advisory_xact_lock_shared(%s)', (_GRAPH_LOCK,))
     with conn.cursor() as cur:
-        # Sorted, so two workers saving the same concepts lock them in the same order.
         entities = sorted(entities, key=lambda entity: entity['key'])
         cur.executemany(
             """
@@ -102,7 +74,6 @@ def write_page(conn, document_id: str, page_number: int, entities: list[dict], e
         )
 
 
-# The text a concept is embedded from. Its hash is stored, so a description that arrives later is noticed.
 _TEXT = "CASE WHEN e.description = '' THEN e.name ELSE e.name || ': ' || e.description END"
 _NOT_EMBEDDED = f"""
     FROM kg_entities e
@@ -123,20 +94,16 @@ class PostgresGraph:
             conn.execute('DELETE FROM kg_mentions WHERE document_id = %s', (str(book_id),))
             delete_unused_entities(conn)
 
-    # --------------------------------------------------------- concept vectors
-
     def count_unembedded(self, model: str) -> int:
         return int(fetch_one(f'SELECT COUNT(*) AS n {_NOT_EMBEDDED}', (model,))['n'])
 
     def next_unembedded(self, model: str, limit: int) -> list[dict]:
-        """Concepts `model` has not embedded yet, or not with their present description: {key, text}."""
         return fetch_all(f'SELECT e.key, {_TEXT} AS text {_NOT_EMBEDDED} ORDER BY e.key LIMIT %s', (model, limit))
 
     def save_embeddings(self, concepts: list[dict], vectors: list[list[float]], model: str) -> None:
         with connect() as conn:
             conn.execute('SELECT pg_advisory_xact_lock_shared(%s)', (_GRAPH_LOCK,))
             with conn.cursor() as cur:
-                # Selecting from kg_entities skips concepts deleted while the model was working.
                 cur.executemany(
                     """
                     INSERT INTO kg_entity_embeddings (entity_key, model, text_md5, embedding)
@@ -155,7 +122,6 @@ class PostgresGraph:
     def nearest_entities(
         self, vector: list[float], model: str, book_ids: list[str] | None, limit: int, threshold: float
     ) -> list[dict]:
-        """Concepts these books mention whose meaning is close to the vector: {key, similarity}, best first."""
         return fetch_all(
             """
             SELECT * FROM (
@@ -180,8 +146,6 @@ class PostgresGraph:
             },
         )
 
-    # ------------------------------------------------------------------- reads
-
     def find_entities(self, keys: list[str]) -> list[dict]:
         if not keys:
             return []
@@ -192,7 +156,6 @@ class PostgresGraph:
         return rows[0] if rows else None
 
     def neighbours(self, keys: list[str]) -> list[dict]:
-        """Every page's statement of every relationship that touches these concepts."""
         if not keys:
             return []
         return fetch_all(
@@ -231,7 +194,6 @@ class PostgresGraph:
         )
 
     def list_entities(self, limit: int) -> list[dict]:
-        """The most-mentioned concepts first, each with its first page."""
         return fetch_all(
             """
             SELECT e.key, e.name, e.type, e.description,
@@ -248,7 +210,6 @@ class PostgresGraph:
         )
 
     def list_edges(self, limit: int, keys: list[str] | None = None) -> list[dict]:
-        """Edges with names resolved. With `keys`, only edges between those concepts."""
         where = 'WHERE r.source_key = ANY(%(keys)s) AND r.target_key = ANY(%(keys)s)' if keys is not None else ''
         return fetch_all(
             f"""
@@ -274,6 +235,5 @@ class PostgresGraph:
 
 
 async def concepts_missing(model: str) -> int:
-    """How many concepts still need a vector from `model`."""
     store = get_store()
     return await asyncio.to_thread(store.count_unembedded, model) if store else 0
