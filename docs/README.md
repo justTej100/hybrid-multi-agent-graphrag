@@ -1,6 +1,6 @@
 # docs
 
-How OpenBook is put together: the architecture, the folder tree, and one sentence for every file. The main [README](../README.md) covers setup, keys, commands and the API.
+How OpenBook is put together: the architecture, the folder tree, and one sentence for every file. [Setup](setup.md) covers running it, the settings, keys, commands and the API.
 
 | Page | What it covers |
 |---|---|
@@ -14,6 +14,8 @@ How OpenBook is put together: the architecture, the folder tree, and one sentenc
 | [UI design](ui-design.md) | The pages, who sees what, layouts, the visual language, states, accessibility and known gaps |
 | [UI demo and screenshots](ui/README.md) | A clickable copy of the real frontend on sample data (`ui/index.html`, opens from disk) and a screenshot of every screen |
 | [Design decisions](design-decisions.md) | Each major choice, why it was made, what it costs and when to revisit it |
+| [Setup](setup.md) | Running it on your computer, every setting and key, commands, API routes and troubleshooting |
+| [Research](research.md) | The studies behind the search and the tutor, and what they do not show |
 | [Hosting](hosting.md) | The free stack, how the pieces connect, step-by-step setup with every key, and a pre-launch checklist |
 
 ## Architecture
@@ -322,6 +324,8 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 |---|---|
 | `design-decisions.md` | Records each big choice and why it was made |
 | `hosting.md` | Explains how to put the app online |
+| `setup.md` | Explains how to run it locally, the settings, the keys and the API routes |
+| `research.md` | Lists the studies the project draws on |
 | `ui-design.md` | Describes how each page looks and behaves |
 | `ui/index.html` | Is the whole demo in one file, built by `npm run build:demo` |
 | `architecture/database.md` | Explains the tables, the queue and how data is stored |
@@ -368,7 +372,6 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `pdfWorker.ts` | Tells the PDF reader where its background script is |
 | `signIn.ts` | Builds the Google sign-in link, which remembers the page the visitor wanted |
 | `types.ts` | Describes the data the API returns |
-| `vite-env.d.ts` | Gives TypeScript Vite's types |
 
 ### `frontend/src/pages/`
 

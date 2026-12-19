@@ -438,7 +438,7 @@ If sending fails:
 
 ## Settings
 
-Settings are environment variables. [`config.py`](../../backend/config.py) first loads `.env` from the project folder, without replacing variables that are already set. `OPENBOOK_SKIP_DOTENV=1` skips the file, which the GitHub job uses. The [README](../../README.md#environment-variables) lists the settings, and `.env.example` is the file to copy.
+Settings are environment variables. [`config.py`](../../backend/config.py) first loads `.env` from the project folder, without replacing variables that are already set. `OPENBOOK_SKIP_DOTENV=1` skips the file, which the GitHub job uses. The [setup page](../setup.md#environment-variables) lists the settings, and `.env.example` is the file to copy.
 
 Most are read each time they are needed, by small functions such as `rerank_enabled()`, so tests can change them. The cookie key, CORS and the Google keys are used when the app is created. Changing `.env` needs a restart either way.
 

@@ -208,7 +208,7 @@ Some tests check the shape of the project instead of one feature. They turn "ple
 - [`exerciseText.test.mjs`](../../tests/frontend/exerciseText.test.mjs) checks how the broken lines of a PDF are joined.
 - [`devProxy.test.mjs`](../../tests/frontend/devProxy.test.mjs) checks which addresses the dev server passes to the API.
 
-The files in `tests/` import TypeScript directly, which needs a recent Node. The main [README](../../README.md) asks for 22.22.2 or newer.
+The files in `tests/` import TypeScript directly, which needs a recent Node. The [setup page](../setup.md) asks for 22.22.2 or newer.
 
 ## Workflow: Tests
 

@@ -102,7 +102,7 @@ The choices that shape OpenBook, why each was made, what it costs, and when to l
 
 **Why.** Vector search finds paraphrases; the graph finds pages about related concepts that share no words with the question. RRF merges rankings without tuning score scales. Keeping the modes separate lets the benchmark (`python -m evaluation`) measure each.
 
-**Evidence.** [RAG vs. GraphRAG (Han et al., KDD '26)](https://doi.org/10.1145/3770855.3817575) found plain RAG stronger on single facts, graph-guided retrieval stronger on multi-step questions, and the two combined usually best. Its datasets are not textbooks, and its way of combining differs from ours. See [the summary in the README](../README.md#research-and-sources).
+**Evidence.** [RAG vs. GraphRAG (Han et al., KDD '26)](https://doi.org/10.1145/3770855.3817575) found plain RAG stronger on single facts, graph-guided retrieval stronger on multi-step questions, and the two combined usually best. Its datasets are not textbooks, and its way of combining differs from ours. See [the summary in the README](research.md).
 
 **Revisit when** the benchmark on all six books shows one mode winning everywhere. Then make it the default and drop `auto`.
 
@@ -321,7 +321,7 @@ The choices that shape OpenBook, why each was made, what it costs, and when to l
 - **The tutor teaches one step at a time.** It aims at the first step the student has not reached, and replies are checked for giving away the later ones. This can add one check to a reply that reveals or confirms something.
 - The steps are in the answer's `meta`. What a later step searched for can hold the answer to an earlier one, so only the admin sees that part.
 
-**Evidence.** [Do We Still Need GraphRAG? (Fan et al., preprint)](https://arxiv.org/abs/2604.09666) finds that repeated search with question splitting makes plain search much better and closes part of the gap to graph search, not all of it. See the [caveat in the README](../README.md#research-and-sources).
+**Evidence.** [Do We Still Need GraphRAG? (Fan et al., preprint)](https://arxiv.org/abs/2604.09666) finds that repeated search with question splitting makes plain search much better and closes part of the gap to graph search, not all of it. See the [caveat in the README](research.md).
 
 **Cost.** The Refiner can split a question that did not need it, which takes longer and spreads the excerpts thinner.
 
