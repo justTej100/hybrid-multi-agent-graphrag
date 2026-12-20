@@ -35,6 +35,10 @@ The choices that shape OpenBook, why each was made, what it costs, and when to l
 | 29 | [Say when the books do not cover a question, and measure it](#29-say-when-the-books-do-not-cover-a-question-and-measure-it) | Active |
 | 30 | [A graph without a model, as an option](#30-a-graph-without-a-model-as-an-option) | Off by default, quality not measured |
 | 31 | [Pair exercises with their printed solutions by rules, and keep solutions apart](#31-pair-exercises-with-their-printed-solutions-by-rules-and-keep-solutions-apart) | Active |
+| 32 | [Read equations, figures and tables with a local tool, and check what it says](#32-read-equations-figures-and-tables-with-a-local-tool-and-check-what-it-says) | Active |
+| 33 | [Keep the server awake only while someone is using the site](#33-keep-the-server-awake-only-while-someone-is-using-the-site) | Active |
+| 34 | [Make the site look like a textbook](#34-make-the-site-look-like-a-textbook) | Active |
+| 35 | [Make it faster by asking less often, not by adding a cache server](#35-make-it-faster-by-asking-less-often-not-by-adding-a-cache-server) | Active, not yet measured live |
 
 ---
 
@@ -452,3 +456,68 @@ The rules were adjusted on some of these pages, and one book is not all books. N
 **Cost.** About 200 KB of fonts on the first visit. Computer Modern is thin, so the text is set larger than before. Colours use the CSS function `light-dark()`, which browsers have had since 2024; an older one shows plain black on white.
 
 **Revisit when** people find the text hard to read on their screens.
+
+### 35. Make it faster by asking less often, not by adding a cache server
+
+**Context.** In production the server and the database are different services, so every message between them costs a network trip. Most of the waiting came from the number of trips, not from slow SQL. The Admin page asked for each book's count separately, a graph search checked a connection before every read, and the two halves of a hybrid search ran one after the other. The site sent the code of every page, including the PDF viewer, to a visitor who only opened Home.
+
+**Decision.** Remove trips, waits and downloads that are not needed. Keep the same services, the same answers and the same access checks.
+
+*Fewer trips to the database*
+
+| Was slow because | Now | Where |
+|---|---|---|
+| Each single read opened and closed a transaction | A single statement runs without one. Changes with several steps still use `connect()`, so they are all saved or all undone | [`connection.py`](../backend/data/connection.py) |
+| A graph search, and opening a concept, borrowed and checked a connection for every read | `one_connection()` keeps one connection for the whole search | [`connection.py`](../backend/data/connection.py), [`adapter.py`](../backend/knowledge_graph/adapter.py) |
+| Pages were read one by one, and vectors and signups were counted book by book | One query covers them all: `chunks_on`, `vectors_per_document`, `_signups` | [`chunks.py`](../backend/data/chunks.py), [`subscriptions.py`](../backend/data/subscriptions.py) |
+| Every vector search asked for the version of pgvector and sent each setting separately | The version is remembered, and the settings go in one statement | [`chunks.py`](../backend/data/chunks.py) |
+
+*Less waiting on the server*
+
+| Was slow because | Now | Where |
+|---|---|---|
+| Vector search finished before graph search began, and the query agent ran its searches in turn | They run at the same time (`together`) | [`retrieval.py`](../backend/retrieval.py), [`QueryAgent.py`](../backend/agents/QueryAgent.py) |
+| Two searches with the same words at the same moment could each pay for an embedding | The second one waits for the first one's result | [`retrieval.py`](../backend/retrieval.py) |
+| The server loaded the AI libraries before it answered anything | It starts first and loads them in the background | [`main.py`](../backend/api/main.py) |
+| Every question opened new connections to the models, and every file a new Supabase client | They are kept and used again | [`models.py`](../backend/agents/models.py), [`storage.py`](../backend/storage.py) |
+| The graph was turned into JSON and sent in full on every visit | It is kept as finished JSON for a minute, and a browser that already has it gets an empty 304. Figures get a 304 too, after the access check | [`graph.py`](../backend/api/routers/graph.py), [`figures.py`](../backend/api/routers/figures.py) |
+| Splitting a page into chunks looked at every character in Python, many times | One regular expression does it | [`chunking.py`](../backend/ingestion/chunking.py) |
+
+*A smaller, calmer site*
+
+| Was slow because | Now | Where |
+|---|---|---|
+| Every page was in the first download | Home comes first. Other pages, the PDF viewer and the page chooser load when needed | [`App.tsx`](../frontend/src/App.tsx), [`lazyPart.tsx`](../frontend/src/lazyPart.tsx) |
+| A private page asked `/me` twice, and parts of a page each asked for the book list | The answer to `/me` is passed on, and requests for the list at the same moment share one | [`me.tsx`](../frontend/src/me.tsx), [`api.ts`](../frontend/src/api.ts) |
+| Moving or zooming the graph drew every concept again | The drawing is kept, and only the view changes | [`GraphCanvas.tsx`](../frontend/src/components/GraphCanvas.tsx) |
+| The browser checked its copies of the site's files on every visit | It uses them for an hour without asking | [`_headers`](../frontend/public/_headers) |
+
+**Result.** Old and new code ran on the same PC and the same made-up library: 12 books, 720 pages and 150 concepts, with 10 ms added to each round trip to the database. Times are medians of 4 to 7 runs, except the last three rows, which are single measurements.
+
+| | Before | After |
+|---|---|---|
+| Graph search | 806 ms | 238 ms |
+| Hybrid search | 606 ms | 232 ms |
+| Vector search | 218 ms | 155 ms |
+| Opening a concept | 619 ms | 155 ms |
+| Book list, as admin | 249 ms | 55 ms |
+| Admin stats | 829 ms | 28 ms |
+| Flashcard offers | 363 ms | 53 ms |
+| 16 hybrid searches at once | 2.8 s | 1.3 s |
+| Loading the server module | 2.9 s | 1.3 s |
+| Splitting 100 pages into chunks | 174 ms | 109 ms |
+
+The JavaScript of a first visit went from 255 kB to 82 kB, compressed. Every search and page in the comparison gave the same answer before and after, and the chunks were identical.
+
+These times leave out the AI models, which take most of the time of a tutor's reply. They have not been measured on the live services, where the network is different.
+
+**Why.** Each trip that is gone saves time on every request, however far away the database is. A cache server such as Redis would add another service and another free limit, and cached answers could be out of date or skip an access check. With one server, its own memory is enough.
+
+**Cost.**
+
+- Work that runs at the same time can use more of the four connections for SQL at once, so a busy moment can still queue.
+- If the AI code cannot be loaded, the server still starts and `/health` still answers. Only a warning in the log and the first question show it. Ask one question after each deployment.
+- A page whose file cannot be fetched, for example during a deployment, shows a *Reload* button.
+- What is kept in memory is lost on a restart, and a second server would not share it.
+
+**Revisit when** there is more than one server, or the numbers from the live site show a different slow spot. How each part works is in [backend](architecture/backend.md), [database](architecture/database.md#connections) and [frontend](architecture/frontend.md#loading-only-what-is-needed).

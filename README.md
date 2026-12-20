@@ -65,6 +65,7 @@ flowchart LR
 
 - **Testing.** 940 automated tests cover units, API routes, the frontend and a real Postgres database. CI works out what each change can affect and runs only those tests.
 - **Security.** Google sign-in, signed cookies, row-level security, a strict content security policy, per-visitor rate limits, and dependencies pinned by hash.
+- **Performance.** Batched queries, parallel searches and split code cut graph search from 806 to 238 ms on a test library, and the first JavaScript download from 255 to 82 kB. [What changed and how it was measured](docs/design-decisions.md#35-make-it-faster-by-asking-less-often-not-by-adding-a-cache-server).
 - **Evaluation.** A built-in [benchmark](backend/evaluation/README.md) compares vector, graph and hybrid search using the same retrieval code as the tutor. Results on full textbooks are not published yet.
 - **Documentation.** Each major choice is [recorded](docs/design-decisions.md) with its reasons, its costs and when to revisit it.
 
