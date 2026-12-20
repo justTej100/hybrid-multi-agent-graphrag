@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { MeProvider, useMe, useMeLoaded } from '../me';
 import { signInUrl } from '../signIn';
@@ -79,7 +80,7 @@ export default function Layout({ children, full = false }: Props) {
         <NavBar />
         <main className={full ? 'main main-full' : 'main'}>
           <WakingNotice />
-          {children}
+          <Suspense fallback={<p className="loading">Loading…</p>}>{children}</Suspense>
         </main>
       </div>
     </MeProvider>

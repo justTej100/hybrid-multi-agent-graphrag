@@ -30,6 +30,13 @@ class ModelError(Exception):
         self.detail = detail
 
 
+class LLMError(Exception):
+    def __init__(self, message: str, status_code: int = 502, detail: str = ''):
+        super().__init__(message)
+        self.status_code = status_code
+        self.detail = detail
+
+
 class NoStructuredAnswer(Exception):
     pass
 

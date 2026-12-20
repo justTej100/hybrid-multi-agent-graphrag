@@ -42,6 +42,10 @@ Simple routes, such as sharing a book, go straight to the data layer.
 
 **Blocking work.** One Python process serves many requests by switching between them whenever one waits (`async`). Slow calls that cannot wait politely, such as SQL, PDF files and email, go to a thread with `asyncio.to_thread`. Otherwise everybody would wait for them.
 
+**Waiting once.** Steps that do not need each other's result run at the same time: the vector and graph searches of a hybrid question, the searches the query agent picks, and the counts on the Admin page. `together` in [`retrieval.py`](../../backend/retrieval.py) waits for all of them and then raises the first error. Two searches with the same words share one embedding, so nothing is paid for twice.
+
+**Starting up.** The agents and the AI libraries take seconds to load. The server starts without them and loads them in the background (`_load_agents` in [`main.py`](../../backend/api/main.py)). A question that arrives first waits for that to finish. Each agent then keeps its connection to the model open between questions, and each thread keeps its Supabase client.
+
 ## How a request travels
 
 This is one question from a guest, a signed-in person who is not the admin.
@@ -283,6 +287,8 @@ The server passes a PDF on in small pieces (`read_pdf` in [`storage.py`](../../b
 ### The graph
 
 Anyone may read the graph, so the API keeps it for a minute (`KEEP_SECONDS` in [`graph.py`](../../backend/api/routers/graph.py)). However many visitors ask, the database is asked once a minute. A new book can take that long to show up.
+
+The graph is kept as finished JSON with an *ETag*, a short name for exactly this content. The browser sends the name back on the next visit. If the graph is still the same, the answer is an empty 304 and the browser uses its copy. Books and figures work the same way, but only after the check that this person may open them.
 
 ### Guest limits
 

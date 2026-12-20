@@ -64,7 +64,21 @@ The old addresses exist because quiz, flashcards and the book list used to be se
 Two small helpers build the pages:
 
 - `publicScreen` wraps a page in `Layout`. Its `full` option removes the padding and width limit, for the graph.
-- `screen` adds [`ProtectedRoute`](../../frontend/src/components/ProtectedRoute.tsx) around that.
+- `PrivateScreen` adds [`ProtectedRoute`](../../frontend/src/components/ProtectedRoute.tsx) around that. It starts to load the page's code while `ProtectedRoute` is still asking who is there.
+
+### Loading only what is needed
+
+The first download holds Home and the menu. Everything else is a separate file that the browser fetches when it is needed:
+
+| Part | Loads when |
+|---|---|
+| Graph, Tutor | The page is opened, or two seconds after the first page is drawn |
+| Admin, one PDF | The page is opened |
+| `PdfViewer` with `react-pdf` | A PDF is shown. The Learn tab fetches it at once, because the first answer opens a page |
+| `PagePicker` | The admin chooses pages |
+| KaTeX | A formula is shown |
+
+`lazyPart` in [`lazyPart.tsx`](../../frontend/src/lazyPart.tsx) does this with React's `lazy`. If a file cannot be fetched, for example because a new version of the site was put online while the page was open, its place shows a message and a *Reload* button. The page never reloads by itself, because that would lose a conversation. A file that failed to load ahead of time is tried again when it is needed.
 
 The query string (the part after `?`) carries choices worth linking to:
 
@@ -95,7 +109,7 @@ The query string (the part after `?`) carries choices worth linking to:
 
 There are two checks:
 
-- `ProtectedRoute` calls `isAuthenticated()`, which is true when `/me` answers 200. Until then it shows *Checking session…*. A visitor goes to Home. If the server or network fails, that says nothing about who you are, so it shows a message and a *Try again* button instead.
+- `ProtectedRoute` calls `findSession()`, which returns the user when `/me` answers 200. Until then it shows *Checking session…*. A visitor goes to Home. If the server or network fails, that says nothing about who you are, so it shows a message and a *Try again* button instead.
 - [`AdminPage`](../../frontend/src/pages/AdminPage.tsx) waits for the signed-in user to load, then sends anyone who isn't the admin to Home.
 
 **These checks are for convenience, not security.** Anyone can change JavaScript in their own browser. The real protection is in the API, which checks every request again. See [backend](backend.md) and [design decision 10](../design-decisions.md#10-three-access-levels-and-models-chosen-by-role).
@@ -111,12 +125,13 @@ The one shared piece is who is signed in. [`me.tsx`](../../frontend/src/me.tsx) 
 | Piece | What it does |
 |---|---|
 | `MeProvider` | Calls `/me` once when it is first drawn, then holds the result |
+| `SignedIn` | Passes on the user that `ProtectedRoute` already has, so `MeProvider` does not ask again |
 | `useMe()` | Returns the user, or `null` for a visitor |
 | `useMeLoaded()` | Is false until `/me` has answered |
 
 The second hook matters because `null` has two meanings: "not signed in" and "not known yet". The nav and Home wait for it before showing *Sign in*, so a signed-in person never sees it flash.
 
-`MeProvider` sits inside [`Layout`](../../frontend/src/components/Layout.tsx), not around the whole app. Opening a protected page therefore asks `/me` twice, once in `ProtectedRoute` and once in `MeProvider`. Moving between a public and a protected page builds a new `Layout`, so it asks again.
+`MeProvider` sits inside [`Layout`](../../frontend/src/components/Layout.tsx), not around the whole app. Moving between a public and a protected page builds a new `Layout`, so it asks again.
 
 Other places state lives:
 
@@ -179,11 +194,13 @@ Some calls do not use `request()`:
 
 | Function | Why |
 |---|---|
-| `isAuthenticated` | A 401 is a normal answer here and means signed out. Any other failure is still an error |
+| `findSession` | A 401 is a normal answer here and means signed out. Any other failure is still an error |
 | `uploadBook`, when files are kept locally | Sends a form with a file, not JSON |
 | `putFile` | Uses `XMLHttpRequest`, because `fetch` cannot report upload progress |
 | `getPdf` | Returns a file, not JSON |
 | The loader in `PdfViewer` | Returns a file, and has its own wording for 401 and 404 |
+
+The menu and most pages need the list of books at the same moment. `listDocuments` sends one request and gives everyone the same answer. Any change, such as a delete, ends that sharing, so the next call gets a fresh list.
 
 To avoid showing old data, effects that load something set a `cancelled` flag when they are cleaned up. If you click one concept and then another, a slow answer for the first is ignored.
 
@@ -373,7 +390,7 @@ The pages scroll inside their own box. Its maximum height in the CSS matters: wi
 
 A new citation in the same book scrolls without downloading again. The viewer reports the visible page through `onPageChange`, and Learn, Practice, Quiz, Flashcards and the concept panel store it. That is why clicking the same citation again, after scrolling away, jumps back: the stored page really changes.
 
-`pdf.js`, the library under `react-pdf`, reads PDFs in a **web worker**, a background script that keeps the page responsive. [`pdfWorker.ts`](../../frontend/src/pdfWorker.ts) says where that script is. Its version must match the one `react-pdf` uses, which is why [`package.json`](../../frontend/package.json) pins `pdfjs-dist` to exactly 4.8.69. This is not related to the Cloudflare Worker.
+`pdf.js`, the library under `react-pdf`, reads PDFs in a **web worker**, a background script that keeps the page responsive. [`pdfWorker.ts`](../../frontend/src/pdfWorker.ts) says where that script is. `react-pdf` sets an address of its own when it loads, so every file that uses it calls `startPdfWorker()` after its imports. Its version must match the one `react-pdf` uses, which is why [`package.json`](../../frontend/package.json) pins `pdfjs-dist` to exactly 4.8.69. This is not related to the Cloudflare Worker.
 
 ## Maths, tables and figures
 
@@ -641,6 +658,8 @@ The last rule is what makes `/tutor` work when opened directly: there is no file
 The API needs the address to limit requests per visitor. Otherwise every visitor would seem to be the same machine. The secret proves that the request came through the Worker. In production the API refuses everything else, so the site does not work until `PROXY_SECRET` is set on both sides.
 
 Cloudflare adds the headers in [`_headers`](../../frontend/public/_headers) to every page and file. The most important is the *Content Security Policy*, the list of what a page may load. Only the site's own scripts run, and data goes only to the site and to Supabase. So a script that slips into a page through a book or an answer is not run, and a picture from elsewhere is not loaded. The policy names the small script in `index.html` by its hash; [a test](../../tests/unit/test_site_headers.py) fails if one changes without the other.
+
+Files under `/assets/` have a new name whenever their content changes. The browser uses its copy for an hour without asking. For a week after that it still uses the copy at once and checks for a new one in the background. They are not marked `immutable`, because a wrong answer saved during a deployment would then stay.
 
 Redirects are passed back rather than followed (`redirect: 'manual'`). Google sign-in depends on this: the browser itself must go to Google.
 

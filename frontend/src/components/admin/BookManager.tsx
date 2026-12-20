@@ -16,8 +16,8 @@ import {
   unsubscribeFlashcards,
 } from '../../api';
 import ConfirmDeleteModal from '../ConfirmDeleteModal';
-import PagePicker from '../../pagePicker/PagePicker';
-import PdfViewer from '../PdfViewer';
+import PagePickerPane from '../../pagePicker/PagePickerPane';
+import PdfPane from '../PdfPane';
 import ExerciseReport from './ExerciseReport';
 import IngestionStatus from './IngestionStatus';
 import ReadAgainModal from './ReadAgainModal';
@@ -233,7 +233,7 @@ export default function BookManager({ manage = false }: Props) {
       {choosing && (
         <div className="book-pages">
           <p className="section-label">{choosing.doc.title}</p>
-          <PagePicker
+          <PagePickerPane
             key={choosing.doc.id}
             file={choosing.file}
             initial={choosing.choice}
@@ -258,7 +258,7 @@ export default function BookManager({ manage = false }: Props) {
 
       {previewDocId && (
         <div className="book-pages">
-          <PdfViewer documentId={previewDocId} page={previewPage} onPageChange={setPreviewPage} />
+          <PdfPane documentId={previewDocId} page={previewPage} onPageChange={setPreviewPage} />
         </div>
       )}
 

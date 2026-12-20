@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import traceback
 from dataclasses import dataclass
@@ -8,19 +9,12 @@ from agents.LangGraphPipeline import build_pipeline
 from citations import says_not_covered
 from data.connection import DatabaseUnavailable
 from ingestion.errors import ServiceBlocked, describe
-from llm_fallback import ModelError
+from llm_fallback import LLMError, ModelError
 from retrieval import GraphUnavailable
 
 logger = logging.getLogger(__name__)
 
 _llm_override = None
-
-
-class LLMError(Exception):
-    def __init__(self, message: str, status_code: int = 502, detail: str = ''):
-        super().__init__(message)
-        self.status_code = status_code
-        self.detail = detail
 
 
 def set_llm(llm) -> None:
@@ -55,8 +49,9 @@ async def _sources(chunks: list[dict], is_admin: bool = False) -> list[dict]:
 
     label_of = {document_id: label for label, document_id in assign_book_labels(chunks).items()}
 
-    titles: dict[str, str | None] = {}
-    open_books: set[str] = set()
+    ids = sorted({str(chunk['document_id']) for chunk in chunks if chunk.get('document_id')})
+    documents = dict(zip(ids, await asyncio.gather(*map(get_document, ids))))
+    open_books = {document_id for document_id, document in documents.items() if may_open(document, admin=is_admin)}
     sources: list[dict] = []
     seen: set[str] = set()
     for chunk in chunks:
@@ -66,16 +61,11 @@ async def _sources(chunks: list[dict], is_admin: bool = False) -> list[dict]:
         if chunk_id:
             seen.add(chunk_id)
         document_id = str(chunk.get('document_id') or '')
-        if document_id not in titles:
-            document = await get_document(document_id) if document_id else None
-            titles[document_id] = document.get('title') if document else None
-            if may_open(document, admin=is_admin):
-                open_books.add(document_id)
         sources.append(
             {
                 'source_type': 'document',
                 'document_id': document_id,
-                'document_title': titles.get(document_id),
+                'document_title': (documents.get(document_id) or {}).get('title'),
                 'description': None,
                 'book_label': label_of.get(document_id),
                 'page_number': int(chunk.get('page_number') or 0),

@@ -1,17 +1,27 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Layout from './components/Layout';
 import ProtectedRoute from './components/ProtectedRoute';
-import GraphPage from './pages/GraphPage';
+import { lazyPart } from './lazyPart';
 import HomePage from './pages/HomePage';
-import AdminPage from './pages/AdminPage';
-import PdfPage from './pages/PdfPage';
-import TutorPage from './pages/TutorPage';
 
-function screen(page: ReactNode) {
+const GraphPage = lazyPart(() => import('./pages/GraphPage'));
+const TutorPage = lazyPart(() => import('./pages/TutorPage'));
+const AdminPage = lazyPart(() => import('./pages/AdminPage'));
+const PdfPage = lazyPart(() => import('./pages/PdfPage'));
+
+const LOAD_OTHER_PAGES_AFTER_MS = 2000;
+
+function PrivateScreen({ page: Page }: { page: typeof TutorPage }) {
+  useEffect(() => {
+    void Page.load();
+  }, [Page]);
+
   return (
     <ProtectedRoute>
-      <Layout>{page}</Layout>
+      <Layout>
+        <Page />
+      </Layout>
     </ProtectedRoute>
   );
 }
@@ -32,14 +42,22 @@ function ToTutor({ tab }: { tab?: string }) {
 }
 
 export default function App() {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void GraphPage.load();
+      void TutorPage.load();
+    }, LOAD_OTHER_PAGES_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
     <Routes>
       <Route path="/login" element={<ToHome />} />
       <Route path="/" element={publicScreen(<HomePage />)} />
       <Route path="/graph" element={publicScreen(<GraphPage />, true)} />
-      <Route path="/tutor" element={screen(<TutorPage />)} />
-      <Route path="/admin" element={screen(<AdminPage />)} />
-      <Route path="/pdf/:documentId" element={screen(<PdfPage />)} />
+      <Route path="/tutor" element={<PrivateScreen page={TutorPage} />} />
+      <Route path="/admin" element={<PrivateScreen page={AdminPage} />} />
+      <Route path="/pdf/:documentId" element={<PrivateScreen page={PdfPage} />} />
       <Route path="/study" element={<ToTutor />} />
       <Route path="/quiz" element={<ToTutor tab="quiz" />} />
       <Route path="/flashcards" element={<ToTutor tab="flashcards" />} />

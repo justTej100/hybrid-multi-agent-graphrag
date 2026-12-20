@@ -449,3 +449,19 @@ async def test_an_unexpected_error_does_not_reach_the_reader(monkeypatch, caplog
         await service.run_study(query='why?', history=None, scope=None, mode='chat')
     assert SECRET not in str(caught.value) + caught.value.detail + caplog.text
     assert 'RuntimeError' in caplog.text
+
+
+async def test_an_agent_keeps_its_connection_between_questions(services, monkeypatch) -> None:
+    monkeypatch.setenv('EVAL_LLM', 'gold')
+    opened: list[str] = []
+    real = agent_models.open_client
+
+    def open_client(choice, hurry=False):
+        opened.append(choice.label)
+        return real(choice, hurry=hurry)
+
+    monkeypatch.setattr(agent_models, 'open_client', open_client)
+    for _ in range(3):
+        model = AgentModel('eval', models_for('eval', is_admin=True))
+        assert (await model.ainvoke('hi')).content == 'hello from gold'
+    assert opened == ['gold: gold-model']

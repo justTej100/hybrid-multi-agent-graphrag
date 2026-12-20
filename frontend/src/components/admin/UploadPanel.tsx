@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { MAX_PDF_MB, uploadBook } from '../../api';
-import PagePicker from '../../pagePicker/PagePicker';
+import PagePickerPane from '../../pagePicker/PagePickerPane';
 import type { Document, PageChoice } from '../../types';
 
 type Props = {
@@ -134,7 +134,7 @@ export default function UploadPanel({ books, onUploaded }: Props) {
       {error && <p className="error-text" role="alert">{error}</p>}
       {sent !== null && <p className="doc-meta upload-msg" role="status">Uploading… {Math.round(sent * 100)}%</p>}
       {file && (
-        <PagePicker
+        <PagePickerPane
           key={`${file.name}-${file.size}-${file.lastModified}-${Boolean(manualFor)}`}
           file={file}
           manual={Boolean(manualFor)}

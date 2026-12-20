@@ -1,3 +1,7 @@
 import { pdfjs } from 'react-pdf';
 
-pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
+const address = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
+
+export function startPdfWorker() {
+  pdfjs.GlobalWorkerOptions.workerSrc = address;
+}

@@ -93,21 +93,40 @@ async def list_subscriber_emails(document_id: str) -> list[str]:
     return [row['email'] for row in rows]
 
 
-async def list_flashcard_offers(email: str | None) -> list[dict[str, Any]]:
-    docs = await list_documents()
-    offers: list[dict[str, Any]] = []
-    for doc in docs:
-        if doc.get('status') != 'ready' or not doc.get('flashcards_open'):
-            continue
-        subscribers = await list_subscriber_emails(doc['id'])
-        subscribed = bool(email and email.strip().lower() in {item.lower() for item in subscribers})
-        offers.append(
-            {
-                'document_id': doc['id'],
-                'title': doc['title'],
-                'description': doc.get('description'),
-                'subscribed': subscribed,
-                'subscriber_count': len(subscribers),
-            }
+async def _signups(document_ids: list[str], email: str) -> dict[str, tuple[int, bool]]:
+    pool = await get_pool()
+    if pool is None:
+        found: dict[str, tuple[int, bool]] = {}
+        for subscriber, document_id in memory.subscriptions:
+            count, subscribed = found.get(document_id, (0, False))
+            found[document_id] = (count + 1, subscribed or subscriber.lower() == email)
+        return found
+    async with borrow(pool) as conn:
+        rows = await conn.fetch(
+            """
+            SELECT document_id::text AS id, COUNT(*) AS subscribers, BOOL_OR(LOWER(email) = $2) AS subscribed
+            FROM flashcard_subscriptions
+            WHERE document_id = ANY($1::uuid[])
+            GROUP BY document_id
+            """,
+            document_ids,
+            email,
         )
-    return offers
+    return {row['id']: (row['subscribers'], row['subscribed']) for row in rows}
+
+
+async def list_flashcard_offers(email: str | None) -> list[dict[str, Any]]:
+    docs = [doc for doc in await list_documents() if doc.get('status') == 'ready' and doc.get('flashcards_open')]
+    if not docs:
+        return []
+    signups = await _signups([doc['id'] for doc in docs], (email or '').strip().lower())
+    return [
+        {
+            'document_id': doc['id'],
+            'title': doc['title'],
+            'description': doc.get('description'),
+            'subscribed': signups.get(doc['id'], (0, False))[1],
+            'subscriber_count': signups.get(doc['id'], (0, False))[0],
+        }
+        for doc in docs
+    ]

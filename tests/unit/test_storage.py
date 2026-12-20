@@ -101,3 +101,25 @@ def test_a_bucket_that_was_made_public_is_made_private_again() -> None:
     for public in (None, False, True):
         storage.ensure_private_bucket(Buckets(public), 'books', 10, 'application/pdf')
     assert changed == [('create', False), ('update', False)]
+
+
+def test_a_thread_keeps_its_supabase_client_until_the_settings_change(monkeypatch) -> None:
+    import threading
+
+    import storage
+
+    made: list[tuple[str, str]] = []
+    monkeypatch.setattr('supabase.create_client', lambda *account: made.append(account) or object())
+    monkeypatch.setattr(storage, '_clients', threading.local())
+    monkeypatch.setenv('SUPABASE_URL', 'https://one.supabase.co')
+    monkeypatch.setenv('SUPABASE_SERVICE_KEY', 'first')
+    client = storage._client()
+    assert storage._client() is client
+    other: list[object] = []
+    thread = threading.Thread(target=lambda: other.append(storage._client()))
+    thread.start()
+    thread.join()
+    assert other[0] is not client
+    monkeypatch.setenv('SUPABASE_SERVICE_KEY', 'second')
+    assert storage._client() is not client
+    assert [key for _, key in made] == ['first', 'first', 'second']

@@ -643,3 +643,27 @@ def test_cors_takes_an_explicit_list_and_never_a_wildcard(monkeypatch) -> None:
     assert cors_origins() == []
     monkeypatch.setenv('CORS_ALLOWED_ORIGINS', '*, https://a.example/ ,')
     assert cors_origins() == ['https://a.example']
+
+
+def test_the_graph_is_sent_again_only_when_it_changed(client: TestClient) -> None:
+    from api.routers.graph import forget_graph
+    from data.graph import get_store
+    from knowledge_graph.service import set_kg_adapter
+
+    _load_demo_graph()
+    forget_graph()
+    try:
+        first = client.get('/graph/data')
+        copy = {'If-None-Match': first.headers['etag']}
+        again = client.get('/graph/data', headers=copy)
+        assert (again.status_code, again.content) == (304, b'')
+        forget_graph()
+        assert client.get('/graph/data', headers=copy).status_code == 304
+        get_store().save_page('new-book', 1, [{'key': 'osmosis', 'name': 'osmosis', 'type': 'concept', 'description': ''}], [])
+        forget_graph()
+        changed = client.get('/graph/data', headers=copy)
+        assert changed.status_code == 200 and changed.headers['etag'] != first.headers['etag']
+        assert 'osmosis' in {node['key'] for node in changed.json()['nodes']}
+    finally:
+        set_kg_adapter(None)
+        forget_graph()

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { listDocuments, listExercises } from '../../api';
 import { useMe } from '../../me';
 import type { Document, Exercise } from '../../types';
-import PdfViewer from '../PdfViewer';
+import PdfPane from '../PdfPane';
 import ExerciseCard from './ExerciseCard';
 
 export default function PracticeTab() {
@@ -61,7 +61,7 @@ export default function PracticeTab() {
       <div className="study-page">
         <div className="section-label">{pdf?.title || 'Textbook'}</div>
         {pdf ? (
-          <PdfViewer documentId={pdf.id} page={pdf.page} onPageChange={(page) => setPdf({ ...pdf, page })} />
+          <PdfPane documentId={pdf.id} page={pdf.page} onPageChange={(page) => setPdf({ ...pdf, page })} />
         ) : (
           <p className="empty">Pages open here.</p>
         )}

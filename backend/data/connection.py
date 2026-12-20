@@ -26,6 +26,7 @@ ASYNC_CONNECTIONS = 3
 _sync_pool: ConnectionPool | None = None
 _sync_url: str | None = None
 _sync_lock = threading.Lock()
+_held = threading.local()
 _pool = None
 _pool_lock = asyncio.Lock()
 _pool_retry_at = 0.0
@@ -71,7 +72,7 @@ def _connections() -> ConnectionPool:
         if _sync_pool is None:
             _sync_pool = ConnectionPool(
                 url,
-                kwargs={'row_factory': dict_row},
+                kwargs={'row_factory': dict_row, 'autocommit': True},
                 min_size=0,
                 max_size=SYNC_CONNECTIONS,
                 max_idle=60,
@@ -84,7 +85,11 @@ def _connections() -> ConnectionPool:
 
 
 @contextmanager
-def connect():
+def _lend():
+    held = getattr(_held, 'connection', None)
+    if held is not None:
+        yield held
+        return
     try:
         with _connections().connection() as conn:
             yield conn
@@ -94,19 +99,37 @@ def connect():
         raise
 
 
+@contextmanager
+def connect():
+    with _lend() as conn, conn.transaction():
+        yield conn
+
+
+@contextmanager
+def one_connection():
+    if getattr(_held, 'connection', None) is not None:
+        yield
+        return
+    with _lend() as conn:
+        _held.connection = conn
+        try:
+            yield
+        finally:
+            _held.connection = None
+
+
 def fetch_all(sql: str, params=()) -> list[dict]:
-    with connect() as conn:
-        return [dict(row) for row in conn.execute(sql, params).fetchall()]
+    with _lend() as conn:
+        return conn.execute(sql, params).fetchall()
 
 
 def fetch_one(sql: str, params=()) -> dict | None:
-    with connect() as conn:
-        row = conn.execute(sql, params).fetchone()
-    return dict(row) if row else None
+    with _lend() as conn:
+        return conn.execute(sql, params).fetchone()
 
 
 def execute(sql: str, params=()) -> None:
-    with connect() as conn:
+    with _lend() as conn:
         conn.execute(sql, params)
 
 

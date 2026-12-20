@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 from typing import Callable
+from weakref import WeakKeyDictionary
 
 from langchain_core.exceptions import OutputParserException
 from langchain_core.runnables import Runnable
@@ -8,7 +10,7 @@ from pydantic import ValidationError
 
 import config
 from llm_fallback import HURRY_SECONDS, Attempts, ModelError, NoStructuredAnswer, explain
-from llm_providers import GEMINI, Choice
+from llm_providers import GEMINI, Choice, providers
 
 
 def open_client(choice: Choice, hurry: bool = False):
@@ -26,6 +28,25 @@ def open_client(choice: Choice, hurry: bool = False):
     return ChatOpenAI(
         model=choice.model, temperature=0, api_key=choice.key.value, base_url=choice.provider.base_url, **options
     )
+
+
+_open: WeakKeyDictionary[asyncio.AbstractEventLoop, dict] = WeakKeyDictionary()
+
+
+def _shared_client(choice: Choice, hurry: bool):
+    clients = _open.setdefault(asyncio.get_running_loop(), {})
+    key = (open_client, choice, hurry)
+    if key not in clients:
+        clients[key] = open_client(choice, hurry=hurry)
+    return clients[key]
+
+
+def load_libraries() -> None:
+    names = {name for name, provider in providers().items() if provider.keys}
+    if GEMINI in names:
+        import langchain_google_genai
+    if names - {GEMINI}:
+        import langchain_openai
 
 
 class AgentModel(Runnable):
@@ -52,9 +73,6 @@ class AgentModel(Runnable):
 
         return AgentModel(self.role, self.choices, self.used, prepare, structured=True)
 
-    def _client(self, choice: Choice, more: bool):
-        return self._prepare(open_client(choice, hurry=more), choice)
-
     def _accept(self, choice: Choice, answer):
         if self._structured and answer is None:
             raise NoStructuredAnswer
@@ -72,7 +90,7 @@ class AgentModel(Runnable):
     def invoke(self, input, config=None, **kwargs):
         attempts = Attempts(self.role, self.choices)
         for choice, more in attempts:
-            client = self._client(choice, more)
+            client = self._prepare(open_client(choice, hurry=more), choice)
             try:
                 return self._accept(choice, client.invoke(input, config, **kwargs))
             except Exception as exc:
@@ -81,7 +99,7 @@ class AgentModel(Runnable):
     async def ainvoke(self, input, config=None, **kwargs):
         attempts = Attempts(self.role, self.choices)
         for choice, more in attempts:
-            client = self._client(choice, more)
+            client = self._prepare(_shared_client(choice, more), choice)
             try:
                 return self._accept(choice, await client.ainvoke(input, config, **kwargs))
             except Exception as exc:

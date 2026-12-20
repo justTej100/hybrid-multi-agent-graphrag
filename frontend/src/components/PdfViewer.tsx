@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Document, Page, type DocumentProps } from 'react-pdf';
 import { pdfUrl } from '../api';
-import '../pdfWorker';
+import { startPdfWorker } from '../pdfWorker';
+
+startPdfWorker();
 
 type Props = {
   documentId?: string | null;

@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from contextlib import nullcontext
 from math import sqrt, sumprod
 
 
 class MemoryGraph:
+    reading = staticmethod(nullcontext)
+
     def __init__(self) -> None:
         self.entities: dict[str, dict] = {}
         self.edges: dict[tuple[str, str, str], dict[tuple[str, int], str]] = {}

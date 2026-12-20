@@ -40,11 +40,15 @@ function formatDetail(detail: unknown, fallback: string): string {
   return fallback;
 }
 
+let documentList: Promise<Document[]> | null = null;
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     credentials: 'include',
     ...init,
     headers: { ...jsonHeaders, ...init?.headers },
+  }).finally(() => {
+    if (init?.method) documentList = null;
   });
   if (!res.ok) {
     let detail: unknown = res.statusText;
@@ -59,11 +63,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-export async function isAuthenticated(): Promise<boolean> {
+export async function findSession(): Promise<MeResponse | null> {
   const res = await fetch('/me', { credentials: 'include' });
-  if (res.status === 401) return false;
+  if (res.status === 401) return null;
   if (!res.ok) throw new Error(`Request failed (${res.status})`);
-  return true;
+  return res.json();
 }
 
 export function getMe(): Promise<MeResponse> {
@@ -71,7 +75,12 @@ export function getMe(): Promise<MeResponse> {
 }
 
 export function listDocuments(): Promise<Document[]> {
-  return request<Document[]>('/documents');
+  if (documentList) return documentList;
+  const asked = request<Document[]>('/documents').finally(() => {
+    if (documentList === asked) documentList = null;
+  });
+  documentList = asked;
+  return asked;
 }
 
 export const MAX_PDF_MB = 50;
@@ -124,7 +133,9 @@ export async function uploadBook(
   form.append('skipped_pages', choice.skipped.join(','));
   form.append('solution_pages', choice.solutions.join(','));
   if (manualFor) form.append('manual_for', manualFor);
-  const res = await fetch('/documents', { method: 'POST', credentials: 'include', body: form });
+  const res = await fetch('/documents', { method: 'POST', credentials: 'include', body: form }).finally(() => {
+    documentList = null;
+  });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(formatDetail(body.detail, 'Upload failed'));

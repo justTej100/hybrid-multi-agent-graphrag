@@ -158,3 +158,15 @@ def test_the_admin_sees_how_much_was_read(admin_and_guest) -> None:
     _figure(_book(admin))
     assert admin.get('/documents').json()[0]['extraction'] == {'pages_read': 1, 'pages_waiting': 0, 'pages_missed': 0, 'pages_plain': 0, 'figures': 1, 'bytes': 4}
     assert 'extraction' not in guest.get('/documents').json()[0]
+
+
+def test_a_figure_the_browser_has_is_not_sent_again_but_the_rules_still_hold(admin_and_guest) -> None:
+    admin, guest = admin_and_guest
+    row = _figure(_book(admin, shared='true'))
+    copy = {'If-None-Match': guest.get(_url(row)).headers['etag']}
+    again = guest.get(_url(row), headers=copy)
+    assert (again.status_code, again.content) == (304, b'')
+    admin.patch(f"/documents/{row['document_id']}/shared", json={'shared': False})
+    assert guest.get(_url(row), headers=copy).status_code == 403
+    memory.figures.clear()
+    assert admin.get(_url(row), headers=copy).status_code == 404

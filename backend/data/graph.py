@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 
-from data.connection import connect, fetch_all, fetch_one, using_postgres, vector_literal
+from data.connection import connect, fetch_all, fetch_one, one_connection, using_postgres, vector_literal
 
 _store_override = None
 
@@ -83,6 +83,8 @@ _NOT_EMBEDDED = f"""
 
 
 class PostgresGraph:
+    reading = staticmethod(one_connection)
+
     def save_page(self, book_id: str, page_number: int, entities: list[dict], edges: list[dict]) -> None:
         with connect() as conn:
             write_page(conn, str(book_id), int(page_number), entities, edges)

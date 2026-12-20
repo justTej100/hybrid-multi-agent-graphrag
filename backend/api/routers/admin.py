@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from api.routers.auth import require_admin
-from data.chunks import count_vectors, embedding_status, list_chunks
+from data.chunks import embedding_status, list_chunks, vectors_per_document
 from data.graph import concepts_missing
 from data.documents import get_document, list_documents
 from ingestion.embeddings import EMBED_MODEL
@@ -29,26 +31,26 @@ async def admin_models() -> dict:
 
 @router.get('/stats')
 async def admin_stats() -> dict:
-    docs = await list_documents()
-    total_vectors = await count_vectors()
-    per_doc = []
-    for doc in docs:
-        per_doc.append(
-            {
-                'id': doc['id'],
-                'title': doc['title'],
-                'description': doc.get('description'),
-                'status': doc['status'],
-                'total_pages': doc.get('total_pages'),
-                'storage_path': doc.get('storage_path'),
-                'chunk_count': await count_vectors(doc['id']),
-            }
-        )
+    docs, vectors, embedding, missing = await asyncio.gather(
+        list_documents(), vectors_per_document(), embedding_status(EMBED_MODEL), concepts_missing(EMBED_MODEL)
+    )
+    per_doc = [
+        {
+            'id': doc['id'],
+            'title': doc['title'],
+            'description': doc.get('description'),
+            'status': doc['status'],
+            'total_pages': doc.get('total_pages'),
+            'storage_path': doc.get('storage_path'),
+            'chunk_count': vectors.get(doc['id'], 0),
+        }
+        for doc in docs
+    ]
     return {
         'document_count': len(docs),
-        'total_vectors': total_vectors,
+        'total_vectors': sum(vectors.values()),
         'documents': per_doc,
-        'embedding': {**await embedding_status(EMBED_MODEL), 'concepts_missing': await concepts_missing(EMBED_MODEL)},
+        'embedding': {**embedding, 'concepts_missing': missing},
     }
 
 

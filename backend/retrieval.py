@@ -6,7 +6,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable
 
-from data.chunks import get_page_chunks, keyword_search, nearest_chunks
+from data.chunks import chunks_on, keyword_search, nearest_chunks
 from data.connection import DatabaseUnavailable, using_postgres
 from data.documents import get_scope_document_ids
 from ingestion.errors import describe
@@ -68,19 +68,33 @@ def _fuse(*rankings: list[PageHit]) -> list[PageHit]:
 
 _KEEP_VECTORS = 256
 _vectors: OrderedDict[tuple[str, str], list[float]] = OrderedDict()
+_asking: dict[tuple[str, str], asyncio.Task] = {}
+
+
+async def _embed_question(embedder, key: tuple[str, str]) -> list[float]:
+    from ingestion.pacing import EmbeddingBudget
+
+    try:
+        vector = _vectors[key] = await EmbeddingBudget.for_questions().question(embedder, key[1])
+        while len(_vectors) > _KEEP_VECTORS:
+            _vectors.popitem(last=False)
+        return vector
+    finally:
+        _asking.pop(key, None)
 
 
 async def question_vector(query: str) -> tuple[list[float], str]:
     from ingestion.embeddings import get_embedder
-    from ingestion.pacing import EmbeddingBudget
 
     embedder = get_embedder()
     key = (embedder.model, query)
-    if key not in _vectors:
-        _vectors[key] = await EmbeddingBudget.for_questions().question(embedder, query)
-        while len(_vectors) > _KEEP_VECTORS:
-            _vectors.popitem(last=False)
-    return _vectors[key], embedder.model
+    if key in _vectors:
+        _vectors.move_to_end(key)
+        return _vectors[key], embedder.model
+    task = _asking.get(key)
+    if task is None or task.done():
+        task = _asking[key] = asyncio.create_task(_embed_question(embedder, key))
+    return await asyncio.shield(task), embedder.model
 
 
 async def vector_for_graph(query: str) -> tuple[list[float] | None, str]:
@@ -93,6 +107,14 @@ async def vector_for_graph(query: str) -> tuple[list[float] | None, str]:
     except Exception as exc:
         logger.info('Concepts are matched by name only (%s)', describe(exc))
         return None, ''
+
+
+async def together(*searches: Awaitable) -> list:
+    results = await asyncio.gather(*searches, return_exceptions=True)
+    for result in results:
+        if isinstance(result, BaseException):
+            raise result
+    return results
 
 
 async def search_chunks(query: str, document_ids: list[str], limit: int = 12) -> list[dict]:
@@ -116,9 +138,9 @@ async def _context_chunks(
 
     chunks: list[dict] = []
     seen: set[str] = set()
+    by_page.update(await chunks_on(hit.key for hit in pages[:max_pages] if hit.key not in by_page))
     for hit in pages[:max_pages]:
-        page_chunks = by_page.get(hit.key) or await get_page_chunks(hit.document_id, hit.page_number)
-        for chunk in page_chunks:
+        for chunk in by_page.get(hit.key, ()):
             chunk_id = str(chunk.get('chunk_id'))
             if chunk_id in seen:
                 continue
@@ -157,45 +179,44 @@ async def retrieve(
     if not document_ids:
         return Retrieval(mode, [], [], [], meta)
 
-    vector_chunks: list[dict] = []
-    vector_pages: list[PageHit] = []
-    if mode in ('vector', 'hybrid'):
+    async def by_vector() -> list[dict]:
+        if mode == 'graph':
+            return []
         if vector_search is not None:
-            vector_chunks = await vector_search(query, scope)
-        else:
-            vector_chunks = await search_chunks(query, document_ids, max(chunk_limit, k * 3))
-        vector_pages = _pages_from_chunks(vector_chunks)
+            return await vector_search(query, scope)
+        return await search_chunks(query, document_ids, max(chunk_limit, k * 3))
 
-    graph_pages: list[PageHit] = []
-    graph_facts: list[str] = []
-    if mode in ('graph', 'hybrid'):
+    async def by_graph() -> tuple[list[PageHit], list[str], dict]:
+        if mode == 'vector':
+            return [], [], {}
         adapter = get_kg_adapter()
         if adapter is None:
             if strict:
                 raise GraphUnavailable('The knowledge graph is not configured.')
-            meta['graph'] = 'unavailable'
-        else:
-            vector, model = await vector_for_graph(query)
-            try:
-                result = await asyncio.to_thread(
-                    adapter.retrieve_pages, query, document_ids, max(k * 2, 20), vector, model
-                )
-            except Exception as exc:
-                if strict or (mode == 'graph' and isinstance(exc, DatabaseUnavailable)):
-                    raise
-                logger.warning('The knowledge graph failed (%s)', describe(exc))
-                if mode == 'graph':
-                    raise GraphUnavailable('The concept graph did not answer. Try again, or choose another search.') from None
-                meta['graph'] = 'failed'
-            else:
-                graph_pages = [
-                    PageHit(row['document_id'], int(row['page_number']), float(row['score']), ['graph'])
-                    for row in result['pages']
-                ]
-                graph_facts = result['facts']
-                meta['graph'] = 'ok' if graph_pages else 'no_entity_match'
-                meta['graph_seeds'] = result['seeds']
-                meta['graph_by_meaning'] = result['by_meaning']
+            return [], [], {'graph': 'unavailable'}
+        vector, model = await vector_for_graph(query)
+        try:
+            result = await asyncio.to_thread(adapter.retrieve_pages, query, document_ids, max(k * 2, 20), vector, model)
+        except Exception as exc:
+            if strict or (mode == 'graph' and isinstance(exc, DatabaseUnavailable)):
+                raise
+            logger.warning('The knowledge graph failed (%s)', describe(exc))
+            if mode == 'graph':
+                raise GraphUnavailable('The concept graph did not answer. Try again, or choose another search.') from None
+            return [], [], {'graph': 'failed'}
+        found = [
+            PageHit(row['document_id'], int(row['page_number']), float(row['score']), ['graph']) for row in result['pages']
+        ]
+        about = {
+            'graph': 'ok' if found else 'no_entity_match',
+            'graph_seeds': result['seeds'],
+            'graph_by_meaning': result['by_meaning'],
+        }
+        return found, result['facts'], about
+
+    vector_chunks, (graph_pages, graph_facts, about_graph) = await together(by_vector(), by_graph())
+    vector_pages = _pages_from_chunks(vector_chunks)
+    meta.update(about_graph)
 
     if mode == 'vector':
         pages = vector_pages

@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from fastapi.responses import Response as FastAPIResponse
 from fastapi.responses import StreamingResponse
 
+from api.copies import has_copy
 from api.ip_limit import may_download
 from api.routers.auth import get_session_email, is_admin_email, require_admin, require_session
 from api.schemas import (
@@ -55,13 +56,13 @@ _ADMIN_ONLY = {'storage_path', 'ingest_note', 'ingest_tries', 'manual_for'}
 
 @router.get('')
 async def documents(request: Request) -> list[dict]:
-    rows = await list_documents()
     if _is_admin(request):
-        states, runs, read = await progress(), await match_runs(), await reading_counts()
+        rows, states, runs, read = await asyncio.gather(list_documents(), progress(), match_runs(), reading_counts())
         return [
             {**row, 'ingestion': states.get(row['id']), 'exercises': runs.get(row['id']), 'extraction': read.get(row['id'])}
             for row in rows
         ]
+    rows = await list_documents()
     return [
         {key: value for key, value in row.items() if key not in _ADMIN_ONLY} for row in rows if not row['manual_for']
     ]
@@ -283,9 +284,8 @@ async def get_document_file(document_id: str, request: Request) -> FastAPIRespon
     storage_path = document.get('storage_path') or ''
     if not storage_path:
         raise HTTPException(status_code=404, detail='PDF has not been stored yet.')
-    tag = f'"{document['id']}"'
-    headers = {'Cache-Control': 'private, no-cache', 'ETag': tag}
-    if tag in request.headers.get('if-none-match', ''):
+    headers = {'Cache-Control': 'private, no-cache', 'ETag': f'"{document['id']}"'}
+    if has_copy(request, headers['ETag']):
         return FastAPIResponse(status_code=304, headers=headers)
     if not _is_admin(request) and not may_download(get_session_email(request) or ''):
         raise HTTPException(status_code=429, detail='That is enough books for now. Try again in an hour.')

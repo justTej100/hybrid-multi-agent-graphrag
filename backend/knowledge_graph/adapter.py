@@ -79,6 +79,12 @@ class KnowledgeGraphAdapter:
         vector: list[float] | None = None,
         model: str = '',
     ) -> dict:
+        with self.store.reading():
+            return self._retrieve_pages(query, book_ids, limit, vector, model)
+
+    def _retrieve_pages(
+        self, query: str, book_ids: list[str] | None, limit: int, vector: list[float] | None, model: str
+    ) -> dict:
         empty = {'pages': [], 'facts': [], 'edges': [], 'seeds': [], 'by_meaning': []}
         grams = query_ngrams(query)
         matched_keys = [row['key'] for row in self.store.find_entities(grams)]
@@ -168,12 +174,17 @@ class KnowledgeGraphAdapter:
         return self.retrieve_pages(concept, book_ids, 1, vector, model)['edges'][:limit]
 
     def list_graph(self, node_limit: int = 150, edge_limit: int = 600) -> dict:
-        nodes = self.store.list_entities(node_limit)
-        keys = [node['key'] for node in nodes]
-        edges = self.store.list_edges(edge_limit, keys=keys)
-        return {'nodes': nodes, 'edges': edges, 'totals': self.store.counts()}
+        with self.store.reading():
+            nodes = self.store.list_entities(node_limit)
+            keys = [node['key'] for node in nodes]
+            edges = self.store.list_edges(edge_limit, keys=keys)
+            return {'nodes': nodes, 'edges': edges, 'totals': self.store.counts()}
 
     def concept(self, key: str) -> dict | None:
+        with self.store.reading():
+            return self._concept(key)
+
+    def _concept(self, key: str) -> dict | None:
         entity = self.store.get_entity(key)
         if entity is None:
             return None

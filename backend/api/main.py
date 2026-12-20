@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import logging
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -17,7 +19,18 @@ from api.guard import Guard
 from data.connection import DatabaseUnavailable, init_schema, shutdown
 from ingestion.runner import resume_unfinished, stop_local_worker
 
+logger = logging.getLogger(__name__)
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / 'frontend' / 'dist'
+
+
+def _load_agents() -> None:
+    try:
+        import agents.service
+        from agents.models import load_libraries
+
+        load_libraries()
+    except Exception as exc:
+        logger.warning('The agents could not be loaded ahead of time (%s)', type(exc).__name__)
 
 
 @asynccontextmanager
@@ -25,7 +38,9 @@ async def lifespan(_app: FastAPI):
     llm_providers.check()
     await init_schema()
     await resume_unfinished()
+    agents_loading = asyncio.create_task(asyncio.to_thread(_load_agents))
     yield
+    await agents_loading
     await stop_local_worker()
     await shutdown()
 

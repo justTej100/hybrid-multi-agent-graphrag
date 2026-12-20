@@ -7,6 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 
+from api.copies import has_copy
 from api.routers.auth import get_session_email, is_admin_email, require_admin, require_session
 from data.documents import get_document
 from data.figures import get_figure, read_again
@@ -29,6 +30,9 @@ async def figure_image(document_id: UUID, figure_id: UUID, request: Request) -> 
     figure = await get_figure(document['id'], str(figure_id))
     if not figure:
         raise HTTPException(status_code=404, detail='Figure not found.')
+    headers = {'Cache-Control': 'private, no-cache', 'X-Content-Type-Options': 'nosniff', 'ETag': f'"{figure['id']}"'}
+    if has_copy(request, headers['ETag']):
+        return Response(status_code=304, headers=headers)
     try:
         data = await asyncio.to_thread(load_image, figure['storage_path'])
     except FileNotFoundError:
@@ -36,7 +40,6 @@ async def figure_image(document_id: UUID, figure_id: UUID, request: Request) -> 
     except Exception as exc:
         logger.warning('A figure could not be loaded (%s)', type(exc).__name__)
         raise HTTPException(status_code=503, detail='The picture could not be loaded. Try again later.') from None
-    headers = {'Cache-Control': 'private, no-cache', 'X-Content-Type-Options': 'nosniff'}
     return Response(content=data, media_type='image/webp', headers=headers)
 
 

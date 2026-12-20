@@ -190,12 +190,15 @@ export default function GraphCanvas({ nodes, edges, selected, query, onSelect }:
   }, [edges, focus]);
 
   const needle = query.trim().toLowerCase();
-  const matches = (node: GraphNode) => needle !== '' && node.name.toLowerCase().includes(needle);
-  const labelled = new Set(
-    [...nodes]
-      .sort((a, b) => b.mention_count - a.mention_count)
-      .slice(0, ALWAYS_LABELLED)
-      .map((node) => node.key),
+  const labelled = useMemo(
+    () =>
+      new Set(
+        [...nodes]
+          .sort((a, b) => b.mention_count - a.mention_count)
+          .slice(0, ALWAYS_LABELLED)
+          .map((node) => node.key),
+      ),
+    [nodes],
   );
   const zoomedIn = view.w < WIDTH * 0.6;
 
@@ -234,22 +237,11 @@ export default function GraphCanvas({ nodes, edges, selected, query, onSelect }:
     drag.current = null;
   }
 
-  const dim = (key: string) => focus !== null && key !== focus && !neighbours.has(key);
-
-  return (
-    <div className="graph-canvas-wrap">
-      <svg
-        ref={svgRef}
-        className="graph-canvas"
-        viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
-        onWheel={onWheel}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerLeave={onPointerUp}
-        role="img"
-        aria-label="Knowledge graph. Click a concept to see where the books discuss it."
-      >
+  const drawing = useMemo(() => {
+    const matches = (node: GraphNode) => needle !== '' && node.name.toLowerCase().includes(needle);
+    const dim = (key: string) => focus !== null && key !== focus && !neighbours.has(key);
+    return (
+      <>
         <g>
           {edges.map((edge) => {
             const a = positions.get(edge.source_key);
@@ -306,6 +298,25 @@ export default function GraphCanvas({ nodes, edges, selected, query, onSelect }:
             );
           })}
         </g>
+      </>
+    );
+  }, [nodes, edges, positions, neighbours, labelled, focus, selected, needle, zoomedIn, onSelect]);
+
+  return (
+    <div className="graph-canvas-wrap">
+      <svg
+        ref={svgRef}
+        className="graph-canvas"
+        viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
+        onWheel={onWheel}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerLeave={onPointerUp}
+        role="img"
+        aria-label="Knowledge graph. Click a concept to see where the books discuss it."
+      >
+        {drawing}
       </svg>
       <div className="graph-zoom" role="group" aria-label="Zoom">
         <button type="button" className="graph-zoom-btn" data-tip="Zoom in" data-key="+" aria-label="Zoom in (+)" onClick={() => zoom(1 / STEP)}>

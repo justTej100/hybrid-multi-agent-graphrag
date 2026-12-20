@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { chat, extractCitations, findSource, type Citation } from '../../api';
-import PdfViewer from '../PdfViewer';
+import PdfPane from '../PdfPane';
 import MathText from '../../rich/MathText';
 import { UNSURE, readDeck } from './deck';
 import { isCorrectChoice } from './quizAnswer';
@@ -131,7 +131,7 @@ export default function QuizTab() {
       </div>
       <div className="study-page">
         <div className="section-label">Textbook</div>
-        {pdfDocId ? <PdfViewer documentId={pdfDocId} page={pdfPage} onPageChange={setPdfPage} /> : <p className="empty">Citations open the page here.</p>}
+        {pdfDocId ? <PdfPane documentId={pdfDocId} page={pdfPage} onPageChange={setPdfPage} /> : <p className="empty">Citations open the page here.</p>}
       </div>
     </div>
   );

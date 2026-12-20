@@ -687,6 +687,8 @@ There are two connection pools. A pool keeps a few connections open and lends th
 
 The limits are low because Supabase's free session pooler allows about 15 connections. Use its session pooler address, not the transaction one ([setup](../hosting.md#1-supabase-database-and-files)). `connect()` lends a connection for one `with` block, which is one transaction: it commits at the end, or undoes everything if there is an error.
 
+Every message to a database in another data centre takes time, so reads send as few as possible. `fetch_all`, `fetch_one` and `execute` run a single statement, which needs no `BEGIN` and `COMMIT` around it. A graph search makes several reads in a row, and `one_connection()` lets them share one connection, which is then checked once instead of before every read. Several pages or books are asked for in one query (`chunks_on`, `vectors_per_document`), not one query each.
+
 **When the database is away.** Both pools raise the same error, `DatabaseUnavailable`, and the API answers 503, "The database did not answer. Try again in a minute." It never switches to memory, because guest limits would start from zero and signups would be lost.
 
 | Pool | Where the error is raised | How long a request waits first |

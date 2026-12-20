@@ -10,7 +10,7 @@ from langchain_core.tools import tool
 from agents.steps import MAX_EXTRA_CALLS, CannotSplit, fill, needs_filling, readable
 from data.connection import DatabaseUnavailable
 from reranking import CANDIDATES, rerank
-from retrieval import MODES, Retrieval, merge, retrieve
+from retrieval import MODES, Retrieval, merge, retrieve, together
 
 Retriever = Callable[[str, dict | None], Awaitable[list[dict]]]
 
@@ -169,16 +169,16 @@ def make_query_node(llm, retriever: Retriever | None = None) -> Callable[[dict],
                 return await retriever(text, scope)
             return await _run_vector_search(text, scope, CANDIDATES // max(1, len(vector_queries)))
 
-        for call in tool_calls:
-            name = call.get('name')
-            args = call.get('args') or {}
-            tool_query = args.get('query') or query
-            if name == 'vector_search':
-                chunks.extend(await search(tool_query))
-            elif name == 'graph_search':
-                result = await _run_graph_search(tool_query, scope, (vector_queries or [query])[0])
-                if result:
-                    graph_facts.append(result)
+        graph_queries = [
+            (call.get('args') or {}).get('query') or query for call in tool_calls if call.get('name') == 'graph_search'
+        ]
+        found = await together(
+            *(search(text) for text in vector_queries),
+            *(_run_graph_search(text, scope, (vector_queries or [query])[0]) for text in graph_queries),
+        )
+        for result in found[: len(vector_queries)]:
+            chunks.extend(result)
+        graph_facts.extend(facts for facts in found[len(vector_queries) :] if facts)
 
         if not chunks:
             chunks = await search(query)

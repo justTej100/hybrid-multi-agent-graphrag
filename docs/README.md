@@ -213,6 +213,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | File | What it does |
 |---|---|
 | `guard.py` | Checks every request first: where it comes from, its size and how many there are |
+| `copies.py` | Tells whether the browser already has the current copy of a file |
 | `ip_limit.py` | Counts requests and emails per visitor |
 | `main.py` | Creates the app, connects the routes and serves the site in development |
 | `schemas.py` | Defines what each request must contain and what a chat reply looks like |
@@ -366,6 +367,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `App.tsx` | Matches addresses to pages |
 | `books.ts` | Picks the books one can study: ready, and not a solution manual |
 | `exerciseText.ts` | Joins the lines of an exercise that the PDF broke up |
+| `lazyPart.tsx` | Loads a part of the site when it is needed, and offers a reload if that fails |
 | `main.tsx` | Starts the site |
 | `me.tsx` | Shares who is signed in with every page |
 | `keepAwake.ts` | Keeps the server awake while someone uses the site |
@@ -393,6 +395,7 @@ Folder `README.md` files describe their own folder, and empty `__init__.py` file
 | `Layout.tsx` | Draws the menu beside each page, with the sign-in |
 | `Contents.tsx` | Lists the books in the menu |
 | `PageHead.tsx` | Draws the chapter line and title of each page |
+| `PdfPane.tsx` | Loads the PDF viewer the first time a PDF is shown |
 | `PdfViewer.tsx` | Opens a book at a page |
 | `ProtectedRoute.tsx` | Sends visitors who aren't signed in back to Home |
 | `Waking.tsx` | Says that the server is waking up when the first answer takes long |

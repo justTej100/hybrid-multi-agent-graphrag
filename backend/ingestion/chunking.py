@@ -12,6 +12,7 @@ OVERLAP_TOKENS = 60
 
 _TABLE = re.compile(r'^\|.*\|\n\|(?: --- \|)+(?:\n\|.*\|)*', re.MULTILINE)
 _FIRST = 0x100000
+_STAND_IN = re.compile(f'[{chr(_FIRST)}-{chr(0x10FFFF)}]')
 
 
 def _table_parts(table: str, chunk_size: int) -> list[str]:
@@ -47,11 +48,11 @@ def _split(text: str, page_number: int, chunk_size: int, chunk_overlap: int) -> 
         fits = len(match.group()) <= chunk_size and estimate_tokens(match.group()) <= MAX_CHUNK_TOKENS
         return stand_in(match.group()) if fits else missing(page_number)
 
-    if not any(ord(char) >= _FIRST for char in text):
+    if not _STAND_IN.search(text):
         text = SPAN.sub(formula, _TABLE.sub(table, text))
 
     def restore(piece: str) -> str:
-        return ''.join(whole[ord(char) - _FIRST] if ord(char) >= _FIRST and whole else char for char in piece)
+        return _STAND_IN.sub(lambda match: whole[ord(match[0]) - _FIRST], piece) if whole else piece
 
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=chunk_size, chunk_overlap=chunk_overlap, length_function=lambda piece: len(restore(piece))

@@ -1,20 +1,21 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { isAuthenticated } from '../api';
+import { findSession, type MeResponse } from '../api';
+import { SignedIn } from '../me';
 import Waking from './Waking';
 
 type Props = { children: ReactNode };
 
 export default function ProtectedRoute({ children }: Props) {
-  const [status, setStatus] = useState<'loading' | 'ok' | 'denied' | 'offline'>('loading');
+  const [status, setStatus] = useState<'loading' | 'denied' | 'offline' | MeResponse>('loading');
   const [attempt, setAttempt] = useState(0);
   const location = useLocation();
 
   useEffect(() => {
     let cancelled = false;
-    isAuthenticated()
-      .then((ok: boolean) => {
-        if (!cancelled) setStatus(ok ? 'ok' : 'denied');
+    findSession()
+      .then((me) => {
+        if (!cancelled) setStatus(me ?? 'denied');
       })
       .catch(() => {
         if (!cancelled) setStatus('offline');
@@ -52,5 +53,5 @@ export default function ProtectedRoute({ children }: Props) {
   if (status === 'denied') {
     return <Navigate to="/" replace state={{ from: location.pathname + location.search }} />;
   }
-  return <>{children}</>;
+  return <SignedIn me={status}>{children}</SignedIn>;
 }

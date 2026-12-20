@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from agents.service import LLMError, run_study
 from api.routers.auth import get_session_email, is_admin_email, require_admin, require_session
 from api.routers.exercises import practice_exercise
 from api.routers.rate_limit import check_and_record_chat
@@ -17,11 +17,17 @@ from data.sessions import (
     get_study_session,
     list_study_sessions,
 )
+from llm_fallback import LLMError
 from llm_policy import ProviderNotAllowed, choose_provider, default_provider
 from mail.gmail import EmailNotConfiguredError, send_flashcards_email
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=['Study'])
+
+
+async def run_study(**ask):
+    service = await asyncio.to_thread(importlib.import_module, 'agents.service')
+    return await service.run_study(**ask)
 
 
 @router.post('/chat', response_model=StudyResponse, dependencies=[Depends(require_session)])

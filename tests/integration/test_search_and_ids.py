@@ -58,12 +58,12 @@ def test_one_book_gets_all_its_results_through_the_index(integration_client, mon
 
 
 def test_chunks_come_in_the_order_of_the_page(integration_client) -> None:
-    from data.chunks import get_page_chunks, list_chunks
+    from data.chunks import chunks_on, list_chunks
 
     with psycopg.connect(POSTGRES_URL, autocommit=True) as conn:
         book = _add_book(conn, 'Book', 12, 0.0, random.Random(2))
     expected = [str(n) for n in range(12)]
-    assert [chunk['text'] for chunk in asyncio.run(get_page_chunks(book, 1))] == expected
+    assert [chunk['text'] for chunk in asyncio.run(chunks_on([(book, 1)]))[book, 1]] == expected
     assert [chunk['text'] for chunk in asyncio.run(list_chunks(book))] == expected
 
 
@@ -79,3 +79,36 @@ def test_ids_that_are_not_ids_are_not_found(integration_client) -> None:
         assert client.post('/flashcards/unsubscribe', json={'document_id': bad}).status_code == 200
         ask = {'messages': [{'role': 'user', 'content': 'x'}], 'session_id': bad}
         assert client.post('/chat', json=ask).status_code == 404
+
+
+def test_pages_of_several_books_come_in_one_query(integration_client) -> None:
+    from data.chunks import chunks_on, vectors_per_document
+
+    with psycopg.connect(POSTGRES_URL, autocommit=True) as conn:
+        first = _add_book(conn, 'First', 11, 0.0, random.Random(3))
+        second = _add_book(conn, 'Second', 2, 0.0, random.Random(4))
+    found = asyncio.run(chunks_on([(second, 1), (first, 1), (first, 2), (first, 1)]))
+    assert set(found) == {(first, 1), (second, 1)}
+    assert [chunk['text'] for chunk in found[first, 1]] == [str(n) for n in range(11)]
+    assert {chunk['document_id'] for chunk in found[second, 1]} == {second}
+    assert asyncio.run(chunks_on([])) == {}
+    assert asyncio.run(vectors_per_document()) == {first: 11, second: 2}
+
+
+def test_reads_in_a_row_share_a_connection_and_a_change_is_still_all_or_nothing(integration_client) -> None:
+    from data.connection import connect, execute, fetch_one, one_connection
+
+    pid = 'SELECT pg_backend_pid() AS pid'
+    with one_connection():
+        assert len({fetch_one(pid)['pid'] for _ in range(3)}) == 1
+        with one_connection():
+            assert fetch_one(pid)['pid']
+    execute("INSERT INTO documents (title, storage_path, status) VALUES ('kept', '', 'ready')")
+    with pytest.raises(RuntimeError), connect() as conn:
+        conn.execute("INSERT INTO documents (title, storage_path, status) VALUES ('lost', '', 'ready')")
+        raise RuntimeError
+    with one_connection(), pytest.raises(RuntimeError), connect() as conn:
+        conn.execute("INSERT INTO documents (title, storage_path, status) VALUES ('lost too', '', 'ready')")
+        raise RuntimeError
+    with psycopg.connect(POSTGRES_URL) as conn:
+        assert conn.execute('SELECT title FROM documents').fetchall() == [('kept',)]

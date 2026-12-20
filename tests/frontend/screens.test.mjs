@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, before, test } from 'node:test';
 import { JSDOM } from 'jsdom';
-import { createServer } from 'vite';
+import { build, createServer } from 'vite';
 
 const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'https://openbook.test/', pretendToBeVisual: true });
 for (const name of ['window', 'document', 'navigator', 'HTMLElement', 'Node', 'Event', 'MouseEvent']) {
@@ -30,6 +30,7 @@ before(async () => {
     }],
   });
   App = (await vite.ssrLoadModule('/src/App.tsx')).default;
+  await Promise.all(['GraphPage', 'TutorPage', 'AdminPage', 'PdfPage'].map((page) => vite.ssrLoadModule(`/src/pages/${page}.tsx`)));
 });
 after(() => vite.close());
 afterEach(async () => {
@@ -160,6 +161,36 @@ test('a sleeping server is explained while the page waits, and not once it answe
   }
 });
 
+test('a private page asks who is signed in once', async () => {
+  await open('/tutor', { 'GET /me': GUEST });
+  assert.equal(sent('GET /me').length, 1);
+  assert.equal(sent('GET /documents').length, 1);
+});
+
+test('a part of the site that cannot be loaded offers a reload', async () => {
+  const { lazyPart } = await vite.ssrLoadModule('/src/lazyPart.tsx');
+  const { Suspense } = await import('react');
+  let away = true;
+  const fetchPart = async () => {
+    if (away) throw new TypeError('Failed to fetch dynamically imported module');
+    return { default: () => 'the page' };
+  };
+  const draw = async (Part) => {
+    root = createRoot(document.getElementById('root'));
+    await act(async () => root.render(createElement(Suspense, null, createElement(Part))));
+    await settle();
+  };
+  await draw(lazyPart(fetchPart));
+  assert.match(screen(), /could not be loaded/);
+  assert.ok(button('Reload'));
+  await act(async () => root.unmount());
+  const loadedAhead = lazyPart(fetchPart);
+  await loadedAhead.load();
+  away = false;
+  await draw(loadedAhead);
+  assert.equal(screen(), 'the page');
+});
+
 test('only the admin gets the Admin page', async () => {
   await open('/admin', { 'GET /me': GUEST });
   assert.match(screen(), /Learn your textbooks/);
@@ -241,4 +272,17 @@ test('a book is deleted only after the admin confirms', async () => {
   await click(all('button').find((item) => /delete/i.test(item.textContent + (item.getAttribute('aria-label') ?? '')) && !item.disabled));
   await click(all('.modal button').find((item) => item.textContent === 'Delete'));
   assert.equal(sent('DELETE /documents/garden').length, 1);
+});
+
+test('in the built site, the PDF worker is set after react-pdf sets its own', async () => {
+  const { output } = await build({
+    configFile: false, root: vite.config.root, logLevel: 'error', publicDir: false,
+    build: { write: false, minify: false, rollupOptions: { input: ['src/components/PdfViewer.tsx', 'src/pagePicker/pdfSource.ts'], preserveEntrySignatures: 'strict' } },
+  });
+  for (const name of ['PdfViewer', 'pdfSource']) {
+    const { code } = output.find((file) => file.isEntry && file.name === name);
+    const ours = code.search(/^startPdfWorker\(\);/m);
+    assert.ok(ours > 0, `${name} does not set the worker`);
+    assert.ok(ours > code.search(/workerSrc = ["']pdf\.worker\.mjs["']/), `react-pdf overrides the worker in ${name}`);
+  }
 });

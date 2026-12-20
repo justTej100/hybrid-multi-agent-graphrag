@@ -28,3 +28,8 @@ def test_the_policy_knows_the_script_in_the_page() -> None:
 
 def test_a_line_is_short_enough_for_cloudflare() -> None:
     assert max(map(len, (FRONTEND / 'public/_headers').read_text(encoding='utf-8').splitlines())) < 2000
+
+
+def test_built_files_may_be_kept_but_are_checked_again() -> None:
+    rules = (FRONTEND / 'public/_headers').read_text(encoding='utf-8').split('/assets/*')[1]
+    assert 'stale-while-revalidate' in rules and 'immutable' not in rules

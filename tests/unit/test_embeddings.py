@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 
 import httpx
@@ -198,3 +199,18 @@ async def test_a_student_is_told_when_search_comes_back(monkeypatch) -> None:
     with pytest.raises(service.LLMError, match='back after 00:00 UTC') as caught:
         await service.run_study(query='why?', history=None, scope=None, mode='learn')
     assert caught.value.status_code == 503 and 'internal' not in str(caught.value)
+
+
+async def test_searches_at_the_same_time_pay_for_one_embedding(server, embedder, monkeypatch) -> None:
+    import retrieval
+
+    monkeypatch.setattr('ingestion.embeddings.get_embedder', lambda: embedder)
+    retrieval._vectors.clear()
+    found = await asyncio.gather(*(retrieval.question_vector('what is a leaf?') for _ in range(4)))
+    assert len(server.requests) == 1
+    assert {tuple(vector) for vector, _ in found} == {(0.0, 1.0)}
+    retrieval._vectors.clear()
+    server.refuse(500, 0)
+    failed = await asyncio.gather(*(retrieval.question_vector('and a root?') for _ in range(2)), return_exceptions=True)
+    assert [type(error) for error in failed] == [CloudflareError, CloudflareError]
+    assert not retrieval._asking

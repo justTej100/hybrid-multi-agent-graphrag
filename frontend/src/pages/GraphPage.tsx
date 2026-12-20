@@ -3,7 +3,7 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { getConcept, getGraph, type ConceptDetail, type GraphView } from '../api';
 import GraphCanvas from '../components/GraphCanvas';
 import PageHead from '../components/PageHead';
-import PdfViewer from '../components/PdfViewer';
+import PdfPane from '../components/PdfPane';
 import { useMe } from '../me';
 import FigureList from '../rich/FigureList';
 import MathText from '../rich/MathText';
@@ -207,7 +207,7 @@ export default function GraphPage() {
 
               {pdf && (
                 <div className="concept-section">
-                  <PdfViewer documentId={pdf.documentId} page={pdf.page} onPageChange={(page) => setPdf({ ...pdf, page })} />
+                  <PdfPane documentId={pdf.documentId} page={pdf.page} onPageChange={(page) => setPdf({ ...pdf, page })} />
                 </div>
               )}
 

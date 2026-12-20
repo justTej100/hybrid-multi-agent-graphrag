@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import PageHead from '../components/PageHead';
-import PdfViewer from '../components/PdfViewer';
+import PdfPane from '../components/PdfPane';
 
 export default function PdfPage() {
   const { documentId = '' } = useParams();
@@ -14,7 +14,7 @@ export default function PdfPage() {
       <p className="page-sub">
         <Link to={`/tutor?document=${encodeURIComponent(documentId)}`}>Study this book with the tutor</Link>
       </p>
-      <PdfViewer documentId={documentId} page={page} onPageChange={setPage} />
+      <PdfPane documentId={documentId} page={page} onPageChange={setPage} />
     </div>
   );
 }

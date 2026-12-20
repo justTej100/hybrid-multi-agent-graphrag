@@ -8,7 +8,7 @@ Pieces the pages are built from. They do not own routes.
 
 `GraphCanvas.tsx` draws the knowledge graph as SVG with a small force layout written here, so no chart library is needed. Bigger circles are mentioned on more pages. It fills its box, and handles zoom (wheel, the +, − and reset buttons with their hover hints, and the +, - and 0 keys), pan, hover, selection, search highlights and keyboard focus.
 
-`PdfViewer.tsx` fetches the PDF bytes for a document id with the session cookie and renders them with `react-pdf`. The `page` prop scrolls the viewer to that page. That is how a citation becomes a visible textbook page.
+`PdfViewer.tsx` fetches the PDF bytes for a document id with the session cookie and renders them with `react-pdf`. The `page` prop scrolls the viewer to that page. That is how a citation becomes a visible textbook page. The pages use it through `PdfPane.tsx`, which loads the viewer and `react-pdf` the first time a PDF is shown.
 
 `AnswerBlock.tsx` renders answer markdown, with a button below it for each page it cites and a warning if a citation is wrong. A click tells the parent which document and page to open.
 

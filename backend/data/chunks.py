@@ -4,8 +4,12 @@ import asyncio
 import json
 import re
 import uuid
+from collections import Counter
+from collections.abc import Iterable
+from functools import lru_cache
 from typing import Any
 
+from config import database_url
 from data import memory
 from data.connection import connect, fetch_all, fetch_one, using_postgres, vector_literal
 
@@ -91,12 +95,17 @@ def _hnsw_settings(version: str) -> dict[str, str]:
     return {'hnsw.ef_search': '1000'}
 
 
+@lru_cache(maxsize=4)
+def _vector_version(_url: str) -> str:
+    return fetch_one("SELECT extversion FROM pg_extension WHERE extname = 'vector'")['extversion']
+
+
 def _nearest(sql: str, params: tuple) -> list[dict[str, Any]]:
+    settings = _hnsw_settings(_vector_version(database_url()))
+    names = ', '.join(['set_config(%s, %s, true)'] * len(settings))
     with connect() as conn:
-        version = conn.execute("SELECT extversion FROM pg_extension WHERE extname = 'vector'").fetchone()['extversion']
-        for name, value in _hnsw_settings(version).items():
-            conn.execute('SELECT set_config(%s, %s, true)', (name, value))
-        rows = [dict(row) for row in conn.execute(sql, params).fetchall()]
+        conn.execute(f'SELECT {names}', [part for setting in settings.items() for part in setting])
+        rows = conn.execute(sql, params).fetchall()
     return sorted(rows, key=lambda row: row['similarity'] or 0.0, reverse=True)
 
 
@@ -122,16 +131,28 @@ async def nearest_chunks(
     return [_public(row, similarity=float(row['similarity'] or 0.0)) for row in rows]
 
 
-async def get_page_chunks(document_id: str, page_number: int) -> list[dict[str, Any]]:
-    if not using_postgres():
-        rows = [chunk for chunk in _in_memory(document_id) if int(chunk['page_number']) == int(page_number)]
-    else:
+async def chunks_on(pages: Iterable[tuple[str, int]]) -> dict[tuple[str, int], list[dict[str, Any]]]:
+    wanted = sorted({(str(document_id), int(page_number)) for document_id, page_number in pages})
+    if not wanted:
+        return {}
+    if using_postgres():
+        books, numbers = zip(*wanted)
         rows = await asyncio.to_thread(
             fetch_all,
-            'SELECT * FROM chunks WHERE document_id = %s AND page_number = %s ORDER BY length(chunk_id), chunk_id',
-            (document_id, page_number),
+            """
+            SELECT chunk_id, document_id, page_number, content FROM chunks
+            WHERE (document_id, page_number) IN (SELECT * FROM unnest(%s::uuid[], %s::int[]))
+            ORDER BY document_id, page_number, length(chunk_id), chunk_id
+            """,
+            (list(books), list(numbers)),
         )
-    return [_public(row, similarity=None) for row in rows]
+    else:
+        rows = [chunk for chunk in memory.chunks if (str(chunk['document_id']), int(chunk['page_number'])) in wanted]
+    found: dict[tuple[str, int], list[dict[str, Any]]] = {}
+    for row in rows:
+        chunk = _public(row, similarity=None)
+        found.setdefault((chunk['document_id'], chunk['page_number']), []).append(chunk)
+    return found
 
 
 async def list_chunks(document_id: str, limit: int | None = None) -> list[dict[str, Any]]:
@@ -146,16 +167,13 @@ async def list_chunks(document_id: str, limit: int | None = None) -> list[dict[s
     return [_public(row) for row in rows]
 
 
-async def count_vectors(document_id: str | None = None) -> int:
+async def vectors_per_document() -> dict[str, int]:
     if not using_postgres():
-        return len(_in_memory(document_id)) if document_id else len(memory.chunks)
-    if document_id:
-        row = await asyncio.to_thread(
-            fetch_one, 'SELECT COUNT(*) AS n FROM chunk_embeddings WHERE document_id = %s', (document_id,)
-        )
-    else:
-        row = await asyncio.to_thread(fetch_one, 'SELECT COUNT(*) AS n FROM chunk_embeddings')
-    return int(row['n'])
+        return dict(Counter(str(chunk['document_id']) for chunk in memory.chunks))
+    rows = await asyncio.to_thread(
+        fetch_all, 'SELECT document_id::text AS id, COUNT(*) AS n FROM chunk_embeddings GROUP BY document_id'
+    )
+    return {row['id']: int(row['n']) for row in rows}
 
 
 async def chunks_with_vectors(document_ids: list[str], model: str) -> list[dict[str, Any]]:

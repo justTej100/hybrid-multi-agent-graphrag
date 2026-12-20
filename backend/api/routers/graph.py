@@ -1,17 +1,20 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import re
 import threading
 import time
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
+from api.copies import has_copy
 from api.ip_limit import limit_public_graph
 from api.routers.auth import get_session_email, is_admin_email
-from data.chunks import get_page_chunks
+from data.chunks import chunks_on
 from data.documents import list_documents
 from extraction.relevant import MOST, figures_for, may_open
 from knowledge_graph.service import get_kg_adapter
@@ -25,7 +28,7 @@ EXCERPT_CHARS = 320
 MAX_EXCERPTS = 6
 
 KEEP_SECONDS = 60
-_kept: tuple[float, dict] | None = None
+_kept: tuple[float, bytes, str] | None = None
 _loading = threading.Lock()
 
 
@@ -39,20 +42,33 @@ def forget_graph() -> None:
     _kept = None
 
 
-def _load_graph() -> dict:
+def _written(graph: dict) -> tuple[bytes, str]:
+    body = json.dumps(graph, ensure_ascii=False, separators=(',', ':')).encode()
+    return body, f'"{hashlib.sha256(body).hexdigest()[:32]}"'
+
+
+def _load_graph() -> tuple[bytes, str]:
     global _kept
     adapter = get_kg_adapter()
     if adapter is None:
-        return {'enabled': False, 'nodes': [], 'edges': [], 'totals': {'entities': 0, 'edges': 0}}
+        return _written({'enabled': False, 'nodes': [], 'edges': [], 'totals': {'entities': 0, 'edges': 0}})
     with _loading:
         if _kept is None or time.monotonic() - _kept[0] > KEEP_SECONDS:
-            _kept = (time.monotonic(), {'enabled': True, **adapter.list_graph()})
-        return _kept[1]
+            _kept = (time.monotonic(), *_written({'enabled': True, **adapter.list_graph()}))
+        return _kept[1:]
+
+
+async def _graph_answer(request: Request) -> Response:
+    body, tag = await asyncio.to_thread(_load_graph)
+    headers = {'Cache-Control': 'no-cache', 'ETag': tag}
+    if has_copy(request, tag):
+        return Response(status_code=304, headers=headers)
+    return Response(body, media_type='application/json', headers=headers)
 
 
 @router.get('/graph/data')
-async def graph_data() -> dict:
-    return await asyncio.to_thread(_load_graph)
+async def graph_data(request: Request) -> Response:
+    return await _graph_answer(request)
 
 
 @router.get('/graph')
@@ -65,7 +81,7 @@ async def graph(request: Request):
                 detail='Frontend not built. Run: cd frontend && npm install && npm run build',
             )
         return FileResponse(index)
-    return await asyncio.to_thread(_load_graph)
+    return await _graph_answer(request)
 
 
 def excerpt(text: str, term: str, limit: int = EXCERPT_CHARS) -> str:
@@ -121,9 +137,10 @@ async def concept(key: str, request: Request) -> dict:
 
     excerpts: list[dict] = []
     pages: list[tuple[str, int, str]] = []
-    for mention in _spread_mentions(mentions, MAX_EXCERPTS):
-        chunks = await get_page_chunks(mention['book_id'], mention['page_number'])
-        text = ' '.join(chunk.get('text') or '' for chunk in chunks)
+    shown = _spread_mentions(mentions, MAX_EXCERPTS)
+    chunks = await chunks_on((mention['book_id'], mention['page_number']) for mention in shown)
+    for mention in shown:
+        text = ' '.join(chunk['text'] for chunk in chunks.get((mention['book_id'], mention['page_number']), ()))
         if not text.strip():
             continue
         document = documents[mention['book_id']]

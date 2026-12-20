@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { chat, getSession, listDocuments, listExercises, listSessions } from '../../api';
 import { studyBooks } from '../../books';
 import AnswerBlock from '../AnswerBlock';
-import PdfViewer from '../PdfViewer';
+import PdfPane, { loadPdfViewer } from '../PdfPane';
 import { useMe } from '../../me';
 import ExerciseCard from './ExerciseCard';
 import { sessionToResume } from './resumeSession';
@@ -36,6 +36,10 @@ export default function LearnTab() {
   const started = useRef<string | null>(null);
   const lastQuestion = useRef<HTMLDivElement>(null);
   const asked = useRef(false);
+
+  useEffect(() => {
+    void loadPdfViewer();
+  }, []);
 
   useEffect(() => {
     listDocuments()
@@ -283,7 +287,7 @@ export default function LearnTab() {
       <div className="study-page">
         <div className="section-label">{pdfTitle || 'Textbook'}</div>
         {pdfDocId ? (
-          <PdfViewer documentId={pdfDocId} page={pdfPage} onPageChange={setPdfPage} />
+          <PdfPane documentId={pdfDocId} page={pdfPage} onPageChange={setPdfPage} />
         ) : (
           <p className="empty">The cited page opens here.</p>
         )}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { isAuthenticated, listDocuments } from '../../frontend/src/api.ts';
+import { deleteDocument, findSession, listDocuments } from '../../frontend/src/api.ts';
 import { signInUrl } from '../../frontend/src/signIn.ts';
 
 const realFetch = globalThis.fetch;
@@ -15,14 +15,36 @@ test('an error always has a message, also when it is not JSON and HTTP/2 left th
 });
 
 test('only a 401 means signed out; a broken server or network is an error', async () => {
-  answer('{}', 200);
-  assert.equal(await isAuthenticated(), true);
+  answer('{"email":"guest@example.com"}', 200);
+  assert.deepEqual(await findSession(), { email: 'guest@example.com' });
   answer('{}', 401);
-  assert.equal(await isAuthenticated(), false);
+  assert.equal(await findSession(), null);
   answer('', 503);
-  await assert.rejects(isAuthenticated());
+  await assert.rejects(findSession());
   globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
-  await assert.rejects(isAuthenticated());
+  await assert.rejects(findSession());
+});
+
+test('the book list is asked for once at a time, and again after a change', async () => {
+  const waiting = [];
+  let lists = 0;
+  globalThis.fetch = (_path, init) => {
+    if (init.method) return Promise.resolve(new Response(null, { status: 204 }));
+    lists += 1;
+    const id = `list ${lists}`;
+    return new Promise((done) => waiting.push(() => done(Response.json([{ id }]))));
+  };
+  const before = [listDocuments(), listDocuments()];
+  assert.equal(lists, 1);
+  await deleteDocument('a');
+  const after = listDocuments();
+  assert.equal(lists, 2, 'a list asked for before the change is not reused');
+  waiting.forEach((send) => send());
+  assert.deepEqual((await Promise.all([...before, after])).map(([book]) => book.id), ['list 1', 'list 1', 'list 2']);
+  const later = listDocuments();
+  assert.equal(lists, 3);
+  waiting.at(-1)();
+  await later;
 });
 
 test('sign-in remembers the page the visitor wanted', () => {

@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import threading
 from collections.abc import AsyncIterator
 from pathlib import Path
 
@@ -16,6 +17,7 @@ MAX_PDF_MB = 50
 MAX_PDF_BYTES = MAX_PDF_MB * 1024 * 1024
 _PIECE = 256 * 1024
 _PUBLISHABLE_KEY_WARNING_EMITTED = False
+_clients = threading.local()
 
 
 class StorageError(RuntimeError):
@@ -91,7 +93,11 @@ def _client():
     from supabase import create_client
 
     _require_supabase_config()
-    return create_client(os.environ['SUPABASE_URL'], supabase_write_key() or '')
+    account = (os.environ['SUPABASE_URL'], supabase_write_key() or '')
+    if getattr(_clients, 'account', None) != account:
+        _clients.client = create_client(*account)
+        _clients.account = account
+    return _clients.client
 
 
 def ensure_private_bucket(storage, name: str, max_bytes: int, mime_type: str) -> None:

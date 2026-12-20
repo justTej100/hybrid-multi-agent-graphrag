@@ -1,6 +1,8 @@
 import { pdfjs } from 'react-pdf';
-import '../pdfWorker';
+import { startPdfWorker } from '../pdfWorker';
 import type { OutlineEntry, PageLines } from './suggestions';
+
+startPdfWorker();
 
 export type OpenPdf = {
   pageCount: number;

@@ -10,11 +10,13 @@ There are three screens: Home and Graph, which anyone can open, and Tutor, which
 
 `App.tsx` declares the routes. `/` and `/graph` are public. `/tutor` and `/admin` sit behind the session check, and the Admin page also sends anyone but the admin back to Home. `/login` redirects to Home and keeps `?error=`. The older `/study`, `/quiz`, `/flashcards` and `/library` addresses redirect to the matching Tutor tab. Unknown paths return to Home.
 
+Home is in the first download. The other pages, the PDF viewer and the page chooser are separate files (`lazyPart.tsx`) that load when they are needed. Graph and Tutor are fetched two seconds after the first page, so opening them is quick. If a file cannot be loaded, its place shows a message and a *Reload* button.
+
 `api.ts` is the HTTP client. Every call sends the session cookie. It covers documents, chat, sessions, the graph, flashcard email and subscriptions, admin stats, and the PDF file URL. Chat can pass a session id so an admin follow-up stays on one thread. The graph reads `/graph/data` and `/graph/concepts/{key}`, which need no session. `uploadBook` sends the PDF to storage and then queues its pages.
 
 `types.ts` is the shared TypeScript shapes. Documents, chat messages, sources, the study response, and the signed-in user live here. The study response matches the API, including evaluation fields and the optional structured quiz or flashcard payload.
 
-`me.tsx` loads `/me` once and shares the email, the admin flag, the models the person may use and the guest quota. `useMeLoaded` tells a public screen whether that check has finished, so a visitor is not shown Sign in too early.
+`me.tsx` loads `/me` once, or takes the user that `ProtectedRoute` found, and shares the email, the admin flag, the models the person may use and the guest quota. `useMeLoaded` tells a public screen whether that check has finished, so a visitor is not shown Sign in too early.
 
 `pdfWorker.ts` points pdf.js at its worker file, for the viewer and the page chooser.
 
@@ -25,7 +27,7 @@ There are three screens: Home and Graph, which anyone can open, and Tutor, which
 
 `components` are the pieces those screens share. See that readme.
 
-`pagePicker` is the page chooser: `suggestions.ts` holds the rules that suggest pages to skip and pages with solutions, `ranges.ts` reads and writes `1-12, 40`, `pdfSource.ts` reads the PDF in the browser, and `PagePicker.tsx` draws the grid.
+`pagePicker` is the page chooser: `suggestions.ts` holds the rules that suggest pages to skip and pages with solutions, `ranges.ts` reads and writes `1-12, 40`, `pdfSource.ts` reads the PDF in the browser, and `PagePicker.tsx` draws the grid. `PagePickerPane.tsx` loads it when it is opened.
 
 `books.ts` picks the books one can study: ready, and not a solution manual.
 
