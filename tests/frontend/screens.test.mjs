@@ -286,3 +286,13 @@ test('in the built site, the PDF worker is set after react-pdf sets its own', as
     assert.ok(ours > code.search(/workerSrc = ["']pdf\.worker\.mjs["']/), `react-pdf overrides the worker in ${name}`);
   }
 });
+
+test('the built site has the styles that lay the selectable text over the PDF page', async () => {
+  const { output } = await build({
+    configFile: false, root: vite.config.root, logLevel: 'error', publicDir: false,
+    build: { write: false, minify: false, rollupOptions: { input: 'src/components/PdfViewer.tsx' } },
+  });
+  const styles = output.filter((file) => file.fileName.endsWith('.css')).map((file) => String(file.source)).join('');
+  assert.match(styles, /\.textLayer[^{]*span[^{]*\{\s*color: transparent;\s*position: absolute;/);
+  assert.match(styles, /\.annotationLayer/);
+});
